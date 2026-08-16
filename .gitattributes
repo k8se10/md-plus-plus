@@ -1,0 +1,17 @@
+# Normalize line endings in the repo to LF; Git checks out CRLF on Windows
+# where it matters (MSVC/Notepad-family tooling tolerate LF fine, but this
+# keeps diffs clean regardless of which editor/OS touches a file).
+* text=auto
+
+*.cpp text
+*.h text
+*.hpp text
+*.c text
+*.cmake text
+CMakeLists.txt text
+
+# Binary/vendored content some tools might otherwise try to diff as text
+*.ico binary
+*.png binary
+*.exe binary
+*.dll binary

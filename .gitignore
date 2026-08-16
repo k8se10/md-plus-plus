@@ -1,0 +1,48 @@
+# ---- Build output ----
+/build/
+/out/
+/bin/
+/obj/
+/x64/
+/x86/
+/Win32/
+*.ilk
+*.pdb
+*.exp
+*.lib
+*.obj
+*.exe
+*.dll
+
+# ---- CMake ----
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+_deps/
+CMakeUserPresets.json
+
+# ---- Visual Studio ----
+.vs/
+*.vcxproj.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.VC.opendb
+
+# ---- Windows ----
+Thumbs.db
+desktop.ini
+
+# ---- Editor/IDE ----
+.vscode/
+.idea/
+
+# ---- Local settings/scratch ----
+*.local
+/scratch/
+
+# ---- Internal steering docs (never committed, never in history) ----
+/CLAUDE.md
+/AGENTS.md

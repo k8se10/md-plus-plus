@@ -1,0 +1,17 @@
+# PATCHNOTES
+
+## v0.0.0 — Scaffold
+
+**Added**
+- Initial git repository, `.gitignore`/`.gitattributes` for a Windows/CMake/MSVC C++ project.
+- `LICENSE` — source-available, no commercial charge (matches the OneEncode/MW3-controller precedent), with third-party component terms documented (`cmark-gfm`; Scintilla pending).
+- `README.md` — public-facing project description, planned-feature list, architecture diagram, build instructions, and honest current-status section.
+- Top-level `CMakeLists.txt` (CMake + MSVC, locked build system) and a minimal `src/main.cpp` smoke-test entry point — a blank Win32 window, nothing else, proving the toolchain builds end to end. **Verified live:** configured and built successfully (`mdpp.exe` produced).
+- `vendor/cmark-gfm` vendored as a git submodule, pinned to release tag `0.29.0.gfm.13` (GitHub's own GFM reference implementation, BSD-2-Clause). **Verified live:** builds successfully as a static library (`cmark-gfm_static.lib`) via its own CMake project, wired into the top-level build with a scoped `CMAKE_POLICY_VERSION_MINIMUM` workaround for its outdated `cmake_minimum_required` floor (vendored source left unpatched).
+- Module skeleton (`src/editor/`, `src/markdown/`, `src/convert/`, `src/ui/`, `tests/`), each with a `README.md` recording its intended scope — no implementation yet in any of them.
+
+**Investigated, not resolved**
+- Scintilla vendoring: not added. Its canonical distribution is a Mercurial repository (scintilla.org), not a single obviously-official Git/GitHub source — rather than guess at an unofficial mirror for something vendored into a public repo, this needs a deliberate decision before it's added. Tracked in `CLAUDE.md`/`AGENTS.md` §2 and `vendor/README.md`.
+
+**Docs**
+- `CLAUDE.md`/`AGENTS.md` updated across this project's design conversation with locked decisions: View/Edit mode split (OpenIV precedent, View-mode-by-default), preview fidelity (mimic GitHub's actual rendering), editor scope (general editor, Markdown-first), cross-format conversion (BBCode/HTML/Textile/MediaWiki/reStructuredText/RTF, both directions, in-house, v1 scope), build system (CMake + MSVC), Markdown parser (`cmark-gfm`, vendored), Scintilla integration approach (vendored source), and licensing (source-available, no commercial charge).
