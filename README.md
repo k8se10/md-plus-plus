@@ -1,5 +1,8 @@
 # MD++
 
+> [!NOTE]
+> **Concept phase.** This project is not in development and isn't expected to be at this time.
+
 A native Windows Markdown editor and viewer, in the spirit of Notepad++ —
 built specifically around Markdown instead of treating it as one more
 syntax-highlighted language among many.
