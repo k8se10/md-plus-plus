@@ -1,0 +1,16 @@
+{
+  "_readme": [
+    "Hand-edited release policy. tools/gen_versions_db.py merges it with the GitHub Releases list into versions.json,",
+    "which the app reads to find updates. Edit this file, never versions.json.",
+    "Versions are whole numbers: v1, v2, v3. Per version, all optional:",
+    "  status:      latest | lts | lts-candidate | supported | archived | withdrawn (defaults come from GitHub:",
+    "               draft = archived, newest published = latest, other published = supported)",
+    "  label:       exact text shown in the app, instead of the usual one for the status",
+    "  note:        free text, not shown",
+    "  update:      'required' for a critical fix; otherwise it is only suggested",
+    "  requiredFor: the versions a required update is forced on: 'v1..v3', 'v2..', '..v3' or 'v2'. All others get the",
+    "               usual question.",
+    "Example: \"v4\": { \"update\": \"required\", \"requiredFor\": [\"v2..v3\"] }"
+  ],
+  "versions": {}
+}

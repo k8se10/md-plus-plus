@@ -23,6 +23,44 @@ if(MSVC)
 endif()
 add_test(NAME editor_component COMMAND editor_component_test)
 
+add_executable(text_file_test text_file_test.cpp)
+target_link_libraries(text_file_test PRIVATE mdpp_platform)
+add_test(NAME text_file COMMAND text_file_test)
+
+add_executable(markdown_edits_test markdown_edits_test.cpp)
+target_link_libraries(markdown_edits_test PRIVATE mdpp_platform)
+add_test(NAME markdown_edits COMMAND markdown_edits_test)
+
+add_executable(change_set_test change_set_test.cpp)
+target_link_libraries(change_set_test PRIVATE mdpp_platform)
+add_test(NAME change_set COMMAND change_set_test)
+
+add_executable(mcp_test mcp_test.cpp)
+target_link_libraries(mcp_test PRIVATE mdpp_platform)
+add_test(NAME mcp COMMAND mcp_test)
+
+add_executable(command_search_test command_search_test.cpp ../src/ui/command_search.cpp)
+target_link_libraries(command_search_test PRIVATE mdpp_platform user32)
+add_test(NAME command_search COMMAND command_search_test)
+
+add_executable(markup_colors_test markup_colors_test.cpp)
+target_link_libraries(markup_colors_test PRIVATE mdpp_platform)
+add_test(NAME markup_colors COMMAND markup_colors_test)
+
+add_executable(formats_test formats_test.cpp)
+target_link_libraries(formats_test PRIVATE mdpp_formats)
+target_compile_definitions(formats_test PRIVATE MDPP_SHOWCASE="${CMAKE_SOURCE_DIR}/docs/showcase.mdp")
+add_test(NAME formats COMMAND formats_test)
+
+add_executable(history_test history_test.cpp)
+target_link_libraries(history_test PRIVATE mdpp_platform)
+add_test(NAME history COMMAND history_test)
+
+# Drives the real app window, so it needs a signed-in desktop.
+add_test(NAME app
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/app_test.py" "$<TARGET_FILE:mdpp>")
+set_tests_properties(app PROPERTIES TIMEOUT 180)
+
 # Tests the committed web build in docs/.
 add_test(NAME web_renderer
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web_renderer_test.py")
@@ -52,3 +90,16 @@ add_cmark_spec_test(gfm_regressions spec_tests.py regression.txt --no-normalize)
 add_test(NAME gfm_pathological
     COMMAND Python3::Interpreter -W ignore "${CMARK_TEST_DIR}/pathological_tests.py"
         --program "$<TARGET_FILE:cmark-gfm>")
+
+add_executable(glass_test glass_test.cpp ${CMAKE_SOURCE_DIR}/src/ui/glass.cpp)
+target_compile_definitions(glass_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(glass_test PRIVATE dwmapi user32 advapi32)
+add_test(NAME glass COMMAND glass_test)
+
+add_executable(document_type_test document_type_test.cpp)
+target_link_libraries(document_type_test PRIVATE mdpp_core)
+add_test(NAME document_type COMMAND document_type_test)
+
+add_executable(update_test update_test.cpp)
+target_link_libraries(update_test PRIVATE mdpp_platform)
+add_test(NAME update COMMAND update_test)

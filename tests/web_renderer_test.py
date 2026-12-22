@@ -1,10 +1,9 @@
 """Runs web_renderer_test.html in headless Edge, served from this machine only."""
 import functools
-import html
 import http.server
 import os
 import pathlib
-import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -19,22 +18,65 @@ if edge is None:
     sys.exit(77)
 
 
+result, finished = [], threading.Event()
+leaks = []  # Requests that a sealed document managed to make.
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
+
+    def do_GET(self):
+        if self.path.startswith("/leak?"):
+            leaks.append(self.path)
+        if self.path == "/leaks":
+            body = "\n".join(leaks).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        super().do_GET()
+
+    def do_POST(self):
+        if self.path == "/result":
+            result.append(self.rfile.read(int(self.headers["Content-Length"])).decode())
+            finished.set()
+        else:
+            leaks.append(self.path)
+        self.send_response(204)
+        self.end_headers()
 
     def log_message(self, *args):
         pass
 
 
+def hear_packets():
+    while True:
+        leaks.append("WebRTC packet to port " + str(udp.getsockname()[1]) + " " + str(len(udp.recvfrom(2000)[0])))
+
+
+def hear_connections():
+    while True:
+        tcp.accept()[0].close()
+        leaks.append("connection hint")
+
+
+tcp = socket.socket()
+tcp.bind(("127.0.0.1", 0))
+tcp.listen()
+threading.Thread(target=hear_connections, daemon=True).start()
+udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+udp.bind(("127.0.0.1", 0))
+threading.Thread(target=hear_packets, daemon=True).start()
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=root))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
-    page = subprocess.run(
-        [edge, "--headless", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}", "--virtual-time-budget=20000",
-         "--dump-dom", f"http://127.0.0.1:{server.server_port}/tests/web_renderer_test.html"],
-        capture_output=True, text=True, encoding="utf-8", timeout=90).stdout
+    # In real time: the sealed frames are other processes, which a virtual clock does not wait for.
+    browser = subprocess.Popen([edge, "--headless", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}", "--remote-debugging-port=0",
+                                f"http://127.0.0.1:{server.server_port}/tests/web_renderer_test.html?{udp.getsockname()[1]}&{tcp.getsockname()[1]}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    finished.wait(60)
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    browser.wait()
 server.shutdown()
-found = re.search(r'<pre id="log">(.*?)</pre>', page, re.S)
-result = html.unescape(found.group(1)) if found else "no result from the page"
+result = result[0] if result else "no result from the page"
 print(result)
 sys.exit(0 if result == "WEB TESTS PASSED" else 1)

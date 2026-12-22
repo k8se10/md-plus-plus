@@ -1,17 +1,14 @@
 # MD++
 
 > [!NOTE]
-> **Early development.** The MDP format and web viewer work today. The desktop editor is being built.
+> **Early development.** The MDP format, web viewer and a first desktop editor work. There is no release to download yet; build it from source.
 
 A native Windows Markdown editor and viewer, in the spirit of Notepad++ —
 built specifically around Markdown instead of treating it as one more
 syntax-highlighted language among many.
 
-**Status: early.** The MDP format, the `mdp2md` converter and a web renderer
-work. The desktop editor does not exist yet; its executable is still a blank
-smoke-test window.
-Nothing here should be taken as a working feature until it's been verified
-live and recorded as such in `CLAUDE.md`/`AGENTS.md`
+**Status: early.** The editor opens, renders, edits, converts and saves real
+files, but it is new, and parts are missing or untested
 (see [Project status](#project-status) below).
 
 ## MDP: one format for every markup language
@@ -44,9 +41,9 @@ widely used (its [language list](https://github.com/github-linguist/linguist/blo
 asks for about 2,000 public files), and other large platforms are likely to wait
 for adoption too. Every public `.mdp` file helps.
 
-Importing BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF is the next
-goal for the format, and is not built yet. If you ever need plain Markdown, the
-`mdp2md` tool exports a copy without the features Markdown lacks.
+The MD++ editor imports BBCode, HTML, Textile, MediaWiki, reStructuredText, RTF and
+plain text into MDP, and exports back to each of them. If you ever need plain
+Markdown, the `mdp2md` tool exports a copy without the features Markdown lacks.
 
 ## Why
 
@@ -62,12 +59,9 @@ makes the rendered view the default way you look at a Markdown file, styled
 to match how GitHub itself renders it, with editing one explicit switch
 away.
 
-## Planned features
+## Features
 
-None of the desktop features below are implemented yet (see [Project status](#project-status)).
-Recorded here as the locked design intent from
-`CLAUDE.md`/`AGENTS.md`, so the repository's
-direction is legible even before code lands.
+Not everything below is complete; see [Project status](#project-status).
 
 - **View by default, Edit by explicit switch.** Opening a `.md` file shows
   the rendered result, not raw text — following the same precedent as
@@ -84,7 +78,19 @@ direction is legible even before code lands.
 - **A general editor, Markdown-first.** Like Notepad++, MD++ can open and
   edit any text file — Markdown just gets the special dual-mode treatment
   and drives the product's design.
-- **Cross-format conversion.** Convert both ways between Markdown and
+- **Work survives a crash.** Every edit is logged, so unsaved documents come
+  back, and an old version of one section can be restored on its own.
+- **One format, any file.** An `.mdp` can be a working INI, Python or shell file
+  with its documentation in the comments:
+  [`settings.mdp`](docs/settings.mdp) is a real INI file,
+  [shown as a manual](https://k8se10.github.io/md-plus-plus/?src=settings.mdp).
+- **Picks up where you left off.** Open documents and unsaved text come back at
+  the next start, and changes made by other programs are noticed.
+- **Glass you can tune.** The window is see-through, and one slider sets how much.
+- **Files packed inside.** Pictures and other files travel in the `.mdp` itself.
+- **Formatting from the keyboard or mouse.** `Alt`+letter runs the commands shown
+  in the bar above the text; `Alt`+number switches to another set.
+- **Cross-format conversion.** Convert both ways between MDP and
   BBCode, HTML, Textile, MediaWiki markup, reStructuredText, and plain
   text/RTF — original in-house converters (no Pandoc/GPL dependency; see
   [`src/convert/README.md`](src/convert/README.md)).
@@ -110,13 +116,13 @@ direction is legible even before code lands.
   │  src/editor/   │  │ src/markdown/  │  │   src/convert/    │
   │  Scintilla     │  │ cmark-gfm +    │  │ BBCode / HTML /   │
   │  wrapper       │  │ GitHub-style   │  │ Textile / Wiki /  │
-  │  (Edit mode)   │  │ render         │  │ reST / RTF ⇄ MD   │
+  │  (Edit mode)   │  │ render         │  │ reST / RTF ⇄ MDP  │
   │                │  │ (View mode)    │  │ (in-house)        │
   └───────┬────────┘  └───────┬────────┘  └──────────────────┘
           │                    │
           ▼                    ▼
   vendor/scintilla/    vendor/cmark-gfm/
-  (not yet vendored)   (vendored, pinned)
+  (vendored)           (vendored, pinned)
 ```
 
 Each module is independently testable and deliberately kept from tangling
@@ -148,8 +154,10 @@ git submodule update --init --recursive
 ```
 
 This builds `build/Debug/mdp2md.exe`, the MDP converter, and
-`build/Debug/mdpp.exe`, a smoke test that only opens a blank window. Tests need
-Python 3; run them with `ctest --test-dir build -C Debug`.
+`build/Debug/mdpp.exe`, the editor. The rendered view needs the Microsoft Edge
+WebView2 Runtime, which Windows 11 includes. Tests need Python 3; run them with
+`ctest --test-dir build -C Debug`, and `python tests/app_test.py build/Debug/mdpp.exe`
+to drive the real app.
 
 ## Project status
 
@@ -158,15 +166,15 @@ verified live" discipline — see
 `CLAUDE.md`/`AGENTS.md` §1, §7, §8. Concretely,
 right now:
 
-- ✅ Repository scaffolded: build system, module layout, license, docs.
-- ✅ `cmark-gfm` vendored and confirmed to build (static lib).
-- ✅ Smoke-test executable confirmed to build and produce a real `.exe`.
-- ⏳ Scintilla not yet vendored (its canonical source isn't a single
-  obviously-official Git repo — see [`vendor/README.md`](vendor/README.md)
-  for why this wasn't guessed at rather than confirmed).
-- ✅ MDP to Markdown converter (`mdp2md`) and web renderer, tested against the
-  GFM spec examples, damaged files and hostile input.
-- ⏳ No desktop editor or preview yet, and no importers from other formats.
+- ✅ Editor with tabs, find and replace, encodings and safe saving.
+- ✅ Rendered view for Markdown, MDP and the convertible formats.
+- ✅ History, crash recovery, and restoring one part of an older version.
+- ✅ Converters for six markup formats and plain text, both ways.
+- ✅ Formatting layers and packed files.
+- ✅ MDP to Markdown converter (`mdp2md`) and web renderer.
+- ⏳ Not built: colouring for programming languages, maths and
+  diagrams, and live data in drawings.
+- ⏳ Not tested: high-DPI screens, screen readers, drag and drop and some dialogs.
 
 See [`PATCHNOTES.md`](PATCHNOTES.md) for the curated, dated change log, and
 `CLAUDE.md`/`AGENTS.md` for the full set of locked
@@ -180,8 +188,8 @@ including in paid products. [`LICENSE`](LICENSE) lists exactly which files.
 **The MD++ app is [source-available, no commercial charge](LICENSE)** — source is fully open,
 forkable, and freely modifiable; the Software (and any fork/derivative)
 must always remain free to end users. See [`LICENSE`](LICENSE) for the full
-terms, including third-party component licenses (`cmark-gfm`, and
-Scintilla once vendored).
+terms, including third-party component licenses (`cmark-gfm`, Scintilla,
+Lexilla and WebView2).
 
 MD++ is an independent, unofficial project. It is not affiliated with,
 endorsed by, or sponsored by GitHub, Microsoft, or Notepad++.

@@ -123,6 +123,18 @@ void Attachments() {
     Equal("data block shown as code", Md(sample), sample);
 }
 
+void WriteBlock() {
+    for (std::size_t size : {0, 1, 2, 3, 56, 57, 58, 5000}) {
+        std::string bytes;
+        for (std::size_t i = 0; i < size; ++i) bytes += static_cast<char>(i * 7);
+        const std::string text = "body\n" + mdpp::mdp::WriteDataBlock({{"a/b.bin", bytes}, {"c.txt", "x"}});
+        const auto split = mdpp::mdp::SplitDataBlock(text);
+        True("data block round trip", split.body == "body\n" && split.warnings.empty() && split.attachments.size() == 2 &&
+                                          split.attachments[0].bytes == bytes && split.attachments[1].bytes == "x");
+    }
+    True("no attachments, no block", mdpp::mdp::WriteDataBlock({}).empty());
+}
+
 std::vector<std::string> SpecExamples(const char* path) {
     std::ifstream in(path, std::ios::binary);
     std::string text{std::istreambuf_iterator<char>(in), {}};
@@ -190,6 +202,7 @@ int main(int argc, char** argv) {
     HtmlStyles();
     Drawings();
     Attachments();
+    WriteBlock();
     SpecAndFuzz(argv[1]);
     std::printf(failures ? "%d failure(s)\n" : "All passed\n", failures);
     return failures ? 1 : 0;

@@ -30,14 +30,62 @@
 - Converter tests: every GFM spec example passes through unchanged, 40,000 randomly mangled documents (also run under AddressSanitizer), and hostile sizes and paths.
 - CTest wiring that runs the vendored `cmark-gfm` against its own CommonMark/GFM spec, extension, regression and pathological-input suites, built with MD++'s compiler settings.
 
-- Scintilla 5.7.0 and Lexilla 5.6.0 vendored from the official archives and built as static libraries. A test drives a real Scintilla window with every bundled language. Not yet part of the app.
+- Scintilla 5.7.0 and Lexilla 5.6.0 vendored from the official archives and built as static libraries. A test drives a real Scintilla window with every bundled language.
+- **The desktop editor.** Everything below was driven in the real app by `tests/app_test.py`, except where listed under "Not tested yet".
+  - Tabs, find and replace (including regex), recent files, word wrap, zoom, go to line, and opening files in a window that is already running.
+  - UTF-8 with or without BOM, UTF-16 LE/BE and ANSI are detected, can be overridden, and save back byte for byte, with their line endings.
+  - Notices within seconds when another program saves an open file, such as a live `.ini`, and asks: load the new version, keep yours, or always load new ones. It waits while you type or work in another window, and a file saved again with the same text is no news. Also warns when the chosen encoding cannot store a character.
+  - A 100 MB file opens in about 0.25 s on the development PC. Files over 20 MB have no wrapping, colouring, history or View mode.
+- **View mode** (WebView2). Markdown and MDP open rendered; `Ctrl+E` switches to editing. The showcase renders about 0.4 s after launch.
+- **Everything open comes back.** Closing MD++ keeps the list of open documents, which one you were in, where you were in each, and all unsaved text, never-saved documents included, without asking. They stay until you close their tab, which still asks about unsaved changes. If a file with unsaved changes was changed by another program meanwhile, it asks which to keep. View > Reopen Documents at Start turns it off. With several windows, the first one keeps the list and the others ask before closing.
+- **History and crash recovery.** Every edit goes to a checksummed log in local app data. Unsaved work, including never-saved documents, is offered again after a crash. Long stretches of typing get a version at least every five minutes. The History window compares any version with the current text and restores one part or everything.
+- **Converters** between MDP and BBCode, HTML, Textile, MediaWiki, reStructuredText, RTF and plain text, both ways. File > Import, Export and Convert This File to MDP; exporting lists what the target format cannot hold and asks first. All but plain text also get a rendered view with `Ctrl+E`. Tested with 30,000 mangled documents and 200 KB runs of single tokens.
+- **Command deck.** A bar like a game's hotbar shows one layer of commands at a time, each with its key. `Alt`+letter runs a command, `Alt`+number switches layers, holding `Alt` lights the keys, and everything can be clicked. Commands that already apply to the text at the caret are lit, and pressing them takes the formatting off. Right-click a command to change its key. The layers fit what you are doing: Text, Blocks, Insert, Lines and File while writing; Lines and File for other text files; Reading and File in View mode. The same commands are in the Format menu. `Ctrl+B`, `Ctrl+I`, `Ctrl+U` and `Ctrl+K` always work.
+- **Do anything (`Ctrl+P`).** One box finds every command, open tab, recent file, heading and line number. Everyday words work ("todo" finds Tasks), and so do small typing slips.
+- **Usual shortcuts stay as they are elsewhere.** `Alt`+F, E, V, O and H open menus. Highlight is now `Alt+M` and History `Alt+R`; the build fails if a command takes a menu's key.
+- **Arrow keys for everything.** Tap `Alt` to go to the deck, then use the arrows and `Enter`. No letters to learn.
+- **Typing never runs a command.** Letters, digits and space only do with `Alt` or `Ctrl`; typed after an accidental tap on `Alt`, they go into the document. `AltGr` always types.
+- **New icons**, drawn for MD++ in two tones, with one colour for each layer.
+- **Every format is edited as itself.** In BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF files the formatting commands write that language, and what it cannot express is dimmed. File > New in Another Format starts one, and "Turn this into MDP" is one step away.
+- **Edit together with an AI, live.** An AI application such as Claude Code connects through `mdpp-mcp.exe` (MCP) and works in the documents you have open, while you type in them too. Its changes appear as it makes them and are marked; show, keep or undo each one, or all of them, and undoing never removes what you typed. Pause or stop it at any time. It is off until you switch it on in the new AI menu, and asks before it reads or changes a document. It can also open and start documents, switch views and run app commands such as save and export.
+- **Full HTML in MDP, sealed.** Styles, forms, inline SVG and scripts now work instead of being dropped. Such a document is shown in a frame of its own, cut off from the app, your files and other documents. Scripts stay off until you press Run scripts, each time you open it, and then get no network; web pictures are off meanwhile, embedded pages show as links, and a link opened then is shown in full first. HTML files are viewed as they are, and turning one into MDP keeps these parts. **Tested** with a document that tries every way out known to us, against listeners that record anything that arrives, and with a script that never ends.
+- **A whole website in one file**, `docs/website.mdp`: three pages in Markdown, HTML, CSS, SVG and JavaScript.
+- **Keep the format or expand it into MDP.** Before your first change to a Markdown, BBCode, HTML, Textile, MediaWiki, reStructuredText or RTF file, MD++ asks whether to edit that file or start an MDP document from it, leaving the original untouched. It can remember the answer for each format; View > Ask About Formats Again forgets it. Reading a file never asks, and nor do plain text and code.
+- **Save As converts** between MDP and the other formats if you want it to, and lists what the other format cannot hold.
+- **Colours while editing.** Marks, headings, bold, links and code are coloured in every markup format, and words with a colour or highlight show it, adjusted if it would be too faint to read.
+- **Line commands** for any text file: move, duplicate, delete, join, sort, indent, change case and trim. They never touch packed files.
+- **A glass bubble shows where the keys go.** Hold `Alt` and it flies from your text to the command deck; press a key and it snaps onto that command; let go and it flies back. It never takes a click or slows typing, leaves when `Alt` is meant for something else (menus, column selection, other windows), and stays still if Windows' animations are off.
+- **Isotherm Sans** is the app's font, in menus and dialogs too. It is built in, so nothing needs installing, and it is first in the list when choosing a font for your own text.
+- **Menus in the app's look**, still ordinary Windows menus underneath.
+- **Own title bar.** Icon, menus, document name and window buttons share one glass row. Dragging, double-clicking, snapping, Alt+letter, F10 and the window menu work as usual.
+- **Document types.** The first line of an `.mdp` can say what it is: text, mixed, webpage, config, script or code (Format > Document Type). **An `.mdp` can also be a working file in another language**, with the MDP in its comments: `docs/settings.mdp` is a real INI file and reads as a manual. Formatting commands are off there, since they would break the file. **Verified live:** Windows' own INI functions and Python's parser read a saved one, and Python runs an `.mdp` script.
+- **Versions are whole numbers**, starting with Version 1: Help > About MD++, the file's properties, and the release tags (`v1`, `v2`).
+- **Updates**, brought over from MW32011NCP: finds new versions, asks, checks size, SHA-256, signature and version, installs all or nothing, and offers to restart. Help > Check at Every Start turns the check off. **Not active yet:** it needs a signing key and a first release (`src/update/README.md`). Tested without a network: version rules, signatures, installing, undoing and finishing an interrupted installation. A real download is untested.
+- **Liquid glass.** The window is see-through: Windows blurs what is behind it, and tabs, tiles and buttons lie on it as softly lit glass, with a clear blue accent. View > Theme > Glass Tint sets how much: a dark tint in dark mode, white in light mode, and 100% is solid. Needs Windows 11 22H2 or later with transparency effects on; otherwise, and in contrast themes, it stays solid. Dialogs and text boxes are always solid.
+- **Light and dark themes** using GitHub's page colours, for the editor, View mode, menus and dialogs. Follows Windows, or choose in View > Theme. High contrast uses your Windows colours.
+- A View / Edit switch beside the tabs; tabs with close buttons, unsaved dots, middle-click closing and dragging; pickers for colour, size and font that work like the deck; a status bar you can click to change line endings and encoding; and an app icon.
+- **Packed files.** Insert > Attach file packs a file into an `.mdp` and links it. File > Packed Files lists, saves out and removes them. The packed data is hidden while editing, and searching or formatting never touches it.
+
+**Not tested yet**
+- Dragging files in, high-DPI and multi-monitor use, screen readers, high contrast, dragging tabs, and saving a packed file back out.
+
+**Known limits**
+- Large documents render slowly: a very dense 1 MB test file took 1.8 s from launch and a 10 MB one 12.4 s, mostly page layout. Showing them in chunks is still to do.
+- Programming languages are not coloured in the editor yet. Maths and Mermaid show as text.
+- Nested tables, RTF pictures and page layout, and wiki templates are not converted; templates are kept as their source.
 
 **Investigated, not resolved**
-- WebView2 renderer trial: measurements recorded in `docs/DECISIONS.md`. Fast enough for normal files; 10 MB documents use too much memory without chunked loading. Renderer choice awaits confirmation.
+- WebView2 renderer trial: measurements recorded in `docs/DECISIONS.md`. Fast enough for normal files; 10 MB documents use too much memory without chunked loading.
 
 - Plain `.mdp` rendering on GitHub: mapping the extension to Markdown in `.gitattributes` does not work. In 19 public files doing this with other extensions, GitHub left the Markdown unconverted.
 
 **Fixed**
+- `Ctrl+Z`, `Y`, `X`, `C`, `V` and `A` did nothing in Edit mode. `Ctrl+Shift+Z` now also redoes.
+- `Alt`+letter did not open menus while writing.
+- The app needed Microsoft's C++ runtime, which a fresh Windows does not have. It is built in now.
+- Save As with another format's file name wrote Markdown into that file.
+- Settings edited by hand in a Windows editor were misread because of their line endings.
+- Being killed in the middle of a save could leave no file at its usual place, because Windows' `ReplaceFile` moves the old file away first. Saving now uses a single rename and keeps permissions, attributes, creation time and the download mark. Found and checked by killing the app during 60 saves.
 - The README's example viewer link assumed a branch called `main`, so it failed for repositories that use `master`. It is now a real link that opens the viewer, and uses `HEAD`, which works for both.
 
 **Changed**
