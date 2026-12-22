@@ -20,3 +20,10 @@
 
 **Docs**
 - `CLAUDE.md`/`AGENTS.md` gained a new "THE MDP VISION" section recording the long-term roadmap beyond v1: an eventual `.MDP` container format (Markdown as the mandatory backwards-compatible fallback layer, plus metadata/asset/history layers), attached-file/metadata support, non-linear "surgical" version history for granular recovery (not just linear undo), crash-resilient persistent history, real-time-visible AI/MCP-driven editing, and a game-inspired contextual command-layer keyboard UI (mouse stays fully usable) with formatting exposed as first-class UI. Explicitly recorded as intent, not locked architecture — v1 scope (editor core, View/Edit split, GFM preview, converters) is unchanged and remains the near-term build target; each MDP-vision piece needs its own dated, locked decision before implementation.
+- `docs/DECISIONS.md` added: tracked record of the decisions locked on 2026-12-22 for the core app and MDP. Listing a decision there does not mean it is implemented.
+
+**Added**
+- CTest wiring that runs the vendored `cmark-gfm` against its own CommonMark/GFM spec, extension, regression and pathological-input suites, built with MD++'s compiler settings.
+
+**Changed**
+- `cmark-gfm` is now configured as a static library only; MD++ never ships its DLL.

@@ -13,6 +13,7 @@ endif()
 # need the library. cmark-gfm defaults some options ON that MD++ doesn't
 # need yet (tests, the CLI); keep the configure surface minimal.
 set(CMARK_TESTS OFF CACHE BOOL "" FORCE)
+set(CMARK_SHARED OFF CACHE BOOL "" FORCE)
 # cmark-gfm's own CMakeLists declares `cmake_minimum_required(VERSION 3.0)`,
 # which current CMake rejects outright (support for <3.5 was removed). This
 # is third-party vendored source — don't patch it; scope the compatibility
@@ -27,3 +28,8 @@ unset(CMAKE_POLICY_VERSION_MINIMUM)
 
 add_executable(mdpp WIN32 src/main.cpp)
 target_compile_definitions(mdpp PRIVATE UNICODE _UNICODE)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()

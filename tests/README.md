@@ -1,6 +1,13 @@
 # tests/
 
-**Status: not yet populated.**
+**Status:** CTest runs the vendored parser's CommonMark/GFM spec, extension,
+regression and pathological suites. MD++'s own modules have no tests yet.
+
+```
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Python 3 is required (configure with `-DBUILD_TESTING=OFF` to skip tests).
 
 Per `CLAUDE.md`/`AGENTS.md` §8:
 
@@ -16,5 +23,4 @@ Per `CLAUDE.md`/`AGENTS.md` §8:
   requires it — editor core, file I/O, and rendering changes still need
   live re-testing per §8, automated tests here don't replace that.
 
-No test runner is wired into `CMakeLists.txt` yet — add one (CTest, or
-whatever fits) alongside the first real test, not preemptively.
+New tests register with CTest in `tests/CMakeLists.txt`.
