@@ -26,7 +26,7 @@
 - MDP format, version 1 draft (`docs/MDP_FORMAT.md`): Markdown plus text styling, in-document SVG drawings and packed attachments.
 - `mdp2md`: converts `.mdp` to ordinary Markdown with a folder for drawings and attachments. Refuses to overwrite without `--force`, reports dropped styling, and still converts the text when attachments are damaged. **Verified live:** converted `docs/showcase.mdp` and rendered the result through GitHub's own Markdown service with no MDP syntax left over.
 - Web renderer (`docs/mdp-renderer.js`), the same C++ core compiled to WebAssembly, with an allowlist sanitiser. **Verified live** in Edge, including hostile documents.
-- Showcase page (`docs/index.html`) that displays a real `.mdp`, its source and its Markdown version, and opens `.mdp` files from disk or a public GitHub link.
+- Showcase page (`docs/index.html`) that displays a real `.mdp` and its source, and opens `.mdp` files from disk or a public GitHub link.
 - Converter tests: every GFM spec example passes through unchanged, 40,000 randomly mangled documents (also run under AddressSanitizer), and hostile sizes and paths.
 - CTest wiring that runs the vendored `cmark-gfm` against its own CommonMark/GFM spec, extension, regression and pathological-input suites, built with MD++'s compiler settings.
 

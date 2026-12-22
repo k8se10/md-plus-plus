@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { convertMdp, renderMdp } from "./mdp-renderer.js";
+import { renderMdp } from "./mdp-renderer.js";
 
 const $ = (id) => document.getElementById(id);
 const tabs = [...document.querySelectorAll("[role=tab]")];
@@ -31,13 +31,12 @@ function status(messages) {
 }
 
 async function show(text, name, baseUrl, id) {
-  const [rendered, converted] = [await renderMdp(text, { baseUrl }), await convertMdp(text)];
+  const rendered = await renderMdp(text, { baseUrl });
   if (id !== request) return rendered.dispose();
   dispose();
   dispose = rendered.dispose;
   $("rendered").replaceChildren(rendered.fragment);
   $("source").textContent = text;
-  $("markdown").textContent = converted.markdown;
   document.title = name + " · MDP viewer";
   status(rendered.warnings);
   document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();

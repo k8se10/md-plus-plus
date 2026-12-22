@@ -1,10 +1,10 @@
 # One format for every markup language
 
-<p><img src="showcase.assets/flow.svg" alt="BBCode, HTML, Textile, MediaWiki, reST and RTF flowing into MDP, and Markdown coming out for GitHub" width="100%"></p>
+<p><img src="showcase.assets/flow.svg" alt="BBCode, HTML, Textile, MediaWiki, reST and RTF combine into MDP: words, style, motion and files in one file" width="100%"></p>
 
-You are reading a real `.mdp` file, or the ordinary Markdown that MD++ converted it to. On the web page, the tabs switch between the two.
+This page is one real `.mdp` file. The picture above, the colours and the attachments below are all inside it.
 
-MDP is Markdown at its base, so every `.md` file is already a valid `.mdp`. It adds the things people leave Markdown for.
+Every markup language is good at something, and each one makes you give up the rest. MDP puts them together. It is Markdown at its base, so every `.md` file is already a valid `.mdp`.
 
 ## What it adds
 
@@ -28,11 +28,12 @@ So is [a small spreadsheet](showcase.assets/data/progress.csv) you can download.
 
 Everything GitHub's Markdown does still works.
 
-| Feature | In MDP | After converting to .md |
-|:--|:--|:--|
-| Tables, tasks, footnotes[^1] | Yes | Unchanged |
-| Drawings and attachments | Inside the file | Saved in a folder beside it |
-| Colour, size and font | Yes | Removed, and reported |
+| Feature | Markdown | MDP |
+|:--|:-:|:-:|
+| Tables, tasks, footnotes[^1] | Yes | Yes |
+| Colour, size and font | No | Yes |
+| Animated drawings in the text | No | Yes |
+| Images and files packed inside | No | Yes |
 
 > [!NOTE]
 > Notes, warnings and the other GitHub alerts work too.
@@ -50,19 +51,16 @@ int main() { return 0; }
 
 ## Where it stands
 
-- [x] Convert MDP to ordinary Markdown
 - [x] Show MDP in any web page
-- [ ] Convert BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF into MDP
+- [x] Open MDP files straight from GitHub in this viewer
 - [ ] Edit MDP in the MD++ desktop app
+- [ ] Bring BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF into MDP
 
 ## Why GitHub doesn't show it yet
 
 GitHub decides which file types it renders, and an extension has to be in wide use before it is considered. Its [language list](https://github.com/github-linguist/linguist/blob/main/CONTRIBUTING.md) asks for about 2,000 public files first. Other large platforms are likely to wait for adoption too.
 
-Until then there are two ways to use MDP on GitHub:
-
-1. **Convert it.** `mdp2md notes.mdp` writes a normal `notes.md` that GitHub shows.
-2. **Link to the viewer.** Paste the GitHub link of any public `.mdp` file into the box on the web page, then share the address you get.
+Using it is what changes that. Keep your documents as `.mdp`, and link to this viewer so anyone can read them: paste the GitHub link of a public `.mdp` file into the box above and share the address you get. The renderer is free for any site to use.
 
 [^1]: Like this one.
 

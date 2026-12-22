@@ -13,32 +13,34 @@ live and recorded as such in `CLAUDE.md`/`AGENTS.md`
 
 ## MDP: one format for every markup language
 
-[![Six markup languages flowing into MDP, and Markdown coming out for GitHub](docs/showcase.assets/flow.svg)](https://k8se10.github.io/md-plus-plus/)
+[![BBCode, HTML, Textile, MediaWiki, reST and RTF combine into MDP: words, style, motion and files in one file](docs/showcase.assets/flow.svg)](https://k8se10.github.io/md-plus-plus/)
 
-**`.mdp` is MD++'s main format.** It is Markdown at its base, so every `.md` file
-is already valid, plus what people leave Markdown for: colour, size and fonts,
-animated drawings written in the document, and files packed inside it. The aim
-is for BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF to all convert
-into it; those importers are not built yet.
+Every markup language is good at something, and each one makes you give up the
+rest. **`.mdp` puts them together in one file:** Markdown at its base, plus
+colour, size and fonts, animated drawings written in the document, and images
+and files packed inside. Every `.md` file is already a valid `.mdp`.
 
-- **[See it live](https://k8se10.github.io/md-plus-plus/):** a real [`showcase.mdp`](docs/showcase.mdp)
-  drawn in your browser. Paste the GitHub link of any public `.mdp` file there to view it.
-- **[The same file as ordinary Markdown](docs/showcase.md),** converted by `mdp2md`.
-- **[Use the renderer in your own page](src/web/README.md):** MIT-licensed, no build step.
-- **[The format](docs/MDP_FORMAT.md).**
+**[See a real `.mdp` file, live](https://k8se10.github.io/md-plus-plus/)**
 
-GitHub can't show `.mdp` files itself yet. It only considers a new file type once
-it is widely used (its [language list](https://github.com/github-linguist/linguist/blob/main/CONTRIBUTING.md)
+- **Share your own:** link to the viewer from any README, and readers see the
+  full document.
+
+  ```
+  https://k8se10.github.io/md-plus-plus/?src=https://github.com/you/repo/blob/main/notes.mdp
+  ```
+
+- **Show MDP on your own site:** the [renderer](src/web/README.md) is
+  MIT-licensed and needs no build step.
+- **Read or implement [the format](docs/MDP_FORMAT.md).**
+
+GitHub can't show `.mdp` itself yet. It only considers a new file type once it is
+widely used (its [language list](https://github.com/github-linguist/linguist/blob/main/CONTRIBUTING.md)
 asks for about 2,000 public files), and other large platforms are likely to wait
-for adoption too. Until then, convert for GitHub:
+for adoption too. Every public `.mdp` file helps.
 
-```
-mdp2md notes.mdp
-```
-
-This writes `notes.md` and puts drawings and attachments in `notes.assets`. It
-never replaces existing files unless you add `--force`, and it lists any styling
-that ordinary Markdown can't keep.
+Importing BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF is the next
+goal for the format, and is not built yet. If you ever need plain Markdown, the
+`mdp2md` tool exports a copy without the features Markdown lacks.
 
 ## Why
 

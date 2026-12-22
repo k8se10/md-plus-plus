@@ -1,6 +1,6 @@
 # One format for every markup language
 
-```mdp-svg name=flow alt="BBCode, HTML, Textile, MediaWiki, reST and RTF flowing into MDP, and Markdown coming out for GitHub" width=100%
+```mdp-svg name=flow alt="BBCode, HTML, Textile, MediaWiki, reST and RTF combine into MDP: words, style, motion and files in one file" width=100%
 <svg viewBox="0 0 760 312" font-family="Segoe UI, sans-serif" font-size="15" font-weight="600">
 <style>
 .wire { fill: none; stroke-width: 2; opacity: .3 }
@@ -18,15 +18,18 @@
 <g><rect x="14" y="208" width="128" height="34" rx="8" fill="#2b7fd6"/><text x="78" y="230" text-anchor="middle" fill="#fff">reST</text><path class="wire" d="M142 225 C230 225 250 156 338 156" stroke="#2b7fd6"/><path class="pulse" d="M142 225 C230 225 250 156 338 156" stroke="#2b7fd6" style="animation-delay:-1.80s"/></g>
 <g><rect x="14" y="254" width="128" height="34" rx="8" fill="#8b5cf6"/><text x="78" y="276" text-anchor="middle" fill="#fff">RTF</text><path class="wire" d="M142 271 C230 271 250 156 338 156" stroke="#8b5cf6"/><path class="pulse" d="M142 271 C230 271 250 156 338 156" stroke="#8b5cf6" style="animation-delay:-2.25s"/></g>
 <g class="core"><rect x="338" y="112" width="128" height="88" rx="14" fill="#14b8a6"/><text x="402" y="166" text-anchor="middle" font-size="28" font-weight="800" fill="#062b27">MDP</text></g>
-<path class="wire" d="M466 156 H600" stroke="#e6edf3"/>
-<path class="pulse" d="M466 156 H600" stroke="#e6edf3"/>
-<rect x="600" y="130" width="146" height="52" rx="10" fill="#e6edf3"/><text x="673" y="161" text-anchor="middle" fill="#1f2328">.md for GitHub</text>
+<rect x="568" y="50" width="168" height="212" rx="14" fill="none" stroke="#14b8a6" stroke-width="2"/>
+<text x="652" y="284" text-anchor="middle" fill="#9fd8d1">one file</text>
+<path class="wire" d="M466 156 C520 156 530 87 588 87" stroke="#e6edf3"/><path class="pulse" d="M466 156 C520 156 530 87 588 87" stroke="#e6edf3" style="animation-delay:0.0s"/><rect x="588" y="70" width="128" height="34" rx="8" fill="#e6edf3"/><text x="652" y="92" text-anchor="middle" fill="#10201f">Words</text>
+<path class="wire" d="M466 156 C520 156 530 133 588 133" stroke="#fbbf24"/><path class="pulse" d="M466 156 C520 156 530 133 588 133" stroke="#fbbf24" style="animation-delay:-0.6s"/><rect x="588" y="116" width="128" height="34" rx="8" fill="#fbbf24"/><text x="652" y="138" text-anchor="middle" fill="#10201f">Style</text>
+<path class="wire" d="M466 156 C520 156 530 179 588 179" stroke="#f472b6"/><path class="pulse" d="M466 156 C520 156 530 179 588 179" stroke="#f472b6" style="animation-delay:-1.2s"/><rect x="588" y="162" width="128" height="34" rx="8" fill="#f472b6"/><text x="652" y="184" text-anchor="middle" fill="#10201f">Motion</text>
+<path class="wire" d="M466 156 C520 156 530 225 588 225" stroke="#60a5fa"/><path class="pulse" d="M466 156 C520 156 530 225 588 225" stroke="#60a5fa" style="animation-delay:-1.8s"/><rect x="588" y="208" width="128" height="34" rx="8" fill="#60a5fa"/><text x="652" y="230" text-anchor="middle" fill="#10201f">Files</text>
 </svg>
 ```
 
-You are reading a real `.mdp` file, or the ordinary Markdown that MD++ converted it to. On the web page, the tabs switch between the two.
+This page is one real `.mdp` file. The picture above, the colours and the attachments below are all inside it.
 
-MDP is Markdown at its base, so every `.md` file is already a valid `.mdp`. It adds the things people leave Markdown for.
+Every markup language is good at something, and each one makes you give up the rest. MDP puts them together. It is Markdown at its base, so every `.md` file is already a valid `.mdp`.
 
 ## What it adds
 
@@ -50,11 +53,12 @@ So is [a small spreadsheet](mdp:data/progress.csv) you can download.
 
 Everything GitHub's Markdown does still works.
 
-| Feature | In MDP | After converting to .md |
-|:--|:--|:--|
-| Tables, tasks, footnotes[^1] | Yes | Unchanged |
-| Drawings and attachments | Inside the file | Saved in a folder beside it |
-| Colour, size and font | Yes | Removed, and reported |
+| Feature | Markdown | MDP |
+|:--|:-:|:-:|
+| Tables, tasks, footnotes[^1] | Yes | Yes |
+| Colour, size and font | No | Yes |
+| Animated drawings in the text | No | Yes |
+| Images and files packed inside | No | Yes |
 
 > [!NOTE]
 > Notes, warnings and the other GitHub alerts work too.
@@ -72,19 +76,16 @@ int main() { return 0; }
 
 ## Where it stands
 
-- [x] Convert MDP to ordinary Markdown
 - [x] Show MDP in any web page
-- [ ] Convert BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF into MDP
+- [x] Open MDP files straight from GitHub in this viewer
 - [ ] Edit MDP in the MD++ desktop app
+- [ ] Bring BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF into MDP
 
 ## Why GitHub doesn't show it yet
 
 GitHub decides which file types it renders, and an extension has to be in wide use before it is considered. Its [language list](https://github.com/github-linguist/linguist/blob/main/CONTRIBUTING.md) asks for about 2,000 public files first. Other large platforms are likely to wait for adoption too.
 
-Until then there are two ways to use MDP on GitHub:
-
-1. **Convert it.** `mdp2md notes.mdp` writes a normal `notes.md` that GitHub shows.
-2. **Link to the viewer.** Paste the GitHub link of any public `.mdp` file into the box on the web page, then share the address you get.
+Using it is what changes that. Keep your documents as `.mdp`, and link to this viewer so anyone can read them: paste the GitHub link of a public `.mdp` file into the box above and share the address you get. The renderer is free for any site to use.
 
 [^1]: Like this one.
 

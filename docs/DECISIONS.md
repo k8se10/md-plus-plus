@@ -37,7 +37,9 @@ source-available licence.
 6. **`.mdp` is the main format, in a single file:** ordinary Markdown text, then
    one trailing HTML comment holding attachments and, later, other data. See
    `MDP_FORMAT.md`. Other applications still read the text.
-   - `mdp2md` converts it to ordinary Markdown for GitHub and other tools.
+   - Documents stay in `.mdp`; the web viewer is how others read them. `mdp2md`
+     is a fallback export for tools that need plain Markdown, not the normal
+     workflow, and is not promoted as one.
    - Mapping `.mdp` to Markdown in `.gitattributes` was checked against 19
      public files using that trick and rejected: GitHub leaves the Markdown
      unconverted.
