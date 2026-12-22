@@ -29,8 +29,10 @@ and files packed inside. Every `.md` file is already a valid `.mdp`.
   full document.
 
   ```
-  https://k8se10.github.io/md-plus-plus/?src=https://github.com/you/repo/blob/main/notes.mdp
+  https://k8se10.github.io/md-plus-plus/?src=https://github.com/you/repo/blob/HEAD/notes.mdp
   ```
+
+  `HEAD` means the repository's default branch, whether that is `main` or `master`.
 
 - **Show MDP on your own site:** the [renderer](src/web/README.md) is
   MIT-licensed and needs no build step.
