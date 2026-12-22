@@ -1,5 +1,8 @@
 # MD++
 
+> [!NOTE]
+> **Early development.** The MDP format and web viewer work today. The desktop editor is being built.
+
 A native Windows Markdown editor and viewer, in the spirit of Notepad++ —
 built specifically around Markdown instead of treating it as one more
 syntax-highlighted language among many.
