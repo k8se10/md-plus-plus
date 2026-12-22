@@ -1,7 +1,24 @@
+add_executable(mdp_to_markdown_test mdp_to_markdown_test.cpp)
+target_link_libraries(mdp_to_markdown_test PRIVATE mdpp_core)
+if(MSVC)
+    target_compile_options(mdp_to_markdown_test PRIVATE /utf-8)
+endif()
+add_test(NAME mdp_to_markdown
+    COMMAND mdp_to_markdown_test "${PROJECT_SOURCE_DIR}/vendor/cmark-gfm/test/spec.txt")
+set_tests_properties(mdp_to_markdown PROPERTIES TIMEOUT 180)
+
 # The vendored parser must pass its own published CommonMark/GFM spec suites with
 # the exact compiler and options MD++ ships. MD++'s own tests join these as each
 # module gains real source.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+add_test(NAME mdp2md_cli
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/mdp2md_cli_test.py" "$<TARGET_FILE:mdp2md>")
+
+# Tests the committed web build in docs/.
+add_test(NAME web_renderer
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web_renderer_test.py")
+set_tests_properties(web_renderer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
 set(CMARK_TEST_DIR "${PROJECT_SOURCE_DIR}/vendor/cmark-gfm/test")
 set(GFM_EXTENSIONS "table strikethrough autolink tagfilter footnotes tasklist")

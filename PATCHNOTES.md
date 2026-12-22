@@ -23,10 +23,17 @@
 - `docs/DECISIONS.md` added: tracked record of the decisions locked on 2026-12-22 for the core app and MDP. Listing a decision there does not mean it is implemented.
 
 **Added**
+- MDP format, version 1 draft (`docs/MDP_FORMAT.md`): Markdown plus text styling, in-document SVG drawings and packed attachments.
+- `mdp2md`: converts `.mdp` to ordinary Markdown with a folder for drawings and attachments. Refuses to overwrite without `--force`, reports dropped styling, and still converts the text when attachments are damaged. **Verified live:** converted `docs/showcase.mdp` and rendered the result through GitHub's own Markdown service with no MDP syntax left over.
+- Web renderer (`docs/mdp-renderer.js`), the same C++ core compiled to WebAssembly, with an allowlist sanitiser. **Verified live** in Edge, including hostile documents.
+- Showcase page (`docs/index.html`) that displays a real `.mdp`, its source and its Markdown version, and opens `.mdp` files from disk or a public GitHub link.
+- Converter tests: every GFM spec example passes through unchanged, 40,000 randomly mangled documents (also run under AddressSanitizer), and hostile sizes and paths.
 - CTest wiring that runs the vendored `cmark-gfm` against its own CommonMark/GFM spec, extension, regression and pathological-input suites, built with MD++'s compiler settings.
 
 **Investigated, not resolved**
 - WebView2 renderer trial: measurements recorded in `docs/DECISIONS.md`. Fast enough for normal files; 10 MB documents use too much memory without chunked loading. Renderer choice awaits confirmation.
+
+- Plain `.mdp` rendering on GitHub: mapping the extension to Markdown in `.gitattributes` does not work. In 19 public files doing this with other extensions, GitHub left the Markdown unconverted.
 
 **Changed**
 - `cmark-gfm` is now configured as a static library only; MD++ never ships its DLL.

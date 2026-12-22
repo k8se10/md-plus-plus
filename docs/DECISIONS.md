@@ -20,8 +20,10 @@ source-available licence.
    releases with licences and checksums. No unofficial mirrors.
 3. **GitHub styling:** vendored `github-markdown-css` (MIT). Mermaid and
    MathJax are bundled and loaded only when a document uses them.
-4. **Conversion hub:** every format converts through Markdown. Content Markdown
-   cannot express produces a visible warning, never a silent loss.
+4. **MDP is the one shared form.** Every markup language converts into MDP and
+   back out. Exporting to a weaker format, including Markdown, reports what was
+   simplified, never a silent loss. Programming languages are edited as
+   themselves, not converted.
 5. **UI:** tabs; `Ctrl+E` plus a button toggles View/Edit. Non-Markdown files
    always open in the editor.
    - **Every text language is supported in some form:** Lexilla's bundled
@@ -32,16 +34,16 @@ source-available licence.
 
 ### MDP
 
-6. **`.mdp` container:** ordinary Markdown text followed by one trailing HTML
-   comment holding compressed metadata, attachments and optional history.
-   Other applications still read the text.
-   - `name.mdp.md` is accepted as an equivalent name so GitHub renders it.
-   - `*.mdp linguist-language=Markdown` in `.gitattributes` is offered for
-     plain `.mdp`. Highlighting is documented by GitHub; full rendering is
-     **untested**.
-   - A GitHub-friendly save writes attachments to a sibling folder with
-     relative links and keeps the hidden block small (GitHub truncates READMEs
-     at 500 KiB).
+6. **`.mdp` is the main format, in a single file:** ordinary Markdown text, then
+   one trailing HTML comment holding attachments and, later, other data. See
+   `MDP_FORMAT.md`. Other applications still read the text.
+   - `mdp2md` converts it to ordinary Markdown for GitHub and other tools.
+   - Mapping `.mdp` to Markdown in `.gitattributes` was checked against 19
+     public files using that trick and rejected: GitHub leaves the Markdown
+     unconverted.
+   - A web renderer, built from the same C++ core, shows `.mdp` in any page.
+     Platform support depends on adoption; GitHub's Linguist asks for about
+     2,000 public files.
 7. **History:** in-house append-only, checksummed log in local app data. Plain
    `.md` files are never altered. Embedding history in an `.mdp` is opt-in per
    file because it also shares deleted text.
@@ -50,12 +52,13 @@ source-available licence.
 9. **Command layers:** `Alt`+key actions, remappable. `Shift+Alt+number`
    switches layers if it survives testing against the Windows keyboard-layout
    hotkey; `Alt+number` is the fallback.
-10. **Formatting:** bold and italic are Markdown, underline is `<ins>`. Font
-    and size are stored only in `.mdp`.
-11. **Animated and live SVG:** fenced `svg` blocks draw in place. Live blocks
-    bind to data declaratively, without scripts; web data is off until allowed
-    per document. The GitHub-friendly save exports them as linked `.svg`
-    snapshots, and a command-line export lets CI refresh those.
+10. **Formatting:** bold and italic are Markdown, underline is `<ins>`. Colour,
+    background, size and font are `<!--mdp key=value-->` marks, invisible in
+    other Markdown applications.
+11. **Animated and live SVG:** fenced `mdp-svg` blocks draw in place and convert
+    to linked `.svg` files. Live blocks (not built yet) bind to data
+    declaratively, without scripts; web data is off until allowed per document,
+    and a command-line export lets CI refresh the converted copies.
 
 ## Renderer trial, 2026-12-22
 

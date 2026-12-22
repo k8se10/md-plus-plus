@@ -1,6 +1,7 @@
 # src/markdown/
 
-**Status: not yet implemented.**
+**Status: started.** `gfm.h` finds code regions and renders unsanitised GFM HTML,
+for `src/convert/` and `src/web/`. The desktop View mode is not implemented.
 
 Owns Markdown parsing and rendering for View mode. Responsible for:
 

@@ -1,6 +1,7 @@
 # src/convert/
 
-**Status: not yet implemented.**
+**Status: started.** `mdp_to_markdown.h` converts MDP to ordinary Markdown (the
+`mdp2md` tool in `src/tools/`). No other format is implemented yet.
 
 Owns cross-format conversion, both directions, between Markdown and:
 **BBCode, HTML, Textile, MediaWiki markup, reStructuredText, and plain
@@ -11,7 +12,7 @@ conversion library (Pandoc is GPLv2 and was deliberately ruled out; see the
 locked decision in `CLAUDE.md`/`AGENTS.md`). Expected shape once
 implementation starts:
 
-- Markdown is the canonical pivot format: `import X → internal Markdown →
+- MDP is the canonical pivot format: `import X → MDP →
   export Y`, not a direct X↔Y matrix per format pair (confirm this holds as
   real work starts — it's a design assumption, not yet proven against real
   cases).

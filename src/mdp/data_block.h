@@ -1,0 +1,35 @@
+// Reads the optional data block at the end of an .mdp file.
+// Format: docs/MDP_FORMAT.md. All input is untrusted.
+#pragma once
+
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mdpp::mdp {
+
+struct Attachment {
+    std::string path; // Relative, '/' separated, validated by IsSafePath.
+    std::string bytes;
+};
+
+struct SplitDocument {
+    std::string_view body; // Points into the source.
+    std::vector<Attachment> attachments;
+    std::vector<std::string> warnings;
+};
+
+SplitDocument SplitDataBlock(std::string_view source);
+
+// True if the path can be created below a chosen folder on Windows without
+// escaping it.
+bool IsSafePath(std::string_view path);
+
+// Folds ASCII case, for comparing paths the way Windows does.
+std::string FoldCase(std::string_view text);
+
+// Parses `key=value key="two words"`. Keys are lower-cased.
+std::map<std::string, std::string> ParseAttributes(std::string_view text);
+
+} // namespace mdpp::mdp

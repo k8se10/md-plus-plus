@@ -4,12 +4,41 @@ A native Windows Markdown editor and viewer, in the spirit of Notepad++ —
 built specifically around Markdown instead of treating it as one more
 syntax-highlighted language among many.
 
-**Status: early scaffold.** No editor, preview, or conversion functionality
-exists yet — this repository currently has a build system, a locked
-architecture, and a smoke-test window that proves the toolchain works.
+**Status: early.** The MDP format, the `mdp2md` converter and a web renderer
+work. The desktop editor does not exist yet; its executable is still a blank
+smoke-test window.
 Nothing here should be taken as a working feature until it's been verified
 live and recorded as such in `CLAUDE.md`/`AGENTS.md`
 (see [Project status](#project-status) below).
+
+## MDP: one format for every markup language
+
+[![Six markup languages flowing into MDP, and Markdown coming out for GitHub](docs/showcase.assets/flow.svg)](https://k8se10.github.io/md-plus-plus/)
+
+**`.mdp` is MD++'s main format.** It is Markdown at its base, so every `.md` file
+is already valid, plus what people leave Markdown for: colour, size and fonts,
+animated drawings written in the document, and files packed inside it. The aim
+is for BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF to all convert
+into it; those importers are not built yet.
+
+- **[See it live](https://k8se10.github.io/md-plus-plus/):** a real [`showcase.mdp`](docs/showcase.mdp)
+  drawn in your browser. Paste the GitHub link of any public `.mdp` file there to view it.
+- **[The same file as ordinary Markdown](docs/showcase.md),** converted by `mdp2md`.
+- **[Use the renderer in your own page](src/web/README.md):** two files, no build step.
+- **[The format](docs/MDP_FORMAT.md).**
+
+GitHub can't show `.mdp` files itself yet. It only considers a new file type once
+it is widely used (its [language list](https://github.com/github-linguist/linguist/blob/main/CONTRIBUTING.md)
+asks for about 2,000 public files), and other large platforms are likely to wait
+for adoption too. Until then, convert for GitHub:
+
+```
+mdp2md notes.mdp
+```
+
+This writes `notes.md` and puts drawings and attachments in `notes.assets`. It
+never replaces existing files unless you add `--force`, and it lists any styling
+that ordinary Markdown can't keep.
 
 ## Why
 
@@ -27,7 +56,7 @@ away.
 
 ## Planned features
 
-Nothing below is implemented yet (see [Project status](#project-status)).
+None of the desktop features below are implemented yet (see [Project status](#project-status)).
 Recorded here as the locked design intent from
 `CLAUDE.md`/`AGENTS.md`, so the repository's
 direction is legible even before code lands.
@@ -110,10 +139,9 @@ git submodule. If you already cloned without it:
 git submodule update --init --recursive
 ```
 
-Right now this builds a single smoke-test executable
-(`build/Debug/mdpp.exe`) that opens a blank window titled "MD++" — proof the
-toolchain works end to end, not a feature. See
-[`src/ui/README.md`](src/ui/README.md).
+This builds `build/Debug/mdp2md.exe`, the MDP converter, and
+`build/Debug/mdpp.exe`, a smoke test that only opens a blank window. Tests need
+Python 3; run them with `ctest --test-dir build -C Debug`.
 
 ## Project status
 
@@ -128,7 +156,9 @@ right now:
 - ⏳ Scintilla not yet vendored (its canonical source isn't a single
   obviously-official Git repo — see [`vendor/README.md`](vendor/README.md)
   for why this wasn't guessed at rather than confirmed).
-- ⏳ No editor, preview rendering, or format conversion implemented yet.
+- ✅ MDP to Markdown converter (`mdp2md`) and web renderer, tested against the
+  GFM spec examples, damaged files and hostile input.
+- ⏳ No desktop editor or preview yet, and no importers from other formats.
 
 See [`PATCHNOTES.md`](PATCHNOTES.md) for the curated, dated change log, and
 `CLAUDE.md`/`AGENTS.md` for the full set of locked

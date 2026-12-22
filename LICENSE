@@ -65,7 +65,8 @@ terms:
   recorded here.
 - **cmark-gfm** (BSD-2-Clause, Copyright (c) 2014, John MacFarlane; Copyright
   (c) 2017, GitHub, Inc. and contributors) — vendored under
-  `vendor/cmark-gfm/` as a git submodule. See `vendor/cmark-gfm/COPYING` for
+  `vendor/cmark-gfm/` as a git submodule, and compiled into `docs/mdp-core.js`
+  (notices in `docs/THIRD_PARTY.txt`). See `vendor/cmark-gfm/COPYING` for
   the full license text.
 
 The BBCode, HTML, Textile, MediaWiki, and reStructuredText/RTF format

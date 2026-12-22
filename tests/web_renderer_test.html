@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>running</title>
+<pre id="log"></pre>
+<script type="module">
+import { convertMdp, renderMdp } from "../docs/mdp-renderer.js";
+
+const failures = [];
+const check = (name, ok, detail = "") => ok || failures.push(name + " " + detail);
+window.pwned = 0;
+
+async function render(text, options) {
+  const result = await renderMdp(text, options);
+  const host = document.createElement("div");
+  host.append(result.fragment);
+  document.body.append(host);
+  return { ...result, host };
+}
+
+try {
+  const hostile = [
+    "<script>pwned++<\/script>", "<img src=x onerror=pwned++>", "<svg onload=pwned++><script>pwned++<\/script></svg>",
+    "<a href='javascript:pwned++'>x</a>", "[x](javascript:pwned++)", "[x](data:text/html,<script>pwned++<\/script>)",
+    "<iframe srcdoc='<script>parent.pwned++<\/script>'></iframe>", "<details open ontoggle=pwned++>x</details>",
+    "<math><mtext><table><mglyph><style><img src=x onerror=pwned++></style></table></mtext></math>",
+    "<form action=https://example.com><button formaction=javascript:pwned++>x</button></form>",
+    "<div style='position:fixed;inset:0;background:url(https://example.com/x)'>x</div>", "<base href='https://example.com/'>",
+    "<meta http-equiv=refresh content='0;url=https://example.com'>", "<link rel=stylesheet href=https://example.com/x.css>",
+    "<!--mdp color=\"red;position:fixed\"-->x<!--/mdp-->", "<a href='&#106;avascript:pwned++'>x</a>",
+    "```mdp-svg\n<svg onload=\"parent.pwned++\"><script>parent.pwned++<\/script></svg>\n```",
+  ];
+  const { host } = await render(hostile.join("\n\n"));
+  await new Promise((done) => setTimeout(done, 500));
+  for (const link of host.querySelectorAll("a")) link.click();
+  check("no script runs", window.pwned === 0, window.pwned);
+  check("no dangerous elements", !host.querySelector("script,iframe,svg,math,form,button,base,meta,link,style,object"));
+  check("no handlers or bad links", [...host.querySelectorAll("*")].every((e) =>
+    [...e.attributes].every((a) => !a.name.startsWith("on") && !/^\s*(javascript|data):/i.test(a.value))));
+  check("no page-escaping CSS", [...host.querySelectorAll("[style]")].every((e) => !/position|inset|url/.test(e.getAttribute("style"))));
+
+  const page = (await render("# A b!\n\n# A b!\n\n> [!TIP]\n> hi\n\n- [x] t\n\na[^1] <!--mdp color=red size=20-->**r**<!--/mdp--> [j](#a-b)\n\n[^1]: n\n")).host;
+  check("heading ids", page.querySelectorAll("h1")[1]?.id === "user-content-a-b-1");
+  check("anchor link", page.querySelector("a[href='#user-content-a-b']"));
+  check("alert", page.querySelector(".alert-tip .alert-title")?.textContent === "Tip" && !page.textContent.includes("[!TIP]"));
+  check("task box", page.querySelector("input[type=checkbox]")?.checked);
+  const styled = page.querySelector("span[style] strong")?.parentElement;
+  check("styling", styled?.style.color === "red" && styled.style.fontSize === "20px");
+  const reference = page.querySelector("[data-footnote-ref]");
+  check("footnote target", reference && page.querySelector("#" + CSS.escape(reference.getAttribute("href").slice(1))));
+
+  const relative = (await render("[a](x/y.md) ![b](z.png)", { baseUrl: "https://example.com/d/doc.mdp" })).host;
+  check("relative link", relative.querySelector("a").href === "https://example.com/d/x/y.md");
+  check("relative image", relative.querySelector("img").src === "https://example.com/d/z.png");
+
+  const text = await (await fetch("../docs/showcase.mdp")).text();
+  const showcase = await render(text);
+  check("showcase has no warnings", showcase.warnings.length === 0, showcase.warnings.join());
+  const images = [...showcase.host.querySelectorAll("img")];
+  await Promise.all(images.map((image) => image.decode().catch(() => {})));
+  check("embedded images load", images.length === 2 && images.every((i) => i.src.startsWith("blob:") && i.naturalWidth > 0));
+  const download = showcase.host.querySelector("a[download]");
+  check("attachment downloads", download?.download === "progress.csv" && download.href.startsWith("blob:"));
+  const type = (await (await fetch(download.href)).blob()).type;
+  check("attachment cannot open as a page", type === "application/octet-stream", type);
+  check("code keeps marks", showcase.host.querySelector("pre code.language-cpp")?.textContent.includes("<!--mdp color=red-->"));
+
+  const converted = await convertMdp(text);
+  const committed = await (await fetch("../docs/showcase.md")).text();
+  check("web and mdp2md agree", converted.markdown.replaceAll("document.assets", "showcase.assets").replaceAll("\r\n", "\n") === committed.replaceAll("\r\n", "\n"));
+
+  const deep = await render("<div>".repeat(5000) + "x");
+  check("deep nesting", deep.host.textContent.includes("x"));
+} catch (error) {
+  failures.push(String(error?.stack ?? error));
+}
+document.querySelector("#log").textContent = failures.length ? "FAILED\n" + failures.join("\n") : "WEB TESTS PASSED";
+document.title = "done";
+</script>

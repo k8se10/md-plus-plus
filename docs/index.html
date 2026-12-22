@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src blob: https: http://localhost:* http://127.0.0.1:*; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<title>MDP viewer</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<header>
+  <a class="name" href="./">MDP</a>
+  <div class="tabs" role="tablist" aria-label="View">
+    <button role="tab" id="tab-rendered" aria-controls="rendered" aria-selected="true">Rendered</button>
+    <button role="tab" id="tab-source" aria-controls="source" aria-selected="false" tabindex="-1">MDP source</button>
+    <button role="tab" id="tab-markdown" aria-controls="markdown" aria-selected="false" tabindex="-1">As plain .md</button>
+  </div>
+  <form id="open">
+    <input id="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="GitHub link to an .mdp file" placeholder="GitHub link to an .mdp file">
+    <button type="submit">View</button>
+    <label class="button">Open file<input id="file" type="file" accept=".mdp,.md,.markdown"></label>
+  </form>
+</header>
+<p id="status" role="status">Loading…</p>
+<main>
+  <article id="rendered" class="document" role="tabpanel" aria-labelledby="tab-rendered"></article>
+  <pre id="source" role="tabpanel" aria-labelledby="tab-source" tabindex="0" hidden></pre>
+  <pre id="markdown" role="tabpanel" aria-labelledby="tab-markdown" tabindex="0" hidden></pre>
+</main>
+<footer>
+  Files are read in your browser and are not uploaded.
+  <a href="https://github.com/k8se10/md-plus-plus">MD++ on GitHub</a> ·
+  <a href="https://github.com/k8se10/md-plus-plus/blob/master/docs/MDP_FORMAT.md">Format</a> ·
+  <a href="THIRD_PARTY.txt">Licences</a>
+</footer>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>
