@@ -25,5 +25,8 @@
 **Added**
 - CTest wiring that runs the vendored `cmark-gfm` against its own CommonMark/GFM spec, extension, regression and pathological-input suites, built with MD++'s compiler settings.
 
+**Investigated, not resolved**
+- WebView2 renderer trial: measurements recorded in `docs/DECISIONS.md`. Fast enough for normal files; 10 MB documents use too much memory without chunked loading. Renderer choice awaits confirmation.
+
 **Changed**
 - `cmark-gfm` is now configured as a static library only; MD++ never ships its DLL.
