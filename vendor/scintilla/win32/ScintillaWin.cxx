@@ -1352,8 +1352,13 @@ sptr_t ScintillaWin::WndPaint() {
 		rcPaint = PRectangleFromRECT(painter.ps.rcPaint);
 		const PRectangle rcClient = GetClientRectangle();
 		paintingAllText = BoundsContains(rcPaint, hRgnUpdate, rcClient);
-		if (!PaintDC(painter.ps.hdc)) {
+		// MD++: the window's owner may supply the surface, and then shows it.
+		const HDC hdcSupplied = reinterpret_cast<HDC>(::SendMessage(MainHWND(), WM_APP + 0x100, 0, 0));
+		if (!PaintDC(hdcSupplied ? hdcSupplied : painter.ps.hdc)) {
 			paintState = PaintState::abandoned;
+		}
+		if (hdcSupplied && (paintState != PaintState::abandoned)) {
+			::SendMessage(MainHWND(), WM_APP + 0x101, reinterpret_cast<WPARAM>(painter.ps.hdc), reinterpret_cast<LPARAM>(&painter.ps.rcPaint));
 		}
 	}
 	if (hRgnUpdate) {
@@ -3658,7 +3663,13 @@ void ScintillaWin::HorizontalScrollMessage(WPARAM wParam) {
 void ScintillaWin::FullPaint() {
 	if ((technology == Technology::Default) || (technology == Technology::DirectWriteDC)) {
 		HDC hdc = ::GetDC(MainHWND());
-		FullPaintDC(hdc);
+		// MD++: as in WndPaint.
+		const HDC hdcSupplied = reinterpret_cast<HDC>(::SendMessage(MainHWND(), WM_APP + 0x100, 0, 0));
+		FullPaintDC(hdcSupplied ? hdcSupplied : hdc);
+		if (hdcSupplied) {
+			const RECT rcAll = GetClientRect(MainHWND());
+			::SendMessage(MainHWND(), WM_APP + 0x101, reinterpret_cast<WPARAM>(hdc), reinterpret_cast<LPARAM>(&rcAll));
+		}
 		::ReleaseDC(MainHWND(), hdc);
 	} else {
 		FullPaintDC({});

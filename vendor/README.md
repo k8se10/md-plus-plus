@@ -25,7 +25,11 @@ git submodule update --init --recursive
 
 ## scintilla/ and lexilla/
 
-**Status: vendored, unmodified.** The editing component and its language
+**Status: vendored; Scintilla has one change of ours.** In
+`scintilla/win32/ScintillaWin.cxx`, `WndPaint` and `FullPaint` ask their window for a
+surface to draw on (`WM_APP + 0x100`) and hand it back when done (`WM_APP + 0x101`).
+MD++ uses it to put text on glass; without an answer nothing changes. Look for
+`MD++:` and repeat it when updating. The editing component and its language
 highlighters, copied from the official release archives. The licence is in each
 folder's `License.txt`.
 
@@ -38,3 +42,17 @@ These hashes were computed from our downloads; scintilla.org's download page was
 not checked for published ones. Only what a Windows static build needs is kept
 (no Cocoa, GTK, Qt, tests or project files). `editor.cmake` builds them. To
 update, replace the folders from a new archive and change this section.
+
+## webview2/
+
+**Status: vendored, unmodified.** `WebView2.h` and the x64 `WebView2Loader.dll`
+from Microsoft's WebView2 SDK 1.0.4370.26, taken from the NuGet package. The
+licence is in `LICENSE.txt` and `NOTICE.txt`. The app loads the DLL when View mode
+is first used, and edits without it if it is missing.
+
+## isotherm-sans/
+
+**Status: vendored, unmodified.** Isotherm Sans 0.5, the interface font, by k8se10
+from <https://github.com/k8se10/isotherm-sans>, based on Manrope. SIL Open Font
+License 1.1, in `OFL.txt`; it stays under that licence whatever the app's is. UI,
+Medium, Bold, Regular and Italic are compiled into the app.
