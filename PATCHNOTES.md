@@ -36,7 +36,7 @@
 - Plain `.mdp` rendering on GitHub: mapping the extension to Markdown in `.gitattributes` does not work. In 19 public files doing this with other extensions, GitHub left the Markdown unconverted.
 
 **Fixed**
-- The README's example viewer link assumed a branch called `main`, so it failed for repositories that use `master`. It now uses `HEAD`, which works for both.
+- The README's example viewer link assumed a branch called `main`, so it failed for repositories that use `master`. It is now a real link that opens the viewer, and uses `HEAD`, which works for both.
 
 **Changed**
 - The MDP format and renderer are now MIT-licensed so any site or app can adopt them. The MD++ app stays source-available with no commercial charge.

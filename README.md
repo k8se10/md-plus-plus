@@ -25,11 +25,12 @@ and files packed inside. Every `.md` file is already a valid `.mdp`.
 
 **[See a real `.mdp` file, live](https://k8se10.github.io/md-plus-plus/)**
 
-- **Share your own:** link to the viewer from any README, and readers see the
-  full document.
+- **Share your own:** put the GitHub link of any public `.mdp` file after `?src=`,
+  and readers see the full document in the viewer. This one works, so
+  **[try it](https://k8se10.github.io/md-plus-plus/?src=https://github.com/k8se10/md-plus-plus/blob/HEAD/docs/showcase.mdp)**, then swap in your own file:
 
   ```
-  https://k8se10.github.io/md-plus-plus/?src=https://github.com/you/repo/blob/HEAD/notes.mdp
+  https://k8se10.github.io/md-plus-plus/?src=https://github.com/k8se10/md-plus-plus/blob/HEAD/docs/showcase.mdp
   ```
 
   `HEAD` means the repository's default branch, whether that is `main` or `master`.
