@@ -1,21 +1,43 @@
 # src/ui/
 
-**Status: minimal smoke-test entry point only (`main.cpp`) — no real UI yet.**
+The Win32 app: windows, menus, dialogs and View mode. No parsing here.
 
-Owns the Win32 shell/chrome: main window, menus, the View/Edit mode toggle
-(see `CLAUDE.md`/`AGENTS.md` § "View/edit mode split" — OpenIV-precedent
-default-to-View-mode behavior), file-type detection and dispatch (Markdown
-files get View/Edit dual mode; other text files open in plain-editor mode —
-still to be confirmed explicitly per the "Editor scope" note in
-`CLAUDE.md`/`AGENTS.md`), and general application-level state (recent files,
-settings).
+- `key_bubble`: the glass bubble that flies to the deck while Alt is held.
+- `menu_style`: draws pop-up menus in the app's font and colours.
+- `title_bar`: icon, menus, document name and window buttons in one row of our
+  own. Windows still handles moving, snapping and resizing. The window has no
+  `WS_SYSMENU`: with it, Windows draws its buttons on the glass behind ours. So
+  the window menu is ours too.
+- `main_window_update`: asks about new versions; `src/update` does the work.
+- `main_window`: tabs, commands, loading and saving, import and export.
+- `command_layers`: the table of layers and commands, and which key runs each.
+- `command_deck`: the hotbar that shows the active layer. `picker` is the pop-up
+  for commands that need a choice.
+- `command_finder` is the Ctrl+P box and `command_search` decides what fits the
+  typed words. `MainWindow::Findables` lists what it can reach.
+- `icons`: our own icons, as shapes on a 24 by 24 grid.
+- `theme`: every colour. Add colours there, not in the controls. `painter` has
+  the drawing helpers and fonts.
+- `glass`: transparency. Everything is drawn on a solid colour as before, and the
+  last step in `Painter` (or `EditorView::SetFilter` for the editor) turns that
+  colour into tinted glass over Windows' own blur. So draw through `Painter`: plain
+  GDI leaves holes in the glass. `KeepSolid` is for standard text boxes.
+- `tab_strip`, `status_bar`: standard Windows controls with their painting
+  replaced, so they keep their accessibility. `mode_switch` is the View / Edit
+  switch.
+- Dark menus use an undocumented Windows setting, looked up at run time in
+  `theme.cpp`. Without it they are just light.
+- `web_view` and `view/`: View mode. The page and the renderer from `docs/` are
+  compiled into the app and served to WebView2 at a made-up address. Documents
+  are untrusted: full HTML shows in a sealed frame with a process of its own, its
+  scripts run only when the user says so (never through an AI), and links open
+  outside the app. See `src/web/README.md`.
+- `history_window`, `attachments_window`, `import_export`, `dialog`: dialogs,
+  built in code.
+- `session`: which documents were open. Unsaved text is not in it but in each
+  document's history log. `editor/file_watcher` notices changes by other programs.
+- `settings`: recent files, window position and options. `MDPP_DATA_DIR` moves
+  all app data elsewhere; the tests use it.
 
-Should orchestrate `src/editor/` and `src/markdown/` (and `src/convert/` for
-import/export actions) without containing parsing/rendering logic itself —
-per the module-separation rule in §5.
-
-`main.cpp` at the repo root's `src/` is the current placeholder application
-entry point: it creates a blank window and nothing else, to prove the
-CMake + MSVC build toolchain works end-to-end. It is a build smoke test, not
-a feature — replace/absorb it into this module's real entry point once
-`src/ui/` has actual content.
+`src/main.cpp` starts the app, or hands its files to a window that is already
+open. `--new-window` prevents that.

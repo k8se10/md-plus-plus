@@ -1,6 +1,15 @@
 cmake_minimum_required(VERSION 3.20)
 project(mdpp LANGUAGES CXX)
 
+# The whole version: 1, 2, 3 and so on. Release tags are v1, v2, v3.
+set(MDPP_VERSION 1)
+add_compile_definitions(MDPP_VERSION=${MDPP_VERSION})
+
+# The C++ runtime is built in, so a fresh Windows needs nothing installed for it.
+# The policy also covers cmark-gfm, which asks for an old CMake.
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -28,6 +37,7 @@ add_library(mdpp_core STATIC
     src/convert/mdp_to_markdown.cpp
     src/markdown/gfm.cpp
     src/mdp/data_block.cpp
+    src/mdp/document_type.cpp
     src/mdp/sha256.cpp)
 target_compile_definitions(mdpp_core PRIVATE CMARK_GFM_STATIC_DEFINE CMARK_GFM_EXTENSIONS_STATIC_DEFINE)
 target_include_directories(mdpp_core PRIVATE
@@ -53,6 +63,40 @@ endif()
 
 include(vendor/editor.cmake)
 
+# Converters between MDP and the other markup formats. App licence, not MIT.
+add_library(mdpp_formats STATIC
+    src/convert/bbcode.cpp
+    src/convert/document_tree.cpp
+    src/convert/formats.cpp
+    src/convert/light_markup.cpp
+    src/convert/mediawiki.cpp
+    src/convert/native_format.cpp
+    src/convert/restructuredtext.cpp
+    src/convert/rtf.cpp
+    src/convert/textile.cpp
+    src/convert/write_mdp.cpp)
+
+# Windows-only building blocks, testable without the app window.
+add_library(mdpp_platform STATIC
+    src/editor/change_set.cpp
+    src/editor/file_watcher.cpp
+    src/editor/markdown_edits.cpp
+    src/editor/markup_colors.cpp
+    src/editor/text_file.cpp
+    src/history/diff.cpp
+    src/history/log.cpp
+    src/history/recorder.cpp
+    src/mcp/json.cpp
+    src/mcp/pipe.cpp
+    src/mcp/protocol.cpp
+    src/platform/win32.cpp
+    src/update/update.cpp)
+target_compile_definitions(mdpp_platform PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(mdpp_platform PUBLIC mdpp_core advapi32 shell32 ole32 bcrypt version winhttp)
+if(MSVC)
+    target_compile_options(mdpp_platform PUBLIC /W4 /utf-8 /permissive-)
+endif()
+
 add_executable(mdp2md src/tools/mdp2md.cpp)
 target_compile_definitions(mdp2md PRIVATE UNICODE _UNICODE NOMINMAX)
 target_link_libraries(mdp2md PRIVATE mdpp_core)
@@ -60,10 +104,50 @@ if(MSVC)
     target_compile_options(mdp2md PRIVATE /W4 /utf-8)
 endif()
 
-# src/editor and src/ui are not yet implemented — see their README.md files.
+# Started by AI applications to reach the open app.
+add_executable(mdpp-mcp src/tools/mdpp_mcp.cpp)
+target_link_libraries(mdpp-mcp PRIVATE mdpp_platform)
 
-add_executable(mdpp WIN32 src/main.cpp)
-target_compile_definitions(mdpp PRIVATE UNICODE _UNICODE)
+target_link_libraries(mdpp_formats PUBLIC mdpp_platform mdpp_core)
+
+add_executable(mdpp WIN32
+    src/main.cpp
+    src/mdpp.manifest
+    src/editor/editor_view.cpp
+    src/ui/attachments_window.cpp
+    src/ui/command_deck.cpp
+    src/ui/command_finder.cpp
+    src/ui/command_layers.cpp
+    src/ui/command_search.cpp
+    src/ui/dialog.cpp
+    src/ui/glass.cpp
+    src/ui/history_window.cpp
+    src/ui/icons.cpp
+    src/ui/key_bubble.cpp
+    src/ui/import_export.cpp
+    src/ui/main_window.cpp
+    src/ui/main_window_ai.cpp
+    src/ui/main_window_update.cpp
+    src/ui/menu_style.cpp
+    src/ui/mode_switch.cpp
+    src/ui/painter.cpp
+    src/ui/picker.cpp
+    src/ui/session.cpp
+    src/ui/settings.cpp
+    src/ui/status_bar.cpp
+    src/ui/tab_strip.cpp
+    src/ui/theme.cpp
+    src/ui/title_bar.cpp
+    src/ui/web_view.cpp
+    src/mdpp.rc)
+target_include_directories(mdpp PRIVATE vendor/webview2)
+target_link_libraries(mdpp PRIVATE mdpp_formats scintilla lexilla comctl32 comdlg32 dwmapi gdiplus shlwapi user32 uxtheme)
+# The rendered view's page is compiled in; rebuild when any part changes.
+set_source_files_properties(src/mdpp.rc PROPERTIES OBJECT_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.html;${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/viewer.css;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame-run.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-renderer.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-core.js")
+add_dependencies(mdpp mdpp-mcp) # It is started from the same folder.
+add_custom_command(TARGET mdpp POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_CURRENT_SOURCE_DIR}/vendor/webview2/WebView2Loader.dll" "$<TARGET_FILE_DIR:mdpp>")
 
 include(CTest)
 if(BUILD_TESTING)

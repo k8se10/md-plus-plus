@@ -1,0 +1,766 @@
+#include "editor_view.h"
+
+#include <ILexer.h>
+#include <Lexilla.h>
+#include <SciLexer.h>
+#include <Scintilla.h>
+#include <commctrl.h>
+
+#include <algorithm>
+#include <utility>
+
+#include "../platform/win32.h"
+
+namespace mdpp::editor {
+namespace {
+
+constexpr int kLineNumberMargin = 0;
+constexpr int kTextGap = 14;
+constexpr int kHiddenMarker = 1; // On the first hidden line, so it moves with the text.
+constexpr LRESULT kBadPattern = -2;
+constexpr int kTextTint = INDICATOR_CONTAINER, kBackTint = INDICATOR_CONTAINER + 1, kAiText = INDICATOR_CONTAINER + 2;
+constexpr int kFontPoints = 11;
+constexpr wchar_t kFont[] = L"Cascadia Mono"; // Comes with Windows 11.
+constexpr wchar_t kFallbackFont[] = L"Consolas";
+constexpr LRESULT kLongLine = 20'000; // Longer lines are not searched for marks on every key.
+
+std::string EditorFont() {
+    LOGFONTW wanted{};
+    wanted.lfCharSet = DEFAULT_CHARSET;
+    wcscpy_s(wanted.lfFaceName, kFont);
+    bool found = false;
+    const HDC dc = GetDC(nullptr);
+    EnumFontFamiliesExW(dc, &wanted, [](const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM result) {
+        *reinterpret_cast<bool*>(result) = true;
+        return 0;
+    }, reinterpret_cast<LPARAM>(&found), 0);
+    ReleaseDC(nullptr, dc);
+    return platform::ToUtf8(found ? kFont : kFallbackFont);
+}
+
+int EolMode(LineEnding ending) {
+    return ending == LineEnding::CrLf ? SC_EOL_CRLF : ending == LineEnding::Lf ? SC_EOL_LF : SC_EOL_CR;
+}
+
+} // namespace
+
+TextBuffer::TextBuffer(TextBuffer&& other) noexcept { *this = std::move(other); }
+
+TextBuffer& TextBuffer::operator=(TextBuffer&& other) noexcept {
+    std::swap(view_, other.view_);
+    std::swap(document_, other.document_);
+    std::swap(caret_, other.caret_);
+    std::swap(anchor_, other.anchor_);
+    std::swap(firstLine_, other.firstLine_);
+    std::swap(highlight_, other.highlight_);
+    std::swap(tints_, other.tints_);
+    std::swap(tintBegin_, other.tintBegin_);
+    std::swap(tintEnd_, other.tintEnd_);
+    return *this;
+}
+
+TextBuffer::~TextBuffer() {
+    if (document_ && IsWindow(view_->window_)) view_->Send(SCI_RELEASEDOCUMENT, 0, document_);
+}
+
+bool EditorView::RegisterWindowClass(HINSTANCE instance) { return Scintilla_RegisterClasses(instance) != 0; }
+void EditorView::UnregisterWindowClass() { Scintilla_ReleaseResources(); }
+
+bool EditorView::Create(HWND parent, HINSTANCE instance) {
+    window_ = CreateWindowExW(0, L"Scintilla", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, nullptr,
+                              instance, nullptr);
+    if (!window_) return false;
+    direct_ = reinterpret_cast<decltype(direct_)>(SendMessageW(window_, SCI_GETDIRECTFUNCTION, 0, 0));
+    directPointer_ = SendMessageW(window_, SCI_GETDIRECTPOINTER, 0, 0);
+    Send(SCI_SETTECHNOLOGY, SC_TECHNOLOGY_DIRECTWRITE);
+    Send(SCI_SETBUFFEREDDRAW, 0);
+    Send(SCI_SETMARGINTYPEN, kLineNumberMargin, SC_MARGIN_NUMBER);
+    Send(SCI_SETMARGINWIDTHN, 1, 0);
+    Send(SCI_SETMARGINLEFT, 0, kTextGap);
+    Send(SCI_SETSCROLLWIDTHTRACKING, 1);
+    Send(SCI_SETSCROLLWIDTH, 1);
+    Send(SCI_SETMULTIPLESELECTION, 1);
+    Send(SCI_SETADDITIONALSELECTIONTYPING, 1);
+    Send(SCI_SETMULTIPASTE, SC_MULTIPASTE_EACH);
+    Send(SCI_SETIDLESTYLING, SC_IDLESTYLING_TOVISIBLE);
+    Send(SCI_SETLAYOUTCACHE, SC_CACHE_PAGE);
+    // Undo and the rest come from the app's menu; drop Scintilla's own popup.
+    Send(SCI_USEPOPUP, SC_POPUP_NEVER);
+    // Ctrl+letter combinations without a command would insert control characters.
+    for (int key = 'A'; key <= 'Z'; ++key) Send(SCI_CLEARCMDKEY, key + (SCMOD_CTRL << 16));
+    for (int key = 'A'; key <= 'Z'; ++key) Send(SCI_CLEARCMDKEY, key + ((SCMOD_CTRL | SCMOD_SHIFT) << 16));
+    return true;
+}
+
+LRESULT EditorView::Send(unsigned message, WPARAM w, LPARAM l) const { return direct_(directPointer_, message, w, l); }
+
+TextBuffer EditorView::CreateBuffer(std::size_t expectedBytes) const {
+    TextBuffer buffer;
+    buffer.view_ = this;
+    buffer.document_ = Send(SCI_CREATEDOCUMENT, expectedBytes, SC_DOCUMENTOPTION_DEFAULT);
+    return buffer;
+}
+
+void EditorView::Show(TextBuffer& buffer) {
+    if (shown_ == &buffer) return;
+    if (shown_) {
+        shown_->caret_ = Send(SCI_GETCURRENTPOS);
+        shown_->anchor_ = Send(SCI_GETANCHOR);
+        shown_->firstLine_ = Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE));
+    }
+    shown_ = &buffer;
+    Send(SCI_SETDOCPOINTER, 0, buffer.document_);
+    Send(SCI_SETCODEPAGE, SC_CP_UTF8);
+    Send(SCI_SETTABWIDTH, 4);
+    Send(SCI_SETSCROLLWIDTH, 1);
+    Send(SCI_SETSEL, buffer.anchor_, buffer.caret_);
+    Send(SCI_SETFIRSTVISIBLELINE, Send(SCI_VISIBLEFROMDOCLINE, buffer.firstLine_));
+    HideMarked(); // Which lines are hidden is not kept with the document.
+    UpdateLineNumberWidth();
+}
+
+void EditorView::Forget(const TextBuffer& buffer) {
+    if (shown_ != &buffer) return;
+    changed_ = false;
+    shown_ = nullptr;
+    Send(SCI_SETDOCPOINTER, 0, 0);
+}
+
+void EditorView::Load(std::string_view utf8, LineEnding ending, Highlight highlight, bool readOnly) {
+    Send(SCI_SETREADONLY, 0);
+    Send(SCI_SETUNDOCOLLECTION, 0);
+    Send(SCI_CLEARALL);
+    SetHighlight(highlight);
+    // Not SCI_SETTEXT: that stops at the first zero byte.
+    Send(SCI_APPENDTEXT, utf8.size(), reinterpret_cast<LPARAM>(utf8.data()));
+    Send(SCI_SETUNDOCOLLECTION, 1);
+    Send(SCI_EMPTYUNDOBUFFER);
+    Send(SCI_SETEOLMODE, EolMode(ending));
+    Send(SCI_SETSAVEPOINT);
+    Send(SCI_GOTOPOS, 0);
+    Send(SCI_SETREADONLY, readOnly);
+    changed_ = false;
+    UpdateLineNumberWidth();
+}
+
+void EditorView::SetHighlight(Highlight highlight) {
+    if (shown_) {
+        shown_->highlight_ = highlight;
+        shown_->tintEnd_ = 0;
+    }
+    if (highlight != Highlight::Markdown) { // Without a lexer, Scintilla asks StyleTo.
+        Send(SCI_SETILEXER, 0, 0);
+        Send(SCI_CLEARDOCUMENTSTYLE);
+        return;
+    }
+    Send(SCI_SETILEXER, 0, reinterpret_cast<LPARAM>(CreateLexer("markdown")));
+    // Colour whole headings, not only their # marks.
+    Send(SCI_SETPROPERTY, reinterpret_cast<WPARAM>("lexer.markdown.header.eolfill"), reinterpret_cast<LPARAM>("1"));
+}
+
+void EditorView::StyleTo(std::size_t end) {
+    if (!shown_ || shown_->highlight_ == Highlight::None || shown_->highlight_ == Highlight::Markdown) return;
+    constexpr std::size_t kMostStyled = 100'000; // Of one line; the rest of a longer one stays plain.
+    // One line early: a new underline makes a heading of the line above.
+    LRESULT line = std::max<LRESULT>(0, Send(SCI_LINEFROMPOSITION, Send(SCI_GETENDSTYLED)) - 1);
+    const LRESULT last = Send(SCI_LINEFROMPOSITION, end), lines = LineCount();
+    const std::string_view text = Text();
+    const auto words = [&](LRESULT number) -> std::string_view {
+        if (number >= lines) return {};
+        const auto begin = static_cast<std::size_t>(Send(SCI_POSITIONFROMLINE, number)), stop = static_cast<std::size_t>(Send(SCI_GETLINEENDPOSITION, number));
+        return text.substr(begin, std::min(stop - begin, kMostStyled));
+    };
+    int state = line > 0 ? static_cast<int>(Send(SCI_GETLINESTATE, line - 1)) : 0;
+    std::vector<unsigned char> styles;
+    Send(SCI_STARTSTYLING, Send(SCI_POSITIONFROMLINE, line));
+    for (; line <= last; ++line) {
+        const std::string_view here = words(line);
+        styles.assign(static_cast<std::size_t>(Send(SCI_LINELENGTH, line)), 0);
+        if (!here.empty()) state = StyleMarkupLine(shown_->highlight_, here, words(line + 1), state, styles.data());
+        Send(SCI_SETLINESTATE, line, state);
+        if (!styles.empty()) Send(SCI_SETSTYLINGEX, styles.size(), reinterpret_cast<LPARAM>(styles.data()));
+    }
+}
+
+void EditorView::ShowTints() {
+    if (!shown_ || shown_->highlight_ == Highlight::None) return;
+    constexpr LRESULT kLinesAbove = 200; // Where a colour that reaches the screen may start.
+    constexpr std::size_t kMostText = 256 * 1024;
+    const LRESULT top = Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE));
+    const LRESULT bottom = Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE) + Send(SCI_LINESONSCREEN) + 1);
+    const auto begin = static_cast<std::size_t>(Send(SCI_POSITIONFROMLINE, std::max<LRESULT>(0, top - kLinesAbove)));
+    const std::size_t end = std::min({static_cast<std::size_t>(Send(SCI_GETLINEENDPOSITION, bottom)), static_cast<std::size_t>(EditableEnd()), begin + kMostText});
+    std::vector<Tint> tints = FindTints(shown_->highlight_, Text().substr(begin, end - begin));
+    std::erase_if(tints, [&](Tint& tint) {
+        tint.begin += begin;
+        tint.end += begin;
+        if (tint.kind == Tint::Kind::Text) tint.color = Readable(tint.color, page_, text_);
+        else if (tint.kind == Tint::Kind::Mark) tint.color = muted_;
+        const LRESULT style = Send(SCI_GETSTYLEAT, tint.begin); // Code shows its marks as they are.
+        return shown_->highlight_ == Highlight::Markdown && (style == SCE_MARKDOWN_CODE || style == SCE_MARKDOWN_CODE2 || style == SCE_MARKDOWN_CODEBK);
+    });
+    if (tints == shown_->tints_ && begin == shown_->tintBegin_ && end == shown_->tintEnd_) return;
+    for (const int indicator : {kTextTint, kBackTint}) {
+        Send(SCI_SETINDICATORCURRENT, indicator);
+        Send(SCI_INDICATORCLEARRANGE, begin, static_cast<LPARAM>(end - begin));
+    }
+    for (const Tint& tint : tints) {
+        Send(SCI_SETINDICATORCURRENT, tint.kind == Tint::Kind::Background ? kBackTint : kTextTint);
+        Send(SCI_SETINDICATORVALUE, tint.color | SC_INDICVALUEBIT);
+        Send(SCI_INDICATORFILLRANGE, tint.begin, static_cast<LPARAM>(tint.end - tint.begin));
+    }
+    shown_->tints_ = std::move(tints);
+    shown_->tintBegin_ = begin;
+    shown_->tintEnd_ = end;
+}
+
+void EditorView::ReplaceAllText(std::string_view utf8) {
+    Send(SCI_SETTARGETRANGE, 0, Send(SCI_GETLENGTH));
+    Send(SCI_REPLACETARGET, utf8.size(), reinterpret_cast<LPARAM>(utf8.data()));
+    UpdateLineNumberWidth();
+}
+
+std::string EditorView::WithLineEndings(std::string_view markdown) const {
+    const LRESULT mode = Send(SCI_GETEOLMODE);
+    std::string out;
+    for (const char c : markdown) {
+        if (c != '\n') out += c;
+        else out += mode == SC_EOL_CRLF ? "\r\n" : mode == SC_EOL_LF ? "\n" : "\r";
+    }
+    return out;
+}
+
+void EditorView::ShowAiText(const std::vector<std::pair<std::size_t, std::size_t>>& ranges, COLORREF color) {
+    constexpr int kFill = 45, kOutline = 90;
+    Send(SCI_INDICSETSTYLE, kAiText, INDIC_FULLBOX);
+    Send(SCI_INDICSETUNDER, kAiText, TRUE);
+    Send(SCI_INDICSETFORE, kAiText, static_cast<LPARAM>(color));
+    Send(SCI_INDICSETALPHA, kAiText, kFill);
+    Send(SCI_INDICSETOUTLINEALPHA, kAiText, kOutline);
+    Send(SCI_SETINDICATORCURRENT, kAiText);
+    Send(SCI_INDICATORCLEARRANGE, 0, Send(SCI_GETLENGTH));
+    for (const auto& [begin, end] : ranges) {
+        if (end > begin) Send(SCI_INDICATORFILLRANGE, begin, static_cast<LPARAM>(end - begin));
+    }
+}
+
+void EditorView::ScrollTo(std::size_t begin, std::size_t end) { Send(SCI_SCROLLRANGE, begin, static_cast<LPARAM>(end)); }
+
+void EditorView::MoveCaret(std::size_t to) { Send(SCI_GOTOPOS, to); }
+
+std::size_t EditorView::CaretOffset() const { return static_cast<std::size_t>(Send(SCI_GETCURRENTPOS)); }
+
+void EditorView::ToggleMarks(std::string_view open, std::string_view close) {
+    if (ReadOnly()) return;
+    const std::string_view all = Text();
+    const LRESULT limit = EditableEnd();
+    auto begin = static_cast<std::size_t>(std::min(Send(SCI_GETSELECTIONSTART), limit)), end = static_cast<std::size_t>(std::min(Send(SCI_GETSELECTIONEND), limit));
+    if (begin == end) {
+        const LRESULT line = Send(SCI_LINEFROMPOSITION, begin), start = Send(SCI_POSITIONFROMLINE, line);
+        const std::string_view words = all.substr(static_cast<std::size_t>(start), static_cast<std::size_t>(Send(SCI_GETLINEENDPOSITION, line) - start));
+        if (const auto pair = MarksAround(words, begin - static_cast<std::size_t>(start), open, close)) { // Typing inside them: take them off.
+            const std::string inside(words.substr(pair->open + open.size(), pair->close - pair->open - open.size()));
+            const LRESULT from = start + static_cast<LRESULT>(pair->open);
+            Send(SCI_SETTARGETRANGE, from, start + static_cast<LRESULT>(pair->close + close.size()));
+            Send(SCI_REPLACETARGET, inside.size(), reinterpret_cast<LPARAM>(inside.data()));
+            const LRESULT caret = static_cast<LRESULT>(begin - open.size());
+            Send(SCI_SETSEL, caret, caret);
+            return;
+        }
+        InsertText(std::string(open) + std::string(close), {});
+        const LRESULT inside = static_cast<LRESULT>(begin + open.size());
+        Send(SCI_SETSEL, inside, inside);
+        return;
+    }
+    // Words selected inside their marks: work on the marks as well.
+    const bool stars = open == "*" || open == "**";
+    std::size_t before = begin, after = end;
+    if (stars) {
+        while (before > 0 && begin - before < 3 && all[before - 1] == '*') --before;
+        while (after < all.size() && after - end < 3 && all[after] == '*') ++after;
+    } else if (all.substr(0, begin).ends_with(open) && all.substr(end).starts_with(close)) {
+        before = begin - open.size();
+        after = end + close.size();
+    }
+    if (before < begin && after > end && HasMarks(all.substr(before, after - before), open, close)) begin = before, end = after;
+    const std::string text = editor::ToggleMarks(all.substr(begin, end - begin), open, close);
+    Send(SCI_SETTARGETRANGE, begin, static_cast<LPARAM>(end));
+    Send(SCI_REPLACETARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
+    Send(SCI_SETSEL, begin, static_cast<LPARAM>(begin + text.size()));
+}
+
+void EditorView::Restyle(LineStyle style) {
+    RestyleWith([&](std::string_view lines) { return RestyleLines(lines, style); }, nullptr);
+}
+
+bool EditorView::RestyleWith(const std::function<std::optional<std::string>(std::string_view)>& rule, const std::function<bool(std::string_view)>& joinsAbove) {
+    if (ReadOnly()) return true;
+    const LRESULT limit = EditableEnd();
+    const LRESULT selectionBegin = std::min(Send(SCI_GETSELECTIONSTART), limit), selectionEnd = std::min(Send(SCI_GETSELECTIONEND), limit);
+    const LRESULT first = Send(SCI_LINEFROMPOSITION, selectionBegin);
+    LRESULT last = Send(SCI_LINEFROMPOSITION, selectionEnd);
+    // A selection that ends at the start of a line does not include that line.
+    if (last > first && Send(SCI_POSITIONFROMLINE, last) == selectionEnd) --last;
+    const auto line = [&](LRESULT number) {
+        const LRESULT start = Send(SCI_POSITIONFROMLINE, number);
+        return Text().substr(static_cast<std::size_t>(start), static_cast<std::size_t>(Send(SCI_GETLINEENDPOSITION, number) - start));
+    };
+    if (joinsAbove && last + 1 < LineCount() && joinsAbove(line(last + 1))) ++last;
+    const LRESULT begin = Send(SCI_POSITIONFROMLINE, first), end = Send(SCI_GETLINEENDPOSITION, last);
+    const auto made = rule(Text().substr(static_cast<std::size_t>(begin), static_cast<std::size_t>(end - begin)));
+    if (!made) return false;
+    const std::string& text = *made;
+    Send(SCI_SETTARGETRANGE, begin, end);
+    Send(SCI_REPLACETARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
+    const LRESULT newEnd = begin + static_cast<LRESULT>(text.size());
+    if (selectionBegin == selectionEnd) {
+        const LRESULT caret = std::max(begin, newEnd - (end - selectionEnd)); // Stays at the same letter.
+        Send(SCI_SETSEL, caret, caret);
+    } else {
+        Send(SCI_SETSEL, begin, newEnd);
+    }
+    return true;
+}
+
+bool EditorView::InsideMarks(std::string_view open, std::string_view close) const {
+    const LRESULT begin = Send(SCI_GETSELECTIONSTART), end = Send(SCI_GETSELECTIONEND), line = Send(SCI_LINEFROMPOSITION, begin);
+    const LRESULT start = Send(SCI_POSITIONFROMLINE, line), stop = Send(SCI_GETLINEENDPOSITION, line);
+    if (end > stop || stop - start > kLongLine) return false;
+    const std::string_view words = Text().substr(static_cast<std::size_t>(start), static_cast<std::size_t>(stop - start));
+    const auto from = static_cast<std::size_t>(begin - start), to = static_cast<std::size_t>(end - start);
+    if (from != to && HasMarks(words.substr(from, to - from), open, close)) return true;
+    const auto pair = MarksAround(words, from, open, close);
+    return pair && (from == to || (from == pair->open + open.size() && to == pair->close));
+}
+
+LineStyle EditorView::StyleAtCaret() const { return StyleOfLine(LineAtCaret()); }
+
+std::string_view EditorView::LineAtCaret() const {
+    const LRESULT line = Send(SCI_LINEFROMPOSITION, Send(SCI_GETSELECTIONSTART)), start = Send(SCI_POSITIONFROMLINE, line);
+    const LRESULT length = std::min(Send(SCI_GETLINEENDPOSITION, line) - start, kLongLine);
+    return Text().substr(static_cast<std::size_t>(start), static_cast<std::size_t>(length));
+}
+
+void EditorView::EditLines(LineEdit edit) {
+    if (ReadOnly()) return;
+    const LRESULT limit = EditableEnd();
+    const LRESULT from = std::min(Send(SCI_GETSELECTIONSTART), limit), to = std::min(Send(SCI_GETSELECTIONEND), limit);
+    const std::string_view all = Text();
+    const auto replace = [&](LRESULT begin, LRESULT end, const std::string& text) {
+        Send(SCI_SETTARGETRANGE, begin, end);
+        Send(SCI_REPLACETARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
+    };
+    const auto part = [&](LRESULT begin, LRESULT end) { return all.substr(static_cast<std::size_t>(begin), static_cast<std::size_t>(end - begin)); };
+    const std::string ending = WithLineEndings("\n");
+    if (from != to && (edit == LineEdit::Upper || edit == LineEdit::Lower)) {
+        const std::string text = editor::EditLines(part(from, to), edit, ending);
+        replace(from, to, text);
+        Send(SCI_SETSEL, from, from + static_cast<LRESULT>(text.size()));
+        return;
+    }
+    LRESULT first = Send(SCI_LINEFROMPOSITION, from), last = Send(SCI_LINEFROMPOSITION, to);
+    if (last > first && Send(SCI_POSITIONFROMLINE, last) == to) --last;
+    const LRESULT bottom = Send(SCI_LINEFROMPOSITION, limit);
+    if (edit == LineEdit::Join && first == last) last = std::min(last + 1, bottom);
+    if (edit == LineEdit::MoveUp && first == 0) return;
+    if (edit == LineEdit::MoveDown && last >= bottom) return;
+    const auto startOf = [&](LRESULT line) { return line > bottom ? limit : Send(SCI_POSITIONFROMLINE, line); };
+    const LRESULT oldStart = startOf(first), oldEnd = startOf(last + 1), column = from - oldStart;
+    LRESULT begin = startOf(edit == LineEdit::MoveUp ? first - 1 : first);
+    const LRESULT end = startOf(edit == LineEdit::MoveDown ? last + 2 : last + 1);
+    if (edit == LineEdit::Delete && last >= bottom && first > 0) begin = Send(SCI_GETLINEENDPOSITION, first - 1); // No empty line stays behind.
+    const std::string text = editor::EditLines(part(begin, end), edit, ending);
+    if (text == part(begin, end)) return;
+    const LRESULT count = last - first + 1;
+    replace(begin, end, text);
+    const LRESULT target = edit == LineEdit::MoveUp ? first - 1 : edit == LineEdit::MoveDown ? first + 1 : edit == LineEdit::Duplicate ? first + count : first;
+    const LRESULT newStart = Send(SCI_POSITIONFROMLINE, std::min(target, LineCount() - 1));
+    if (from == to || edit == LineEdit::Delete) {
+        const LRESULT caret = std::min(newStart + column, Send(SCI_GETLINEENDPOSITION, std::min(target, LineCount() - 1)));
+        Send(SCI_SETSEL, caret, caret);
+    } else {
+        const LRESULT size = edit == LineEdit::MoveUp || edit == LineEdit::MoveDown || edit == LineEdit::Duplicate ? oldEnd - oldStart : static_cast<LRESULT>(text.size());
+        Send(SCI_SETSEL, newStart, std::min(newStart + size, EditableEnd()));
+    }
+    HideMarked();
+    Send(SCI_SCROLLCARET);
+}
+
+void EditorView::InsertText(std::string_view utf8, std::string_view select) {
+    if (ReadOnly()) return;
+    const std::string text = WithLineEndings(utf8);
+    const LRESULT begin = Send(SCI_GETSELECTIONSTART);
+    Send(SCI_SETTARGETRANGE, begin, Send(SCI_GETSELECTIONEND));
+    Send(SCI_REPLACETARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
+    const std::size_t at = select.empty() ? std::string::npos : text.find(select);
+    const LRESULT from = begin + static_cast<LRESULT>(at == std::string::npos ? text.size() : at);
+    Send(SCI_SETSEL, from, from + (at == std::string::npos ? 0 : static_cast<LRESULT>(select.size())));
+    Send(SCI_SCROLLCARET);
+}
+
+void EditorView::InsertBlock(std::string_view markdown, std::string_view select) {
+    if (ReadOnly()) return;
+    // After the caret's line, with a blank line on both sides.
+    const LRESULT line = Send(SCI_LINEFROMPOSITION, Send(SCI_GETSELECTIONEND));
+    const bool empty = Send(SCI_LINELENGTH, line) == 0 || Send(SCI_GETLINEENDPOSITION, line) == Send(SCI_POSITIONFROMLINE, line);
+    const bool blankAbove = line == 0 || Send(SCI_GETLINEENDPOSITION, line - 1) == Send(SCI_POSITIONFROMLINE, line - 1);
+    const bool blankBelow = line + 1 >= LineCount() || Send(SCI_GETLINEENDPOSITION, line + 1) == Send(SCI_POSITIONFROMLINE, line + 1);
+    const LRESULT at = Send(SCI_GETLINEENDPOSITION, line);
+    Send(SCI_SETSEL, at, at);
+    InsertText((empty ? blankAbove ? "" : "\n" : "\n\n") + std::string(markdown) + (blankBelow ? "" : "\n"), select);
+}
+
+LRESULT EditorView::HiddenLine() const { return Send(SCI_MARKERNEXT, 0, 1 << kHiddenMarker); }
+bool EditorView::HidesText() const { return HiddenLine() >= 0; }
+
+LRESULT EditorView::EditableEnd() const {
+    const LRESULT line = HiddenLine();
+    return line > 0 ? Send(SCI_GETLINEENDPOSITION, line - 1) : Send(SCI_GETLENGTH);
+}
+
+void EditorView::HideMarked() {
+    const LRESULT line = HiddenLine();
+    if (line > 0) Send(SCI_HIDELINES, line, LineCount() - 1);
+}
+
+void EditorView::HideFrom(std::optional<std::size_t> offset) {
+    if (HidesText()) {
+        Send(SCI_MARKERDELETEALL, kHiddenMarker);
+        Send(SCI_SHOWLINES, 0, LineCount() - 1);
+    }
+    // The first line always stays visible: the caret needs a place to be.
+    if (!offset || *offset == 0) return;
+    Send(SCI_MARKERDEFINE, kHiddenMarker, SC_MARK_EMPTY);
+    Send(SCI_MARKERADD, Send(SCI_LINEFROMPOSITION, *offset), kHiddenMarker);
+    HideMarked();
+}
+
+void EditorView::KeepCaretVisible() {
+    const LRESULT line = HiddenLine();
+    if (line <= 0 || HasSelection() || Send(SCI_GETCURRENTPOS) < Send(SCI_POSITIONFROMLINE, line)) return;
+    const LRESULT end = Send(SCI_GETLINEENDPOSITION, line - 1);
+    Send(SCI_SETSEL, end, end);
+    HideMarked();
+}
+
+bool EditorView::CaretBeforeHidden() const {
+    const LRESULT line = HiddenLine();
+    return line > 0 && !HasSelection() && Send(SCI_GETCURRENTPOS) == Send(SCI_GETLINEENDPOSITION, line - 1);
+}
+
+void EditorView::Replace(std::size_t begin, std::size_t end, std::string_view markdown) {
+    const std::string text = WithLineEndings(markdown);
+    Send(SCI_SETTARGETRANGE, begin, static_cast<LPARAM>(end));
+    Send(SCI_REPLACETARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
+}
+
+void EditorView::Group(const std::function<void()>& edits) {
+    Send(SCI_BEGINUNDOACTION);
+    edits();
+    Send(SCI_ENDUNDOACTION);
+}
+
+POINT EditorView::CaretPoint() const {
+    const LRESULT at = Send(SCI_GETCURRENTPOS);
+    POINT point{static_cast<LONG>(Send(SCI_POINTXFROMPOSITION, 0, at)), static_cast<LONG>(Send(SCI_POINTYFROMPOSITION, 0, at) + Send(SCI_TEXTHEIGHT))};
+    ClientToScreen(window_, &point);
+    return point;
+}
+
+void EditorView::ReplaceLines(std::size_t begin, std::size_t end, std::string_view utf8) {
+    const auto position = [&](std::size_t line) {
+        return line >= static_cast<std::size_t>(LineCount()) ? Send(SCI_GETLENGTH) : Send(SCI_POSITIONFROMLINE, line);
+    };
+    const LRESULT from = position(begin);
+    Send(SCI_SETTARGETRANGE, from, position(end));
+    const LRESULT length = Send(SCI_REPLACETARGET, utf8.size(), reinterpret_cast<LPARAM>(utf8.data()));
+    Send(SCI_SETSEL, from, from + length);
+    Send(SCI_SCROLLCARET);
+}
+
+void EditorView::NoteChange(const SCNotification& change) {
+    const bool inserted = (change.modificationType & SC_MOD_INSERTTEXT) != 0;
+    if (!inserted && !(change.modificationType & SC_MOD_DELETETEXT)) return;
+    const auto size = static_cast<std::size_t>(Send(SCI_GETLENGTH)), at = static_cast<std::size_t>(change.position),
+               length = static_cast<std::size_t>(change.length);
+    const std::size_t tail = size - at - (inserted ? length : 0);
+    if (!changed_) {
+        sizeBefore_ = inserted ? size - length : size + length;
+        sameHead_ = at;
+        sameTail_ = tail;
+        changed_ = true;
+    } else {
+        sameHead_ = std::min(sameHead_, at);
+        sameTail_ = std::min(sameTail_, tail);
+    }
+}
+
+std::optional<Change> EditorView::TakeChange() {
+    if (!std::exchange(changed_, false)) return std::nullopt;
+    const std::size_t same = sameHead_ + sameTail_;
+    return Change{sameHead_, sizeBefore_ - same, static_cast<std::size_t>(Send(SCI_GETLENGTH)) - same};
+}
+
+std::string_view EditorView::Text() const {
+    const auto* text = reinterpret_cast<const char*>(Send(SCI_GETCHARACTERPOINTER));
+    return {text, static_cast<std::size_t>(Send(SCI_GETLENGTH))};
+}
+
+std::string EditorView::Head(std::size_t bytes) const {
+    std::string text(std::min(bytes, static_cast<std::size_t>(Send(SCI_GETLENGTH))) + 1, '\0');
+    Sci_TextRangeFull range{{0, static_cast<Sci_Position>(text.size() - 1)}, text.data()};
+    Send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<LPARAM>(&range));
+    text.pop_back(); // The terminator.
+    return text;
+}
+
+bool EditorView::Modified() const { return Send(SCI_GETMODIFY) != 0; }
+void EditorView::MarkSaved() { Send(SCI_SETSAVEPOINT); }
+void EditorView::SetReadOnly(bool readOnly) { Send(SCI_SETREADONLY, readOnly); }
+bool EditorView::ReadOnly() const { return Send(SCI_GETREADONLY) != 0; }
+
+void EditorView::ConvertLineEndings(LineEnding ending) {
+    Send(SCI_CONVERTEOLS, EolMode(ending));
+    Send(SCI_SETEOLMODE, EolMode(ending));
+}
+
+void EditorView::Undo() { Send(SCI_UNDO); }
+void EditorView::Redo() { Send(SCI_REDO); }
+void EditorView::Cut() { Send(SCI_CUTALLOWLINE); }
+void EditorView::Copy() { Send(SCI_COPYALLOWLINE); }
+void EditorView::Paste() { Send(SCI_PASTE); }
+void EditorView::SelectAll() { Send(SCI_SELECTALL); }
+bool EditorView::CanUndo() const { return Send(SCI_CANUNDO) != 0; }
+bool EditorView::CanRedo() const { return Send(SCI_CANREDO) != 0; }
+bool EditorView::HasSelection() const { return Send(SCI_GETSELECTIONEMPTY) == 0; }
+
+LRESULT EditorView::SearchIn(LRESULT begin, LRESULT end, std::string_view text, const SearchOptions& options) {
+    int flags = 0;
+    if (options.matchCase) flags |= SCFIND_MATCHCASE;
+    if (options.wholeWord && !options.regex) flags |= SCFIND_WHOLEWORD;
+    if (options.regex) flags |= SCFIND_REGEXP | SCFIND_CXX11REGEX;
+    Send(SCI_SETSEARCHFLAGS, flags);
+    Send(SCI_SETTARGETRANGE, begin, end);
+    Send(SCI_SETSTATUS, SC_STATUS_OK);
+    const LRESULT at = Send(SCI_SEARCHINTARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
+    const bool badPattern = Send(SCI_GETSTATUS) == SC_STATUS_WARN_REGEX;
+    Send(SCI_SETSTATUS, SC_STATUS_OK);
+    return badPattern ? kBadPattern : at;
+}
+
+SearchResult EditorView::Find(std::string_view text, const SearchOptions& options, bool forward) {
+    if (text.empty()) return SearchResult::NotFound;
+    const LRESULT length = EditableEnd();
+    LRESULT from = std::min(Send(forward ? SCI_GETSELECTIONEND : SCI_GETSELECTIONSTART), length);
+    // An empty regex match (such as ^) must not find itself again.
+    const LRESULT targetStart = Send(SCI_GETSELECTIONSTART);
+    if (options.regex && forward && targetStart == from && SearchIn(from, length, text, options) == from &&
+        Send(SCI_GETTARGETEND) == from) {
+        from = Send(SCI_POSITIONAFTER, from);
+    }
+    LRESULT at = SearchIn(from, forward ? length : 0, text, options);
+    SearchResult result = SearchResult::Found;
+    if (at == -1) {
+        at = SearchIn(forward ? 0 : length, forward ? length : 0, text, options);
+        result = SearchResult::Wrapped;
+    }
+    if (at == -1) return SearchResult::NotFound;
+    if (at == kBadPattern) return SearchResult::BadPattern;
+    const LRESULT end = Send(SCI_GETTARGETEND);
+    Send(SCI_ENSUREVISIBLEENFORCEPOLICY, Send(SCI_LINEFROMPOSITION, at));
+    Send(SCI_SETSEL, at, end);
+    return result;
+}
+
+SearchResult EditorView::ReplaceNext(std::string_view text, std::string_view with, const SearchOptions& options) {
+    if (text.empty()) return SearchResult::NotFound;
+    const LRESULT begin = Send(SCI_GETSELECTIONSTART), end = Send(SCI_GETSELECTIONEND);
+    if (!ReadOnly() && begin != end && SearchIn(begin, end, text, options) == begin && Send(SCI_GETTARGETEND) == end) {
+        const LRESULT length =
+            Send(options.regex ? SCI_REPLACETARGETRE : SCI_REPLACETARGET, with.size(), reinterpret_cast<LPARAM>(with.data()));
+        Send(SCI_SETSEL, begin + length, begin + length);
+    }
+    return Find(text, options, true);
+}
+
+long long EditorView::ReplaceAll(std::string_view text, std::string_view with, const SearchOptions& options) {
+    if (text.empty() || ReadOnly()) return 0;
+    long long count = 0;
+    Send(SCI_BEGINUNDOACTION);
+    for (LRESULT from = 0; from <= EditableEnd();) {
+        const LRESULT at = SearchIn(from, EditableEnd(), text, options);
+        if (at == kBadPattern) {
+            Send(SCI_ENDUNDOACTION);
+            return -1;
+        }
+        if (at < 0) break;
+        const bool empty = Send(SCI_GETTARGETEND) == at;
+        const LRESULT length =
+            Send(options.regex ? SCI_REPLACETARGETRE : SCI_REPLACETARGET, with.size(), reinterpret_cast<LPARAM>(with.data()));
+        ++count;
+        from = at + length;
+        if (empty) {
+            const LRESULT next = Send(SCI_POSITIONAFTER, from);
+            if (next == from) break;
+            from = next;
+        }
+    }
+    Send(SCI_ENDUNDOACTION);
+    return count;
+}
+
+std::string EditorView::SelectedText() const {
+    std::string text(static_cast<std::size_t>(Send(SCI_GETSELTEXT)), '\0');
+    Send(SCI_GETSELTEXT, 0, reinterpret_cast<LPARAM>(text.data()));
+    return text;
+}
+
+CaretInfo EditorView::Caret() const {
+    const LRESULT at = Send(SCI_GETCURRENTPOS);
+    return {Send(SCI_LINEFROMPOSITION, at) + 1, Send(SCI_GETCOLUMN, at) + 1, Send(SCI_GETSELECTIONEND) - Send(SCI_GETSELECTIONSTART)};
+}
+
+long long EditorView::LineCount() const { return Send(SCI_GETLINECOUNT); }
+
+void EditorView::GoToLine(long long line) {
+    const LRESULT target = std::clamp<LRESULT>(line - 1, 0, LineCount() - 1);
+    Send(SCI_ENSUREVISIBLEENFORCEPOLICY, target);
+    Send(SCI_GOTOLINE, target);
+    Send(SCI_VERTICALCENTRECARET);
+}
+
+double EditorView::ScrollPosition() const {
+    const LRESULT last = Send(SCI_VISIBLEFROMDOCLINE, LineCount()) - Send(SCI_LINESONSCREEN);
+    return last <= 0 ? 0 : std::min(1.0, static_cast<double>(Send(SCI_GETFIRSTVISIBLELINE)) / static_cast<double>(last));
+}
+
+void EditorView::SetScrollPosition(double position) {
+    const LRESULT last = std::max<LRESULT>(0, Send(SCI_VISIBLEFROMDOCLINE, LineCount()) - Send(SCI_LINESONSCREEN));
+    Send(SCI_SETFIRSTVISIBLELINE, static_cast<WPARAM>(position * static_cast<double>(last)));
+}
+
+void EditorView::SetWrap(bool wrap) { Send(SCI_SETWRAPMODE, wrap ? SC_WRAP_WORD : SC_WRAP_NONE); }
+void EditorView::SetShowWhitespace(bool show) { Send(SCI_SETVIEWWS, show ? SCWS_VISIBLEALWAYS : SCWS_INVISIBLE); }
+
+void EditorView::Zoom(int steps) {
+    Send(SCI_SETZOOM, steps == 0 ? 0 : Send(SCI_GETZOOM) + steps);
+    UpdateLineNumberWidth();
+}
+
+void EditorView::SetFilter(std::function<void(std::uint32_t*, std::size_t)> show) {
+    const bool had = static_cast<bool>(filter_), has = static_cast<bool>(show);
+    filter_ = std::move(show);
+    if (had != has) {
+        // Only this kind draws on a surface of ours. Coloured edges need a solid background.
+        Send(SCI_SETTECHNOLOGY, has ? SC_TECHNOLOGY_DIRECTWRITEDC : SC_TECHNOLOGY_DIRECTWRITE);
+        Send(SCI_SETFONTQUALITY, has ? SC_EFF_QUALITY_ANTIALIASED : SC_EFF_QUALITY_DEFAULT);
+        if (has) SetWindowSubclass(window_, Surface, 0, reinterpret_cast<DWORD_PTR>(this));
+        else RemoveWindowSubclass(window_, Surface, 0);
+    }
+    InvalidateRect(window_, nullptr, FALSE);
+}
+
+// The two messages come from our change to Scintilla; see vendor/README.md.
+LRESULT CALLBACK EditorView::Surface(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR self) {
+    constexpr UINT kBegin = WM_APP + 0x100, kEnd = WM_APP + 0x101;
+    auto& view = *reinterpret_cast<EditorView*>(self);
+    if (message == kBegin) {
+        RECT client;
+        GetClientRect(window, &client);
+        if (client.right <= 0 || client.bottom <= 0) return 0;
+        if (!view.surfaceDc_) view.surfaceDc_.reset(CreateCompatibleDC(nullptr));
+        if (!view.surface_ || view.surfaceSize_.cx != client.right || view.surfaceSize_.cy != client.bottom) {
+            BITMAPINFO info{{sizeof(BITMAPINFOHEADER), client.right, -client.bottom, 1, 32, BI_RGB}, {}};
+            void* bits = nullptr;
+            platform::UniqueGdi<HBITMAP> next(CreateDIBSection(view.surfaceDc_.get(), &info, DIB_RGB_COLORS, &bits, nullptr, 0));
+            if (!next) return 0;
+            SelectObject(view.surfaceDc_.get(), next.get());
+            view.surface_ = std::move(next); // The old one is no longer selected.
+            view.pixels_ = static_cast<std::uint32_t*>(bits);
+            view.surfaceSize_ = {client.right, client.bottom};
+        }
+        return reinterpret_cast<LRESULT>(view.surfaceDc_.get());
+    }
+    if (message == kEnd) {
+        RECT box = *reinterpret_cast<const RECT*>(l);
+        const RECT all{0, 0, view.surfaceSize_.cx, view.surfaceSize_.cy};
+        if (!IntersectRect(&box, &box, &all)) return 0;
+        GdiFlush();
+        const auto width = static_cast<std::size_t>(box.right - box.left);
+        for (LONG y = box.top; y < box.bottom; ++y) view.filter_(view.pixels_ + static_cast<std::size_t>(y) * static_cast<std::size_t>(all.right) + box.left, width);
+        BitBlt(reinterpret_cast<HDC>(w), box.left, box.top, box.right - box.left, box.bottom - box.top, view.surfaceDc_.get(), box.left, box.top, SRCCOPY);
+        return 0;
+    }
+    if (message == WM_NCDESTROY) RemoveWindowSubclass(window, Surface, 0);
+    return DefSubclassProc(window, message, w, l);
+}
+
+void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
+    const auto style = [&](int id, COLORREF fore, bool bold = false, bool italic = false) {
+        Send(SCI_STYLESETFORE, id, fore);
+        Send(SCI_STYLESETBOLD, id, bold);
+        Send(SCI_STYLESETITALIC, id, italic);
+    };
+    const auto element = [&](int id, COLORREF color) { Send(SCI_SETELEMENTCOLOUR, id, 0xFF000000 | color); };
+    const std::string font = EditorFont();
+    Send(SCI_STYLESETFONT, STYLE_DEFAULT, reinterpret_cast<LPARAM>(font.c_str()));
+    Send(SCI_STYLESETSIZE, STYLE_DEFAULT, kFontPoints);
+    Send(SCI_STYLESETFORE, STYLE_DEFAULT, palette.text);
+    Send(SCI_STYLESETBACK, STYLE_DEFAULT, palette.page);
+    Send(SCI_STYLECLEARALL);
+    style(STYLE_LINENUMBER, palette.muted);
+    Send(SCI_STYLESETBACK, STYLE_LINENUMBER, palette.page);
+    for (int id = SCE_MARKDOWN_HEADER1; id <= SCE_MARKDOWN_HEADER6; ++id) style(id, palette.heading, true);
+    for (const int id : {SCE_MARKDOWN_STRONG1, SCE_MARKDOWN_STRONG2}) style(id, palette.text, true);
+    for (const int id : {SCE_MARKDOWN_EM1, SCE_MARKDOWN_EM2}) style(id, palette.text, false, true);
+    for (const int id : {SCE_MARKDOWN_ULIST_ITEM, SCE_MARKDOWN_OLIST_ITEM}) style(id, palette.marker, true);
+    for (const int id : {SCE_MARKDOWN_BLOCKQUOTE, SCE_MARKDOWN_STRIKEOUT, SCE_MARKDOWN_HRULE}) style(id, palette.muted);
+    style(SCE_MARKDOWN_LINK, palette.link);
+    for (const int id : {SCE_MARKDOWN_CODE, SCE_MARKDOWN_CODE2, SCE_MARKDOWN_CODEBK}) {
+        style(id, palette.text);
+        Send(SCI_STYLESETBACK, id, palette.code);
+    }
+    style(kMark, palette.muted);
+    style(kHeading, palette.heading, true);
+    style(kBold, palette.text, true);
+    style(kItalic, palette.text, false, true);
+    style(kBoldItalic, palette.text, true, true);
+    style(kLink, palette.link);
+    style(kCode, palette.text);
+    Send(SCI_STYLESETBACK, kCode, palette.code);
+    style(kComment, palette.muted, false, true);
+    // The indicators' own values carry the colours.
+    page_ = palette.page;
+    text_ = palette.text;
+    muted_ = palette.muted;
+    constexpr int kSolid = 255, kSoft = 95;
+    Send(SCI_INDICSETSTYLE, kTextTint, INDIC_TEXTFORE);
+    Send(SCI_INDICSETSTYLE, kBackTint, INDIC_FULLBOX);
+    Send(SCI_INDICSETUNDER, kBackTint, TRUE);
+    // Pale highlights would hide light text, so on a dark page they shine through.
+    const bool dark = GetRValue(palette.page) + GetGValue(palette.page) + GetBValue(palette.page) < 3 * 128;
+    Send(SCI_INDICSETALPHA, kBackTint, dark ? kSoft : kSolid);
+    Send(SCI_INDICSETOUTLINEALPHA, kBackTint, dark ? kSoft : kSolid);
+    for (const int indicator : {kTextTint, kBackTint}) Send(SCI_INDICSETFLAGS, indicator, SC_INDICFLAG_VALUEFORE);
+    element(SC_ELEMENT_CARET, palette.caret);
+    element(SC_ELEMENT_CARET_ADDITIONAL, palette.caret);
+    element(SC_ELEMENT_CARET_LINE_BACK, palette.currentLine);
+    Send(SCI_SETCARETLINELAYER, SC_LAYER_UNDER_TEXT);
+    for (const int id : {SC_ELEMENT_SELECTION_BACK, SC_ELEMENT_SELECTION_ADDITIONAL_BACK, SC_ELEMENT_SELECTION_INACTIVE_BACK}) element(id, palette.selection);
+    element(SC_ELEMENT_WHITE_SPACE, palette.guide);
+    Send(SCI_SETCARETWIDTH, 2);
+    const auto gap = [&](int value) { return MulDiv(value, static_cast<int>(dpi), 96); };
+    Send(SCI_SETMARGINLEFT, 0, gap(kTextGap));
+    Send(SCI_SETMARGINRIGHT, 0, gap(kTextGap));
+    Send(SCI_SETEXTRAASCENT, gap(3));
+    Send(SCI_SETEXTRADESCENT, gap(3));
+    UpdateLineNumberWidth();
+}
+
+void EditorView::UpdateLineNumberWidth() {
+    std::string widest = "_";
+    widest.append(std::max<std::size_t>(3, std::to_string(LineCount()).size()), '9');
+    Send(SCI_SETMARGINWIDTHN, kLineNumberMargin, Send(SCI_TEXTWIDTH, STYLE_LINENUMBER, reinterpret_cast<LPARAM>(widest.c_str())));
+}
+
+} // namespace mdpp::editor

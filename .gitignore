@@ -14,6 +14,9 @@
 *.exe
 *.dll
 
+# Microsoft ships the WebView2 loader only as a binary.
+!/vendor/webview2/WebView2Loader.dll
+
 # ---- CMake ----
 CMakeCache.txt
 CMakeFiles/
@@ -46,3 +49,4 @@ desktop.ini
 # ---- Internal steering docs (never committed, never in history) ----
 /CLAUDE.md
 /AGENTS.md
+__pycache__/

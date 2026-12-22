@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src blob: https: http:; frame-src https://mdpp-frame.invalid; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>MD++</title>
+<link rel="stylesheet" href="viewer.css">
+<style>
+/* The app's own font, for its messages and for documents that ask for it by name. */
+@font-face { font-family: "Isotherm Sans"; src: url(isotherm-regular.ttf); }
+@font-face { font-family: "Isotherm Sans"; src: url(isotherm-italic.ttf); font-style: italic; }
+@font-face { font-family: "Isotherm Sans"; src: url(isotherm-bold.ttf); font-weight: 700; }
+#status, #status button { font-family: "Isotherm Sans", system-ui, sans-serif; }
+body { background: color-mix(in srgb, var(--page) var(--tint, 100%), transparent); }
+</style>
+</head>
+<body>
+<p id="status" role="status" hidden></p>
+<main><article id="rendered" class="document"></article></main>
+<script type="module" src="view.js"></script>
+</body>
+</html>

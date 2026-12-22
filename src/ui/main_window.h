@@ -1,0 +1,283 @@
+// The app window: tabs, menus, find bar and status bar around one EditorView.
+#pragma once
+
+#include <windows.h>
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "../editor/change_set.h"
+#include "../editor/editor_view.h"
+#include "../editor/file_watcher.h"
+#include "../convert/formats.h"
+#include "../editor/text_file.h"
+#include "../history/recorder.h"
+#include "../mdp/document_type.h"
+#include "../mcp/pipe.h"
+#include "../mcp/protocol.h"
+#include "../mdp/data_block.h"
+#include "../platform/win32.h"
+#include "command_deck.h"
+#include "key_bubble.h"
+#include "command_layers.h"
+#include "mode_switch.h"
+#include "picker.h"
+#include "session.h"
+#include "settings.h"
+#include "../update/update.h"
+#include "tab_strip.h"
+#include "title_bar.h"
+#include "web_view.h"
+
+namespace mdpp::ui {
+
+inline constexpr wchar_t kMainWindowClass[] = L"MDPlusPlusMainWindow";
+// WM_COPYDATA id used by a second launch to hand over its files, separated by
+// newlines.
+inline constexpr ULONG_PTR kOpenFilesMessage = 0x4D445050;
+
+inline constexpr UINT kUpdateMessage = WM_APP + 7; // From the thread that updates the app.
+inline constexpr UINT kAiMessage = WM_APP + 4; // An AI application asks for something.
+
+struct Findable;
+
+class MainWindow {
+public:
+    explicit MainWindow(HINSTANCE instance);
+    ~MainWindow();
+    MainWindow(const MainWindow&) = delete;
+    MainWindow& operator=(const MainWindow&) = delete;
+
+    bool Create(int showCommand);
+    void OpenFiles(const std::vector<std::wstring>& paths);
+    void RestoreSession(); // What was open last time. Before the others.
+    // Reopens work that a crash or power cut left unsaved.
+    void RecoverUnsaved();
+    int Run();
+    bool WantsRestart() const { return restart_; } // Into the version just installed.
+
+private:
+    enum class AiAccess { None, Asked, Allowed, Refused };
+    struct Tab {
+        unsigned id = 0;
+        std::wstring path; // Empty until first saved.
+        std::wstring name;
+        std::wstring folder; // Of the file a new document was made from.
+        bool formatChosen = false; // Whether to stay in this format has been settled.
+        editor::TextBuffer buffer;
+        editor::TextFormat format;
+        mdp::DocumentType type; // What the document says it is.
+        editor::FileStamp stamp;    // The version on disk this text came from.
+        editor::FileStamp declined; // A newer version the user chose not to load.
+        std::optional<SessionTab> restore; // While loading: how it was before.
+        bool alwaysReload = false; // Load what other programs write without asking.
+        bool modified = false;
+        bool formatChanged = false; // Encoding changed since the last save.
+        bool loading = false;
+        bool large = false;
+        bool opened = false; // Has been loaded before; keep its mode on reload.
+        bool inexact = false; // Saving would change bytes the user never touched.
+        bool viewing = false; // Rendered View mode instead of the editor.
+        double viewPosition = 0;
+        history::Recorder history;
+        AiAccess aiAccess = AiAccess::None;
+        bool aiPaused = false;
+        unsigned aiMovedTo = 0;       // The document its user went on in instead.
+        editor::ChangeSet aiChanges;
+        std::string aiSeen;           // The text as the AI last knew it.
+        bool aiKnows = false;         // It has seen or written this text at all.
+        bool aiMissed = false;        // It has changed since.
+        ULONGLONG aiMissedAt = 0;
+        bool aiMarksStale = false;
+        bool Dirty() const { return modified || formatChanged; }
+    };
+    struct Loaded;
+
+    static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l);
+    LRESULT Handle(UINT message, WPARAM w, LPARAM l);
+    bool CreateControls();
+    void Layout();
+    void UpdateGlass(); // After the tint or theme changed.
+    void ChooseTint();
+    void UpdateLook(); // Fonts and colours, after a theme or DPI change.
+    void OnCommand(int id, int code);
+    LRESULT OnNotify(const NMHDR& header);
+    void UpdateMenu(HMENU menu);
+
+    Tab& Current() { return *tabs_[current_]; }
+    void AddTab(std::unique_ptr<Tab> tab);
+    void NewTab();
+    void ShowTab(std::size_t index);
+    void UpdateTabLabel(std::size_t index);
+    void UpdateTitle();
+    void UpdateStatus();
+    bool CloseTab(std::size_t index);
+    bool ConfirmClose(std::size_t index);
+    std::size_t IndexOf(unsigned id) const;
+
+    void OpenTab(const std::wstring& path, std::optional<SessionTab> restore);
+    void ResumeTab(const std::wstring& log, const std::wstring& path, const std::wstring& name);
+    bool OwnsSession() const { return sessionReady_ && settings_.session; }
+    bool KeptForNextTime(const Tab& tab) const; // Its unsaved changes are safe without a question.
+    void SaveSession(bool withPositions);
+    void WatchFiles();
+    void StartLoading(Tab& tab, std::optional<editor::TextFormat> encoding);
+    void FinishLoading(std::unique_ptr<Loaded> loaded);
+    void OpenDialog();
+    bool Save(std::size_t index, bool askForName);
+    void Reopen(editor::Encoding encoding);
+    void SetEncoding(editor::Encoding encoding);
+    void SetLineEnding(editor::LineEnding ending);
+    void CheckForOutsideChanges(bool ask);
+    void Reload(Tab& tab); // The shown one, from disk, keeping its place.
+    std::optional<std::size_t> Choose(const std::wstring& title, const std::vector<Choice>& choices);
+
+    void RecordChanges(); // Writes what changed in the current tab to its history.
+    void StartHistory(Tab& tab, const SessionTab* before);
+    void OpenHistory();
+    void ClearHistory();
+
+    void Import();
+    void Export();
+    void ImportText(const std::wstring& name, std::string_view source, std::optional<convert::Format> format, bool view); // Into a new MDP tab. No format: Markdown.
+    void ExpandIntoMdp(bool view); // A new document made from this one, which stays as it is.
+    bool MayEdit(); // Before the first change to another format: keep it, or move to MDP? False if the change must not go on here.
+
+    void HidePackedFiles();
+    // Changes the files packed in the document and inserts text at the caret, as
+    // one undo step. change returns false to leave everything as it is.
+    bool ChangePackedFiles(const std::function<bool(std::vector<mdp::Attachment>&)>& change, const std::string& insert);
+    void AttachFile();
+    void OpenAttachments();
+
+    Context CurrentContext() const;
+    void UpdateDeck(); // Shows the active layer's commands and which of them apply here.
+    bool CanRun(const LayerAction& action) const;
+    bool Applies(const LayerAction& action) const;
+    void RunLayerAction(std::size_t layer, std::size_t action);
+    void KeysChanged();
+    void MoveTab(std::size_t from, std::size_t to);
+    void OpenStatusMenu(int part);
+    void FindAnything();
+    std::vector<Findable> Findables();
+
+    bool IsMarkdown(const Tab& tab) const;
+    bool InComments(const Tab& tab) const { return !tab.type.language.empty(); } // MDP in the comments of another language.
+    void UpdateType(); // Reads it again from the current text.
+    void ChooseType();
+    void ShowAbout();
+
+    void CheckForUpdates(bool asked); // asked: by the user, who then also hears that there is none.
+    void OnUpdateNews(int kind, int value);
+    void OfferUpdate();
+    void StartInstalling(int version);
+    void SetUpdateText(std::wstring text); // In the status bar, until the next one.
+    // The other markup language a tab is written in; nothing for MDP and code.
+    std::optional<convert::Format> LanguageOf(const Tab& tab) const;
+    bool Expressible(convert::Format format, const LayerAction& action) const;
+    void NewTabIn(convert::Format format);
+    bool CanView(const Tab& tab) const;
+    void ToggleView();
+    void ShowActiveView(); // The editor or the rendered page, whichever the tab uses.
+    void FocusActiveView();
+    bool HandleShortcut(UINT key);
+
+    // Live editing with an AI, in main_window_ai.cpp.
+    void ServeAi(); // Only from the main message loop, so never while a question is open.
+    mcp::Reply AnswerAi(const std::string& tool, const mcp::Json& arguments);
+    mcp::Reply AiRead(Tab& tab, const std::string& lines);
+    mcp::Reply AiEdit(Tab& tab, const mcp::Json& arguments);
+    mcp::Reply AiOpen(const mcp::Json& arguments);
+    mcp::Reply AiShow(Tab& tab, const mcp::Json& arguments);
+    mcp::Reply AiRun(const std::string& command);
+    std::optional<mcp::Reply> AiRefusal(Tab& tab); // Why the AI may not use this document, asking the user if need be.
+    std::string TakeUserChanges(Tab& tab);         // What the user changed since the AI last looked.
+    std::string AiName(const Tab& tab) const;
+    void Within(Tab& tab, const std::function<void()>& work); // With this tab's text in the editor, unseen if it is not on screen.
+    void AiCommand(int id);
+    void AllowAi(std::size_t index);
+    void UndoAi(std::optional<std::size_t> only);
+    void AiChanged(Tab& tab); // Redraws after its text or marks changed.
+    void NoteForAi(const SCNotification& change);
+    void ShowAiMarks();
+    std::size_t AiSubject() const; // The tab the AI bar is about; none if there is no bar.
+    void UpdateAiBar();
+    bool UserTyping() const { return GetTickCount64() - lastKey_ < 3000; }
+
+    void ShowFindBar(bool visible);
+    void RunFind(int command);
+    void GoToLine();
+    int Ask(const std::wstring& text, UINT flags) const;
+
+    HINSTANCE instance_;
+    HWND window_ = nullptr;
+    HWND tabControl_ = nullptr;
+    HWND status_ = nullptr;
+    CommandDeck deck_;
+    KeyBubble bubble_;
+    ULONGLONG altSince_ = 0;
+    void HoldAlt(bool down);
+    RECT WritingPlace() const; // Where the eye is: the caret, or the middle of the page.
+    ModeSwitch switch_;
+    TitleBar titleBar_;
+    TabStrip tabStrip_;
+    KeyMap keyMap_;
+    std::size_t layers_[3] = {}; // The active layer in each Context.
+    bool deckVisible_ = false;
+    mutable std::map<std::pair<convert::Format, const LayerAction*>, bool> expressible_; // Asked for on every caret move.
+    bool altTapped_ = false; // Alt went down and nothing else happened since.
+    HWND finderButton_ = nullptr;
+    std::vector<std::wstring> lastFound_; // Names, newest first; offered before anything is typed.
+    COLORREF lastColor_ = RGB(207, 34, 46);
+    std::vector<HWND> findControls_;
+    std::vector<HWND> aiControls_;
+    bool aiVisible_ = false;
+    std::wstring aiClient_; // The name it gave itself.
+    bool aiEditing_ = false;
+    ULONGLONG lastKey_ = 0;
+    // Filled in by the thread that checks or installs. It is never waited for,
+    // so it holds this and not the window.
+    struct UpdateNews {
+        std::mutex lock;
+        update::Result result;
+        std::wstring problem;
+    };
+    std::shared_ptr<UpdateNews> news_ = std::make_shared<UpdateNews>();
+    std::wstring updateText_;
+    int offered_ = 0;    // The version to ask about at a quiet moment,
+    int installed_ = 0;  // and the one to restart into.
+    bool updating_ = false;
+    bool restart_ = false;
+    HMENU menu_ = nullptr; // Shown by the title bar.
+    HMENU recentMenu_ = nullptr;
+    std::vector<ACCEL> keys_;
+    HACCEL accelerators_ = nullptr;
+    std::unique_ptr<Fonts> fonts_;
+    UINT dpi_ = 96;
+    bool findVisible_ = false;
+    bool checkingFiles_ = false;
+
+    Settings settings_;
+    platform::UniqueHandle sessionLock_; // One window owns the session.
+    bool sessionReady_ = false;
+    std::wstring savedSession_;
+    editor::FileWatcher watcher_;
+    editor::EditorView editor_;
+    WebView web_;
+    bool webFailed_ = false;
+    std::wstring askedLink_; // Waiting for the user's answer.
+    std::vector<std::unique_ptr<Tab>> tabs_;
+    std::size_t current_ = 0;
+    unsigned nextId_ = 1;
+    unsigned nextUntitled_ = 1;
+    std::vector<std::jthread> loaders_;
+    mcp::PipeServer pipe_;
+};
+
+} // namespace mdpp::ui

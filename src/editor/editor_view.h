@@ -1,0 +1,192 @@
+// Wraps one Scintilla window. Everything else in the app reads and changes text
+// through this class, never through Scintilla messages of its own.
+#pragma once
+
+#include <windows.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "../platform/win32.h"
+#include "markdown_edits.h"
+#include "markup_colors.h"
+#include "text_file.h"
+
+struct SCNotification;
+
+namespace mdpp::editor {
+
+struct Palette {
+    COLORREF page, text, muted, caret, selection, currentLine, code; // code: behind it.
+    COLORREF heading, link, marker, guide;
+};
+
+struct SearchOptions {
+    bool matchCase = false;
+    bool wholeWord = false;
+    bool regex = false;
+};
+
+enum class SearchResult { NotFound, Found, Wrapped, BadPattern };
+
+struct CaretInfo {
+    long long line = 0;   // Both count from 1.
+    long long column = 0;
+    long long selected = 0; // Bytes selected.
+};
+
+// The range that changed since the last look: "removed" bytes at "offset" became
+// "inserted" bytes.
+struct Change {
+    std::size_t offset = 0;
+    std::size_t removed = 0;
+    std::size_t inserted = 0;
+};
+
+// One open text with its undo history. Belongs to the EditorView that made it.
+class TextBuffer {
+public:
+    std::size_t Caret() const { return static_cast<std::size_t>(caret_); } // When it was last on screen.
+    TextBuffer() = default;
+    TextBuffer(TextBuffer&& other) noexcept;
+    TextBuffer& operator=(TextBuffer&& other) noexcept;
+    ~TextBuffer();
+
+private:
+    friend class EditorView;
+    const class EditorView* view_ = nullptr;
+    LRESULT document_ = 0;
+    // Where the reader was, restored when the tab is shown again.
+    LRESULT caret_ = 0;
+    LRESULT anchor_ = 0;
+    LRESULT firstLine_ = 0;
+    Highlight highlight_ = Highlight::None;
+    std::vector<Tint> tints_; // Painted already, for the text between these two.
+    std::size_t tintBegin_ = 0, tintEnd_ = 0;
+};
+
+class EditorView {
+public:
+    static bool RegisterWindowClass(HINSTANCE instance);
+    static void UnregisterWindowClass();
+
+    bool Create(HWND parent, HINSTANCE instance);
+    HWND Window() const { return window_; }
+
+    TextBuffer CreateBuffer(std::size_t expectedBytes) const;
+    // Shows a buffer, remembering the position in the one shown before.
+    void Show(TextBuffer& buffer);
+    void Forget(const TextBuffer& buffer); // Call before destroying a shown buffer.
+
+    // Replaces everything in the shown buffer and clears its undo history.
+    void Load(std::string_view utf8, LineEnding ending, Highlight highlight, bool readOnly);
+    void SetHighlight(Highlight highlight);
+    void StyleTo(std::size_t end); // For every SCN_STYLENEEDED.
+    void ShowTints();              // For every SCN_UPDATEUI: paints the words on screen in their own colours.
+    // Valid until the next change.
+    std::string_view Text() const;
+    std::string Head(std::size_t bytes) const; // Cheap while typing, unlike Text().
+
+    void ReplaceAllText(std::string_view utf8);
+    // Formatting commands. Each is one undo step.
+    void ToggleMarks(std::string_view open, std::string_view close);
+    void Restyle(LineStyle style); // The selected lines.
+    // The same with any rule; false if it returns nothing. joinsAbove says that a
+    // line belongs to the one above it.
+    bool RestyleWith(const std::function<std::optional<std::string>(std::string_view)>& rule, const std::function<bool(std::string_view)>& joinsAbove);
+    bool InsideMarks(std::string_view open, std::string_view close) const; // Whether ToggleMarks would remove them.
+    LineStyle StyleAtCaret() const;
+    std::string WithLineEndings(std::string_view markdown) const; // Written with \n.
+    // Marks what an AI wrote in the shown buffer, and nothing else.
+    void ShowAiText(const std::vector<std::pair<std::size_t, std::size_t>>& ranges, COLORREF color);
+    void ScrollTo(std::size_t begin, std::size_t end); // Leaves the caret alone.
+    void MoveCaret(std::size_t to);
+    std::size_t CaretOffset() const;
+    std::string_view LineAtCaret() const; // Only the start of a very long one.
+    void EditLines(LineEdit edit); // Upper and Lower change only the selection, if there is one.
+    // Puts a block on lines of its own and selects "select" inside it.
+    void InsertBlock(std::string_view markdown, std::string_view select);
+    void InsertText(std::string_view utf8, std::string_view select); // Replaces the selection.
+    POINT CaretPoint() const; // Screen position just below the caret.
+    // Keeps a trailing part, such as packed files, out of sight and away from the
+    // caret. The text itself is unchanged.
+    void HideFrom(std::optional<std::size_t> offset);
+    bool HidesText() const;
+    void KeepCaretVisible();        // For every SCN_UPDATEUI.
+    bool CaretBeforeHidden() const; // Delete here would damage the hidden part.
+    void Replace(std::size_t begin, std::size_t end, std::string_view markdown);
+    void Group(const std::function<void()>& edits); // Makes them one undo step.
+    // Lines [begin, end), counted from 0. Both replacements are one undo step.
+    void ReplaceLines(std::size_t begin, std::size_t end, std::string_view utf8);
+    void NoteChange(const SCNotification& change); // For every SCN_MODIFIED.
+    // What changed in the shown buffer since the last call, joined into one range.
+    std::optional<Change> TakeChange();
+
+    bool Modified() const;
+    void MarkSaved();
+    void SetReadOnly(bool readOnly);
+    bool ReadOnly() const;
+    void ConvertLineEndings(LineEnding ending); // One undoable step.
+
+    void Undo();
+    void Redo();
+    void Cut();
+    void Copy();
+    void Paste();
+    void SelectAll();
+    bool CanUndo() const;
+    bool CanRedo() const;
+    bool HasSelection() const;
+
+    SearchResult Find(std::string_view text, const SearchOptions& options, bool forward);
+    // Replaces the selection if it is a match, then finds the next one.
+    SearchResult ReplaceNext(std::string_view text, std::string_view with, const SearchOptions& options);
+    long long ReplaceAll(std::string_view text, std::string_view with, const SearchOptions& options); // -1: bad pattern.
+    std::string SelectedText() const;
+
+    CaretInfo Caret() const;
+    long long LineCount() const;
+    void GoToLine(long long line);
+    double ScrollPosition() const; // 0 to 1, to line up with View mode.
+    void SetScrollPosition(double position);
+    void SetWrap(bool wrap);
+    void SetShowWhitespace(bool show);
+    void Zoom(int steps); // 0 resets.
+    // Draws into memory and lets show change the pixels before they reach the
+    // window; empty draws directly. The pixels are drawn on the palette's page.
+    void SetFilter(std::function<void(std::uint32_t* pixels, std::size_t count)> show);
+    void ApplyTheme(const Palette& palette, UINT dpi);
+    void UpdateLineNumberWidth();
+
+private:
+    friend class TextBuffer;
+    LRESULT HiddenLine() const; // -1 if nothing is hidden.
+    void HideMarked();
+    LRESULT EditableEnd() const; // Searching and formatting stop before hidden text.
+    LRESULT Send(unsigned message, WPARAM w = 0, LPARAM l = 0) const;
+    LRESULT SearchIn(LRESULT begin, LRESULT end, std::string_view text, const SearchOptions& options);
+
+    HWND window_ = nullptr;
+    static LRESULT CALLBACK Surface(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR self);
+    std::function<void(std::uint32_t*, std::size_t)> filter_;
+    std::uint32_t* pixels_ = nullptr;
+    SIZE surfaceSize_{};
+    platform::UniqueGdi<HBITMAP> surface_;
+    platform::UniqueMemoryDc surfaceDc_; // Goes first: it holds the bitmap.
+    LRESULT(__cdecl* direct_)(LRESULT, unsigned, WPARAM, LPARAM) = nullptr;
+    LRESULT directPointer_ = 0;
+    TextBuffer* shown_ = nullptr;
+    COLORREF page_ = RGB(255, 255, 255), text_ = 0, muted_ = 0;
+    bool changed_ = false;
+    std::size_t sameHead_ = 0; // Bytes untouched at each end since the last TakeChange.
+    std::size_t sameTail_ = 0;
+    std::size_t sizeBefore_ = 0;
+};
+
+} // namespace mdpp::editor
