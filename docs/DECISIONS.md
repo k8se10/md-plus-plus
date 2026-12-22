@@ -60,6 +60,10 @@ source-available licence.
     declaratively, without scripts; web data is off until allowed per document,
     and a command-line export lets CI refresh the converted copies.
 
+12. **Licensing:** the MDP format, parser core, MDP to Markdown conversion and web
+    renderer are MIT so other platforms can adopt them. The app, `mdp2md` command
+    line tool and other converters stay source-available, no commercial charge.
+
 ## Renderer trial, 2026-12-22
 
 Throwaway Release build on the development PC (Windows 11, WebView2 SDK

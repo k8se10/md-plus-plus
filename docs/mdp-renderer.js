@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Renders .mdp (and ordinary Markdown) in a web page.
 //
 //   import { renderMdp } from "./mdp-renderer.js";

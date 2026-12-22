@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Reads the optional data block at the end of an .mdp file.
 // Format: docs/MDP_FORMAT.md. All input is untrusted.
 #pragma once

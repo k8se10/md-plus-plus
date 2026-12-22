@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "data_block.h"
 
 #include "sha256.h"

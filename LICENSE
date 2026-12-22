@@ -4,7 +4,12 @@ Copyright (c) 2026 Kye Savage
 This license applies to the original source code of this project (the
 "Software") — everything in this repository except the third-party
 components listed under "Third-party components" below, which remain under
-their own licenses.
+their own licenses, and except the MDP format and renderer, which are under the
+MIT License in `LICENSE-MIT` instead of this one. Those are exactly:
+
+- `docs/` (the format specification, web renderer, viewer page and showcase)
+- `src/mdp/`, `src/markdown/` and `src/web/`
+- `src/convert/mdp_to_markdown.h` and `src/convert/mdp_to_markdown.cpp`
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to use,
@@ -66,7 +71,7 @@ terms:
 - **cmark-gfm** (BSD-2-Clause, Copyright (c) 2014, John MacFarlane; Copyright
   (c) 2017, GitHub, Inc. and contributors) — vendored under
   `vendor/cmark-gfm/` as a git submodule, and compiled into `docs/mdp-core.js`
-  (notices in `docs/THIRD_PARTY.txt`). See `vendor/cmark-gfm/COPYING` for
+  (notices in `docs/LICENSES.txt`). See `vendor/cmark-gfm/COPYING` for
   the full license text.
 
 The BBCode, HTML, Textile, MediaWiki, and reStructuredText/RTF format

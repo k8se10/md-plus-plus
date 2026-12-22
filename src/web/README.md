@@ -19,7 +19,9 @@ directly.
 
 ## Using the renderer in another page
 
-Copy `docs/mdp-renderer.js` and `docs/mdp-core.js` side by side:
+The renderer is MIT-licensed, so any site or app may use it, paid ones included.
+Copy `docs/mdp-renderer.js`, `docs/mdp-core.js` and `docs/LICENSES.txt` side by
+side:
 
 ```js
 import { renderMdp } from "./mdp-renderer.js";

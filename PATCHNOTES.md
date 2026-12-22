@@ -36,4 +36,5 @@
 - Plain `.mdp` rendering on GitHub: mapping the extension to Markdown in `.gitattributes` does not work. In 19 public files doing this with other extensions, GitHub left the Markdown unconverted.
 
 **Changed**
+- The MDP format and renderer are now MIT-licensed so any site or app can adopt them. The MD++ app stays source-available with no commercial charge.
 - `cmark-gfm` is now configured as a static library only; MD++ never ships its DLL.

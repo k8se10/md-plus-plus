@@ -24,7 +24,7 @@ into it; those importers are not built yet.
 - **[See it live](https://k8se10.github.io/md-plus-plus/):** a real [`showcase.mdp`](docs/showcase.mdp)
   drawn in your browser. Paste the GitHub link of any public `.mdp` file there to view it.
 - **[The same file as ordinary Markdown](docs/showcase.md),** converted by `mdp2md`.
-- **[Use the renderer in your own page](src/web/README.md):** two files, no build step.
+- **[Use the renderer in your own page](src/web/README.md):** MIT-licensed, no build step.
 - **[The format](docs/MDP_FORMAT.md).**
 
 GitHub can't show `.mdp` files itself yet. It only considers a new file type once
@@ -166,7 +166,10 @@ architecture decisions and the standards this project holds itself to.
 
 ## License
 
-[Source-available, no commercial charge](LICENSE) — source is fully open,
+**The MDP format and renderer are [MIT](LICENSE-MIT):** use them anywhere,
+including in paid products. [`LICENSE`](LICENSE) lists exactly which files.
+
+**The MD++ app is [source-available, no commercial charge](LICENSE)** — source is fully open,
 forkable, and freely modifiable; the Software (and any fork/derivative)
 must always remain free to end users. See [`LICENSE`](LICENSE) for the full
 terms, including third-party component licenses (`cmark-gfm`, and

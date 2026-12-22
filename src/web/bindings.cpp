@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // C interface to the MDP core for docs/mdp-renderer.js. One document at a time.
 #include <emscripten/emscripten.h>
 

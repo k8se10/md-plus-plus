@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "gfm.h"
 
 #include <algorithm>

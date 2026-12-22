@@ -46,7 +46,8 @@ if(EMSCRIPTEN)
     target_link_options(mdp-core PRIVATE
         -sMODULARIZE -sEXPORT_ES6 -sSINGLE_FILE -sALLOW_MEMORY_GROWTH
         -sENVIRONMENT=web -sEXPORTED_FUNCTIONS=_malloc,_free
-        -sEXPORTED_RUNTIME_METHODS=HEAPU8 --closure=0)
+        -sEXPORTED_RUNTIME_METHODS=HEAPU8 --closure=0
+        --extern-pre-js "${CMAKE_CURRENT_SOURCE_DIR}/src/web/notice.js")
     return()
 endif()
 

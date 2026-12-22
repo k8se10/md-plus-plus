@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { convertMdp, renderMdp } from "./mdp-renderer.js";
 
 const $ = (id) => document.getElementById(id);

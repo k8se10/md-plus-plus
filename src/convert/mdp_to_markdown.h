@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Turns an .mdp document into ordinary Markdown plus separate asset files.
 // Pure: no file system, no UI. Format: docs/MDP_FORMAT.md.
 #pragma once

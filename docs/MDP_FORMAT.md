@@ -1,5 +1,7 @@
 # MDP format, version 1 (draft)
 
+This specification is under the MIT License. Anyone may implement it.
+
 An `.mdp` file is UTF-8 text: GitHub Flavored Markdown, a few additions, and an
 optional data block at the end. Any Markdown file is already a valid `.mdp`.
 `mdp2md` turns an `.mdp` into ordinary Markdown for GitHub and other tools.

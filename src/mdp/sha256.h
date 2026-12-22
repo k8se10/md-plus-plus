@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Portable SHA-256, so the MDP core has no platform dependency.
 #pragma once
 

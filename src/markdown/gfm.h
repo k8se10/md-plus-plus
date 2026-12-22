@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Wraps the vendored GFM parser: finds which parts of a document are code, and
 // renders HTML. No UI dependencies.
 #pragma once
