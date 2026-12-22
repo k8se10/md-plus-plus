@@ -15,6 +15,14 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME mdp2md_cli
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/mdp2md_cli_test.py" "$<TARGET_FILE:mdp2md>")
 
+add_executable(editor_component_test editor_component_test.cpp)
+target_compile_definitions(editor_component_test PRIVATE UNICODE _UNICODE NOMINMAX)
+target_link_libraries(editor_component_test PRIVATE scintilla lexilla user32)
+if(MSVC)
+    target_compile_options(editor_component_test PRIVATE /utf-8)
+endif()
+add_test(NAME editor_component COMMAND editor_component_test)
+
 # Tests the committed web build in docs/.
 add_test(NAME web_renderer
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web_renderer_test.py")

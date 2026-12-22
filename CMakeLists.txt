@@ -51,6 +51,8 @@ if(EMSCRIPTEN)
     return()
 endif()
 
+include(vendor/editor.cmake)
+
 add_executable(mdp2md src/tools/mdp2md.cpp)
 target_compile_definitions(mdp2md PRIVATE UNICODE _UNICODE NOMINMAX)
 target_link_libraries(mdp2md PRIVATE mdpp_core)

@@ -30,6 +30,8 @@
 - Converter tests: every GFM spec example passes through unchanged, 40,000 randomly mangled documents (also run under AddressSanitizer), and hostile sizes and paths.
 - CTest wiring that runs the vendored `cmark-gfm` against its own CommonMark/GFM spec, extension, regression and pathological-input suites, built with MD++'s compiler settings.
 
+- Scintilla 5.7.0 and Lexilla 5.6.0 vendored from the official archives and built as static libraries. A test drives a real Scintilla window with every bundled language. Not yet part of the app.
+
 **Investigated, not resolved**
 - WebView2 renderer trial: measurements recorded in `docs/DECISIONS.md`. Fast enough for normal files; 10 MB documents use too much memory without chunked loading. Renderer choice awaits confirmation.
 
