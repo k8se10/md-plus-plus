@@ -59,3 +59,11 @@ footer { max-width: 980px; margin: 0 auto; padding: 16px 32px 40px; color: var(-
 .document section[data-footnotes] { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 16px;
   color: var(--muted); font-size: 13px; }
 @media (max-width: 700px) { main, #status, footer { padding-left: 16px; padding-right: 16px; } header { position: static; } }
+
+/* A document that uses full HTML fills the space in a frame of its own. */
+.mdp-frame { display: block; width: 100%; height: 100%; min-height: 60vh; border: 0; }
+body.framed { display: flex; flex-direction: column; height: 100vh; }
+body.framed main { flex: 1; width: 100%; max-width: none; min-height: 0; padding: 0; }
+body.framed .document { height: 100%; }
+body.framed #status { flex: none; margin: 0; padding: 8px 20px; max-width: none; }
+#status button { margin-left: 12px; }

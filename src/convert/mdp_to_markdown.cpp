@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "mdp_to_markdown.h"
 
+#include "../mdp/document_type.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <map>
@@ -273,6 +275,10 @@ public:
     MdpResult Run(std::string_view source) {
         const bool bom = source.starts_with(kBom);
         if (bom) source.remove_prefix(kBom.size());
+
+        // A file in another language: it has no data block, and its marks are in its comments.
+        std::string readable;
+        if (const auto type = mdp::ReadDocumentType(source); !type.language.empty() && type.language != "html") source = readable = mdp::ToReadable(source, type.language);
 
         mdp::SplitDocument split = mdp::SplitDataBlock(source);
         result_.warnings = std::move(split.warnings);

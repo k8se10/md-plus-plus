@@ -1,0 +1,30 @@
+; <!--mdp-type config lang=ini-->
+; # Example settings
+;
+; This `.mdp` file **is an INI file**. Programs read the settings below as they
+; always did, because everything else is in INI comments. MDP shows those comments
+; as a document:
+;
+; - [x] <!--mdp color=#2da44e-->works in the program<!--/mdp-->
+; - [x] <!--mdp color=#2da44e-->reads like a manual<!--/mdp-->
+;
+; ## Window
+;
+; | Setting | Meaning |
+; | --- | --- |
+; | `width`, `height` | Size in pixels |
+; | `theme` | `light`, `dark` or `system` |
+
+[window]
+width=1280
+height=720
+theme=system
+;theme=dark
+
+; ## Network
+;
+; > [!WARNING]
+; > Restart the program after changing the port.
+
+[network]
+port=8080

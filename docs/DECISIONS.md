@@ -12,10 +12,9 @@ source-available licence.
 
 ### Core app
 
-1. **View renderer: WebView2, provisional.** Chosen for GitHub fidelity (HTML,
-   CSS, images, animated SVG). Direct2D would start lighter but needs an
-   in-house HTML/CSS layout engine. Confirmed or replaced after the renderer
-   trial measures cold start, memory and a 10 MB document.
+1. **View renderer: WebView2.** Chosen for GitHub fidelity (HTML, CSS, images,
+   animated SVG) and confirmed after the renderer trial below. Direct2D would
+   start lighter but needs an in-house HTML/CSS layout engine.
 2. **Scintilla 5.7.0 and Lexilla 5.6.0**, copied in from official scintilla.org
    releases with licences and checksums. No unofficial mirrors.
 3. **GitHub styling:** vendored `github-markdown-css` (MIT). Mermaid and
@@ -50,10 +49,15 @@ source-available licence.
    `.md` files are never altered. Embedding history in an `.mdp` is opt-in per
    file because it also shares deleted text.
 8. **MCP:** a small `mdpp-mcp.exe` talks to the open app over a private local
-   pipe. Off by default, allowed per document.
+   pipe. Off by default, allowed per document. Built 2026-12-22. User's rules
+   for it: it carries the project's own rules from the start, and stays light on
+   tokens while full-featured; `tests/mcp_test.cpp` limits what every AI must
+   read. See `src/mcp/README.md`.
 9. **Command layers:** `Alt`+key actions, remappable. `Shift+Alt+number`
    switches layers if it survives testing against the Windows keyboard-layout
-   hotkey; `Alt+number` is the fallback.
+   hotkey; `Alt+number` is the fallback. Built 2026-12-22: both work, the
+   layers depend on the context (writing, plain text, reading), and the deck
+   shows only the active one.
 10. **Formatting:** bold and italic are Markdown, underline is `<ins>`. Colour,
     background, size and font are `<!--mdp key=value-->` marks, invisible in
     other Markdown applications.
@@ -85,3 +89,36 @@ bound and not a Markdown renderer.
   scrolling fell to about 9 fps. Rejected; large files need chunked loading.
 - One of 19 recorded WebView2 launches stalled for 4.9 s creating the view. Cause not
   established; the launch before it had just closed the same profile.
+
+**Format question before editing (user, 2026-12-22):** before the first change to
+a file in another markup format, Markdown included, the app asks whether to keep
+that format or expand it into a new MDP document. The original file is never
+changed by expanding. The answer can be remembered for each format.
+
+**Full HTML (user, 2026-12-22):** MDP supports all of HTML, with strong
+protections instead of dropped features. A document that uses more than the
+allowlist is shown in a sandboxed frame. Scripts need the reader's click each
+time, get no network, and cannot be started by an AI. How it is sealed is in
+`src/web/README.md`.
+
+**Session (user, 2026-12-22):** open documents, unsaved text included, come back
+at the next start until their tab is closed. Closing the app does not ask when
+everything is kept.
+
+**Look (user, 2026-12-22):** liquid glass with real transparency, built onto the
+existing interface, with one tint slider: dark in dark mode, white in light mode.
+It uses Windows' documented acrylic backdrop. Page text and colours in View mode
+stay GitHub's; at 100% tint the page background is GitHub's too. Scintilla needed
+a small change for this (`vendor/README.md`).
+
+**Title bar (user, 2026-12-22):** the app draws its own, to match the glass, with
+the menus in it.
+
+**Document types (user, 2026-12-22):** an `.mdp` can say what it is. It can also be
+a valid file in another language, such as INI, with the MDP in that language's
+comments, so programs read it with no conversion (`docs/MDP_FORMAT.md`).
+
+**Versions (user, 2026-12-22):** whole numbers, like Chrome: Version 1, Version 2.
+
+**Updates (user, 2026-12-22):** the mechanism of MW32011NCP, with a signing key of
+MD++'s own (`src/update/README.md`). Nothing unsigned is ever installed.

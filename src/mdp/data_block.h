@@ -23,6 +23,10 @@ struct SplitDocument {
 
 SplitDocument SplitDataBlock(std::string_view source);
 
+// The text of a data block holding these attachments; empty if there are none.
+// SplitDataBlock reads it back unchanged.
+std::string WriteDataBlock(const std::vector<Attachment>& attachments);
+
 // True if the path can be created below a chosen folder on Windows without
 // escaping it.
 bool IsSafePath(std::string_view path);

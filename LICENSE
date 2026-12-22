@@ -67,6 +67,9 @@ terms:
   1998-2021 by Neil Hodgson) — vendored under `vendor/scintilla/` and
   `vendor/lexilla/`. The full text is in each folder's `License.txt`, and must
   accompany any copy of the app.
+- **Microsoft Edge WebView2 SDK** (BSD-style license, Copyright (C) Microsoft
+  Corporation) — the header and loader DLL under `vendor/webview2/`. The full
+  text is in its `LICENSE.txt`, and must accompany any copy of the app.
 - **cmark-gfm** (BSD-2-Clause, Copyright (c) 2014, John MacFarlane; Copyright
   (c) 2017, GitHub, Inc. and contributors) — vendored under
   `vendor/cmark-gfm/` as a git submodule, and compiled into `docs/mdp-core.js`
