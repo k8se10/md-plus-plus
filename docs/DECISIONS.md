@@ -74,5 +74,5 @@ bound and not a Markdown renderer.
   877 MB, 60 fps scrolling.
 - 10 MB with CSS `content-visibility:auto`: first paint 1.1 s, 465 MB, but
   scrolling fell to about 9 fps. Rejected; large files need chunked loading.
-- One of 20 WebView2 launches stalled for 4.9 s creating the view. Cause not
+- One of 19 recorded WebView2 launches stalled for 4.9 s creating the view. Cause not
   established; the launch before it had just closed the same profile.
