@@ -15,3 +15,8 @@
 
 **Docs**
 - `CLAUDE.md`/`AGENTS.md` updated across this project's design conversation with locked decisions: View/Edit mode split (OpenIV precedent, View-mode-by-default), preview fidelity (mimic GitHub's actual rendering), editor scope (general editor, Markdown-first), cross-format conversion (BBCode/HTML/Textile/MediaWiki/reStructuredText/RTF, both directions, in-house, v1 scope), build system (CMake + MSVC), Markdown parser (`cmark-gfm`, vendored), Scintilla integration approach (vendored source), and licensing (source-available, no commercial charge).
+
+## Unreleased
+
+**Docs**
+- `CLAUDE.md`/`AGENTS.md` gained a new "THE MDP VISION" section recording the long-term roadmap beyond v1: an eventual `.MDP` container format (Markdown as the mandatory backwards-compatible fallback layer, plus metadata/asset/history layers), attached-file/metadata support, non-linear "surgical" version history for granular recovery (not just linear undo), crash-resilient persistent history, real-time-visible AI/MCP-driven editing, and a game-inspired contextual command-layer keyboard UI (mouse stays fully usable) with formatting exposed as first-class UI. Explicitly recorded as intent, not locked architecture — v1 scope (editor core, View/Edit split, GFM preview, converters) is unchanged and remains the near-term build target; each MDP-vision piece needs its own dated, locked decision before implementation.
