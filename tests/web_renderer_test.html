@@ -150,6 +150,13 @@ setTimeout(() => { location = to + "location"; }, 3000);
   check("task box", page.querySelector("input[type=checkbox]")?.checked);
   const styled = page.querySelector("span[style] strong")?.parentElement;
   check("styling", styled?.style.color === "red" && styled.style.fontSize === "20px");
+  const marked = (await render("<!--mdp background=yellow-->a<!--/mdp--> <!--mdp background=#102040-->b<!--/mdp--> <!--mdp color=red-->c <!--mdp background=yellow-->d<!--/mdp--><!--/mdp--> <!--mdp color=red background=yellow-->e<!--/mdp--> <span style='background-color:yellow'>f</span>")).host;
+  const colours = [...marked.querySelectorAll("[style*=background-color]")].map((each) => each.style.color);
+  check("highlighted words can be read", colours.join("|") === "rgb(31, 35, 40)|rgb(255, 255, 255)||red|", colours.join("|"));
+  const fonts = (await render("<!--mdp font=Varela-->a<!--/mdp--> <!--mdp font=\"Curlz MT\"-->b<!--/mdp-->")).host;
+  check("a font is only a name", [...fonts.querySelectorAll("span[style]")].map((each) => each.style.fontFamily.replaceAll('"', "")).join("|") === "Varela|Curlz MT", fonts.innerHTML);
+  const data = (await render("```mdp-xml\n<list><item id='1'>One</item></list>\n```\n")).host;
+  check("a block of XML", data.querySelector("li strong")?.textContent === "item" && data.querySelector("li").textContent.includes("One"), data.innerHTML);
   const reference = page.querySelector("[data-footnote-ref]");
   check("footnote target", reference && page.querySelector("#" + CSS.escape(reference.getAttribute("href").slice(1))));
 
@@ -256,6 +263,8 @@ setTimeout(() => { location = to + "location"; }, 3000);
     "alerts": "> [!TIP]\n> hi\n\n> [!nope]\n> hi\n\n> [!WARNING]\n\n> [!NOTE] x\n",
     "a bit of all": "- [x] t\n- [ ] u\n\na[^1] <!--mdp color=red size=20 font=\"A B\"-->**r**<!--/mdp-->\n\n| a | b |\n|:-|-:|\n| 1 | 2 |\n\n```c++ x\n\na<b>&amp;\n```\n\n[^1]: n\n",
     "addresses": "[a](x/../y.md?q=1#z) [b](/r) [c](//e.org/x) [d](mailto:a@b.c) [e](ftp://x.y) ![f](z.png) ![g](https://evil.example/x.png) <img src='https:\\\\evil.example\\x.png'>" + (new URL("\\\\evil.example/y", base).protocol === "file:" ? " <img src='\\\\evil.example/y'>" : "") + " <a href='  java\nscript:pwned++'>x</a> <a href='JaVaScRiPt:pwned++'>y</a> <a href='vbscript:x'>z</a> <a href='x.html?a=1&amp;b=\"2\"'>q</a>",
+    "fonts": "<!--mdp font=Varela-->a<!--/mdp--> <!--mdp font=\"Curlz MT\"-->b<!--/mdp--> <span style=\"font-family:var(--x)\">c</span>\n",
+    "xml": "```mdp-xml\n<!DOCTYPE a [<!ENTITY b 'c'>]><list><item id='1' href='javascript:x()'>One <b>&lt;script&gt;</b></item></list>\n```\n",
     "html": "<p align=center><kbd>a</kbd><unknown>words</unknown><b id=x class=y title='\"<&'>c</b><br/></p>\n\n<details open><summary>s</summary>t</details>\n\n<div style='color:red;font-size:12px'>x</div><section data-x=1 aria-label=l>y",
   };
   for (const name of await (await fetch("/native/")).json()) texts[name] = await (await fetch("/native/source/" + name)).text();

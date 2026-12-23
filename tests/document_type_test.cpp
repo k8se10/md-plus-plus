@@ -69,12 +69,15 @@ int main() {
     Equal("stated after a last line without an ending", State("#!/bin/sh"), "#!/bin/sh\n<!--mdp-type mdp=1-->\n");
     Equal("stated where it is looked for", std::to_string(mdp::ReadDocumentType(State("#!a\n#!b\n#!c\n#!d\n#!e\nx\n")).version), "1");
     Equal("write css", Write("a{}\n", {"code", "css"}), "/* <!--mdp-type code lang=css--> */\na{}\n");
+    Equal("write xml", Write("<?xml version=\"1.0\"?>\n<a/>\n", {"data", "xml"}), "<?xml version=\"1.0\"?>\n<!--mdp-type data lang=xml-->\n<a/>\n");
+    Equal("xml", Read("<?xml version=\"1.0\"?>\n<!--mdp-type data lang=xml-->\n<a/>\n"), "data/xml");
     Equal("change", Write("# <!--mdp-type config lang=toml-->\na=1\n", {"config", "ini"}), "; <!--mdp-type config lang=ini-->\na=1\n");
     Equal("remove", Write("<!--mdp-type text-->\n\n# Hi\n", {}), "# Hi\n");
     Equal("write into nothing", Write("", {"text", ""}), "<!--mdp-type text-->\n");
 
     Equal("readable", mdp::ToReadable("; <!--mdp-type config lang=ini-->\n; # Title\n;\n; Text.\n\n[a]\nb=1\n;c=2\n# More\n", "ini"),
           "# Title\n\nText.\n\n```ini\n[a]\nb=1\n;c=2\n```\n\nMore\n");
+    Equal("readable xml", mdp::ToReadable("<!--mdp-type data lang=xml-->\n<!-- # Title -->\n<a/>\n", "xml"), "\n# Title \n\n\n```xml\n<a/>\n```\n\n");
     Equal("fence is long enough", mdp::ToReadable("x = '```'\n", "python"), "\n````python\nx = '```'\n````\n\n");
     Equal("indented comments stay with their code", mdp::ToReadable("if a:\n    # why\n    b()\n", "python"), "\n```python\nif a:\n    # why\n    b()\n```\n\n");
     Equal("unknown language is all code", mdp::ToReadable("# a\n", "foo"), "\n```foo\n# a\n```\n\n");

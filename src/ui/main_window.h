@@ -84,6 +84,7 @@ private:
         convert::LanguageGuess language;  // What is in it, if its name does not say.
         editor::FileStamp stamp;    // The version on disk this text came from.
         editor::FileStamp declined; // A newer version the user chose not to load.
+        std::vector<std::string> unseen; // What is in a Word or OpenOffice file but not in this text.
         std::optional<SessionTab> restore; // While loading: how it was before.
         bool alwaysReload = false; // Load what other programs write without asking.
         bool modified = false;
@@ -178,6 +179,8 @@ private:
     void FindAnything();
     std::vector<Findable> Findables();
 
+    std::optional<convert::Format> PackedIn(const Tab& tab) const; // Its file is a Word or OpenOffice document; the text is MDP made from it.
+    bool CanExpand(const Tab& tab) const; // Into an MDP document.
     bool IsMarkdown(const Tab& tab) const;
     bool InComments(const Tab& tab) const { return !tab.type.language.empty(); } // MDP in the comments of another language.
     void UpdateType(); // Reads it again from the current text.

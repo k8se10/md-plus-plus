@@ -7,7 +7,12 @@ that an `.mdp` can hold are in `src/markup`, under the MIT licence.
 
 - `formats.h`: `ToMdp` and `FromMdp`, which also report what was simplified.
 - `bbcode`, `textile`, `mediawiki`, `restructuredtext` (also plain text), `rtf`.
-  HTML is the tree itself.
+  HTML is the tree itself. Fonts, highlights and the font most of an RTF is in come along.
+- `docx`, `odt` (`office.h`): Word and OpenOffice. `rich_text` is what both share: runs of
+  text with a look, lists, and the step from their paragraphs to MDP. `zip` reads and writes their container.
+  **Saving into an existing file** (`SaveInto`): the file is read again, its blocks are compared
+  with the edited text, and only what differs is written anew. Everything else is copied byte for byte, and
+  the other parts of the file are not touched. What had to go is reported.
 - `light_markup`: what the writers of line-based formats share.
 - `markdown_variants`: tells Obsidian, Pandoc, MkDocs, Discord and other Markdown
   apart from GitHub's, in percent, and turns what GitHub lacks into MDP. One table

@@ -12,6 +12,10 @@ CMakeLists.txt text
 
 # Binary/vendored content some tools might otherwise try to diff as text
 *.ico binary
+*.docx binary
+*.odt binary
+*.docx binary
+*.odt binary
 *.png binary
 *.exe binary
 *.dll binary

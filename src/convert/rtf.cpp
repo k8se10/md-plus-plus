@@ -8,6 +8,7 @@
 #include "../mdp/data_block.h"
 #include "../platform/win32.h"
 #include "formats.h"
+#include "rich_text.h"
 
 namespace mdpp::convert {
 namespace {
@@ -17,7 +18,7 @@ constexpr std::size_t kMaxGroups = 1000;
 struct State {
     bool bold = false, italic = false, underline = false, strike = false, sub = false, sup = false, skip = false;
     int size = 0;  // Half points; 0 is the default.
-    int color = 0; // Index in the colour table; 0 is automatic.
+    int color = 0, background = 0; // Indexes in the colour table; 0 is automatic.
     int unicodeSkip = 1;
     int font = -1; // Its number in the font table; -1 is the default.
     bool note = false; // In a footnote.
@@ -31,16 +32,10 @@ UINT CodePageOf(int charset) {
     return found == kPages.end() || !IsValidCodePage(found->second) ? 0 : found->second;
 }
 
-bool IsTypewriter(const std::string& font) {
-    const std::string name = Lower(font);
-    return std::ranges::any_of(std::initializer_list<const char*>{"courier", "consolas", "mono", "cascadia code", "menlo", "monaco", "lucida console", "fira code", "source code", "fixedsys", "terminal"},
-                               [&](const char* each) { return name.find(each) != std::string::npos; });
-}
-
 class Reader {
 public:
-    // usualSize is the size of body text, which needs no size of its own.
-    Reader(std::string_view source, int usualSize) : text_(source), usualSize_(usualSize) {}
+    // usual is the size and font of body text, which needs no marks of its own.
+    Reader(std::string_view source, Usual usual) : text_(source), usual_(std::move(usual)) {}
 
     std::string Read() {
         std::vector<State> stack{State{}};
@@ -76,10 +71,7 @@ public:
         return html_ + notes_;
     }
 
-    int UsualSize() const {
-        const auto most = std::ranges::max_element(sizes_, {}, [](const auto& size) { return size.second; });
-        return most == sizes_.end() ? 0 : most->first;
-    }
+    Usual Most() const { return tally_.Most(); }
 
 private:
     void Add(State& state, char c) {
@@ -92,7 +84,7 @@ private:
             if (isxdigit(static_cast<unsigned char>(c))) picture_ += c;
         } else if (state.destination == "fonttbl") {
             if (c != ';') fontName_ += c;
-            else fonts_[fontNumber_] = {fontPage_, IsTypewriter(std::exchange(fontName_, {}))};
+            else EndFont();
         } else if (state.destination == "colortbl") {
             if (c == ';') colors_.push_back(std::exchange(color_, {}));
         } else if (state.destination == "fldinst") {
@@ -105,7 +97,21 @@ private:
     struct Font {
         UINT codePage = 0; // 0: the document's.
         bool typewriter = false;
+        std::string name;
     };
+    static std::wstring Decode(const std::string& bytes, UINT page) {
+        std::wstring wide(static_cast<std::size_t>(MultiByteToWideChar(page, 0, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0)), L'\0');
+        MultiByteToWideChar(page, 0, bytes.data(), static_cast<int>(bytes.size()), wide.data(), static_cast<int>(wide.size()));
+        return wide;
+    }
+    void DecodeFontName() { // It is written in the letters of the font itself.
+        fontWide_ += Decode(std::exchange(fontName_, {}), fontPage_ ? fontPage_ : codePage_);
+    }
+    void EndFont() {
+        DecodeFontName();
+        const std::string name(Trim(platform::ToUtf8(std::exchange(fontWide_, {}))));
+        fonts_[fontNumber_] = {fontPage_, IsTypewriter(name), name};
+    }
     Font FontOf(const State& state) const {
         const auto found = fonts_.find(state.font < 0 ? defaultFont_ : state.font);
         return found == fonts_.end() ? Font{} : found->second;
@@ -113,10 +119,8 @@ private:
 
     void FlushBytes(const State& state) {
         if (bytes_.empty()) return;
-        const UINT own = FontOf(state).codePage, page = own ? own : codePage_;
-        std::wstring wide(static_cast<std::size_t>(MultiByteToWideChar(page, 0, bytes_.data(), static_cast<int>(bytes_.size()), nullptr, 0)), L'\0');
-        MultiByteToWideChar(page, 0, bytes_.data(), static_cast<int>(bytes_.size()), wide.data(), static_cast<int>(wide.size()));
-        run_ += wide;
+        const UINT own = FontOf(state).codePage;
+        run_ += Decode(bytes_, own ? own : codePage_);
         bytes_.clear();
     }
 
@@ -128,11 +132,15 @@ private:
             marker_ += platform::ToUtf8(std::exchange(run_, {}));
             return;
         }
-        sizes_[state.size] += run_.size();
+        const Font font = FontOf(state);
+        Look look;
+        look.size = state.size;
+        look.font = font.name;
+        tally_.Add(look, run_.size());
         const std::string plain = platform::ToUtf8(run_);
         std::string text = EscapeHtml(plain);
         run_.clear();
-        const bool typewriter = FontOf(state).typewriter;
+        const bool typewriter = font.typewriter;
         code_ += plain;
         if (!Trim(plain).empty()) (typewriter && !inLink_ ? hasCode_ : hasWords_) = true;
         if (typewriter && !Trim(plain).empty()) text = "<code>" + text + "</code>";
@@ -146,9 +154,12 @@ private:
         wrap(state.sub, "sub");
         wrap(state.sup, "sup");
         std::string style;
-        if (state.size && state.size != usualSize_) style += "font-size:" + std::to_string(state.size * 2 / 3) + "px;";
+        if (state.size && state.size != usual_.size) style += "font-size:" + std::to_string(state.size * 2 / 3) + "px;";
         const auto color = static_cast<std::size_t>(std::max(state.color, 0));
         if (!inLink_ && color < colors_.size() && !colors_[color].empty() && colors_[color] != "#000000") style += "color:" + colors_[color] + ";";
+        const auto background = static_cast<std::size_t>(std::max(state.background, 0));
+        if (background < colors_.size() && !colors_[background].empty() && colors_[background] != "#ffffff") style += "background-color:" + colors_[background] + ";";
+        if (!typewriter && !font.name.empty() && font.name != usual_.font) style += "font-family:" + EscapeHtml(font.name) + ";";
         if (!style.empty()) text = "<span style=\"" + style + "\">" + text + "</span>";
         paragraph_ += text;
     }
@@ -312,6 +323,11 @@ private:
     }
 
     void Unicode(State& state, wchar_t c) {
+        if (state.destination == "fonttbl" && !state.skip) {
+            DecodeFontName();
+            fontWide_ += c;
+            return;
+        }
         if (state.skip || (!state.destination.empty() && state.destination != "fldrslt" && state.destination != "listtext")) return;
         FlushBytes(state);
         run_ += c;
@@ -350,8 +366,9 @@ private:
             else if (word == "jpegblip") pictureType_ = "image/jpeg";
             else if (word == "picwgoal") pictureWidth_ = std::clamp(value / 15, 0, 5000); // Twips, 1440 to the inch.
         } else if (state.destination == "fonttbl") {
-            if (word == "f") fontNumber_ = value, fontPage_ = 0;
+            if (word == "f") fontNumber_ = value, fontPage_ = 0, fontName_.clear(), fontWide_.clear();
             else if (word == "fcharset") fontPage_ = CodePageOf(value);
+            else if (word == "u") Unicode(state, static_cast<wchar_t>(value)), skipCharacters_ = state.unicodeSkip;
         } else if (word == "deff") defaultFont_ = value;
         else if (word == "ansicpg") codePage_ = value > 0 && IsValidCodePage(static_cast<UINT>(value)) ? static_cast<UINT>(value) : 1252;
         else if (word == "uc") state.unicodeSkip = std::clamp(value, 0, 16);
@@ -408,6 +425,7 @@ private:
             else if (word == "nosupersub") next.sub = next.sup = false;
             else if (word == "fs") next.size = std::clamp(value, 2, 400);
             else if (word == "cf") next.color = value;
+            else if (word == "highlight" || word == "chcbpat" || word == "cb") next.background = value;
             else if (word == "f") next.font = value;
             else return;
             Flush(state);
@@ -422,7 +440,8 @@ private:
     }
 
     std::string_view text_;
-    int usualSize_;
+    Usual usual_;
+    Tally tally_;
     std::size_t at_ = 0;
     std::size_t ignored_ = 0;
     int skipCharacters_ = 0;
@@ -430,9 +449,8 @@ private:
     UINT codePage_ = 1252;
     int rgb_[3] = {};
     std::string color_, bytes_, instruction_, paragraph_, row_, align_, html_;
-    std::wstring run_;
+    std::wstring run_, fontWide_;
     std::vector<std::string> colors_;
-    std::map<int, std::size_t> sizes_; // Characters written in each size.
     std::map<int, Font> fonts_;
     std::string fontName_, code_, marker_, outside_, notes_, picture_; // code_: the paragraph's plain words.
     UINT fontPage_ = 0;
@@ -449,10 +467,14 @@ class Writer {
 public:
     explicit Writer(Report& report) : report_(report) {}
 
-    std::string Write(const Node& document) {
+    // font: of ordinary text.
+    std::string Write(const Node& document, const std::string& font) {
+        fonts_ = {font, "Consolas"};
         Blocks(document.children, 0);
         EndParagraph();
-        std::string head = "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Segoe UI;}{\\f1 Consolas;}}{\\colortbl;";
+        std::string head = "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl";
+        for (std::size_t i = 0; i < fonts_.size(); ++i) head += "{\\f" + std::to_string(i) + (i == 1 ? "\\fmodern " : "\\fnil ") + Escape(fonts_[i], true) + ";}";
+        head += "}{\\colortbl;";
         for (const auto& [red, green, blue] : colors_) {
             head += "\\red" + std::to_string(red) + "\\green" + std::to_string(green) + "\\blue" + std::to_string(blue) + ";";
         }
@@ -556,6 +578,14 @@ private:
             if (index) format += word + std::to_string(index);
         }
         if (const int size = std::atoi(StyleValue(node, "font-size").c_str()); size > 0) format += "\\fs" + std::to_string((std::min(size, 200) * 3 + 1) / 2);
+        std::string font = StyleValue(node, "font-family");
+        std::erase_if(font, [](char c) { return c == '\'' || c == '"' || c == ';'; });
+        font = Trim(std::string_view(font).substr(0, font.find(',')));
+        if (!font.empty()) {
+            auto found = std::ranges::find(fonts_, font);
+            if (found == fonts_.end()) found = fonts_.insert(fonts_.end(), font);
+            format += "\\f" + std::to_string(found - fonts_.begin());
+        }
         const std::string href(node.Attribute("href"));
         const bool link = tag == "a" && !href.empty();
         if (link) body_ += "{\\field{\\*\\fldinst HYPERLINK \"" + Escape(href, true) + "\"}{\\fldrslt ";
@@ -648,21 +678,24 @@ private:
     Report& report_;
     std::string body_, align_;
     std::vector<Rgb> colors_;
+    std::vector<std::string> fonts_;
     bool open_ = false;
     bool marker_ = false; // Just wrote a list marker: the first block continues its line.
 };
 
 } // namespace
 
-Node ReadRtf(std::string_view source, Report& report) {
-    Reader first(source, 0);
+Node ReadRtf(std::string_view source, Report& report, std::string& font) {
+    Reader first(source, {});
     first.Read();
-    Reader second(source, first.UsualSize());
+    const Usual usual = first.Most();
+    Reader second(source, usual);
+    if (!IsTypewriter(usual.font)) font = usual.font; // Text in a typewriter font is code.
     Node document = ParseHtml(second.Read());
     if (second.unreadable_) report.Add("pictures in a format that only Windows programs read were left out");
     SettleFootnotes(document);
     return document;
 }
-std::string WriteRtf(const Node& document, Report& report) { return Writer(report).Write(document); }
+std::string WriteRtf(const Node& document, Report& report, const std::string& font) { return Writer(report).Write(document, font); }
 
 } // namespace mdpp::convert

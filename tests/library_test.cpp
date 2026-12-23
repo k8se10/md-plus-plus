@@ -108,6 +108,7 @@ const std::vector<std::string> kAttacks = {
     "<a href='mdp-asset/../x'>x</a>", "<a href='mdp-asset/%00'>x</a>", "<pre class=language-x\"y>\n\n<code class='language-a\" onclick=x()'>x</code></pre>", "<input type=text><input type=checkbox onclick=x() checked>",
     "```mdp-svg\n<svg onload=\"x()\"><script>x()</script></svg>\n```", "```mdp-bbcode\n[url=javascript:x()]a[/url][img]javascript:x()[/img][color=red;position:fixed]b[/color]\n```",
     "```mdp-textile\n\"a\":javascript:x() <script>x()</script> %{position:fixed}x%\n```", "```mdp-wiki\n[javascript:x() a] <span onclick=x()>b</span>\n```", "```mdp-rst\n`a <javascript:x()>`_\n\n.. image:: javascript:x()\n```",
+    "```mdp-xml\n<a href='javascript:x()'><script>x()</script>&lt;img src=x onerror=x()&gt;</a>\n```", "<!--mdp font=\"a(url)\"-->x<!--/mdp-->", "<b style='font-family:url(https://example.com)'>x</b>",
     "<!--mdp-type webpage language=html-->\n<script>x()</script>", "<math><annotation-xml encoding=text/html><script>x()</script>", "<a href='//evil'>x</a>", "<a href='http:javascript:x()'>x</a>", "<b own=1 class=x ' own'=1>x</b>"};
 
 void Addresses() {

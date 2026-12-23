@@ -86,6 +86,24 @@ In long documents the yellow lines come a moment after you stop typing.
 
 MD++ lists what the other format can't hold before it saves.
 
+### Word and OpenOffice
+
+Open a `.docx` or `.odt` like any other file. It opens in View; `Ctrl+E` edits its words as
+Markdown Plus, and saving writes them back into the same document.
+
+- Paragraphs you did not change stay exactly as Word or OpenOffice wrote them. So does what
+  MD++ does not show, such as comments, headers and page settings. The status bar says when there is any.
+- If you add something the document can't hold, MD++ lists it before saving.
+- The document's fonts, sizes, colours, highlights, tables, pictures and footnotes come along.
+  Pages, columns and text boxes are not laid out as on paper.
+- Not supported: the old `.doc`, documents with a password, and files over 20 MB. New documents are
+  written as `.docx` and `.odt`, not as templates or files with macros.
+
+### XML
+
+An `.xml` file opens as text, and MD++ never changes it on its own. `Ctrl+E` shows its data as
+lists and tables. **Convert This File to MDP** makes a document of that.
+
 **Which Markdown is this?** The status bar says, with how sure MD++ is, such as
 "Obsidian 97%". Click it, or use Format > Which Markdown Is This, to choose another. A file that looks like GitHub's is shown
 exactly as GitHub shows it.

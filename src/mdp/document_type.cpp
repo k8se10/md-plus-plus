@@ -212,11 +212,25 @@ std::string ToReadable(std::string_view source, std::string_view language) {
         return {};
     };
 
+    // XML has one kind of comment, which can be longer than a line.
+    const bool xml = language == "xml" || language == "svg" || language == "xhtml";
     for (std::size_t at = 0; at < source.size();) {
         const Line line = LineAt(source, at);
         at = line.next;
         if (typeLine && line.begin == typeLine->line.begin) continue;
         const std::string_view content = source.substr(line.begin, line.end - line.begin);
+        if (constexpr std::string_view kOpens = "<!--"; xml && content.starts_with(kOpens) && (content.size() == kOpens.size() || IsBlank(content[kOpens.size()]))) {
+            const std::size_t begin = line.begin + kOpens.size(), close = source.find(kEnd, begin);
+            const Line last = LineAt(source, close == std::string_view::npos ? source.size() : close + kEnd.size());
+            if (close != std::string_view::npos && Trim(source.substr(last.begin, last.end - last.begin)).empty()) {
+                flush();
+                std::string_view words = source.substr(begin, close - begin);
+                if (!words.empty() && IsBlank(words.front())) words.remove_prefix(1);
+                ((out += "\n") += words) += "\n\n";
+                at = last.next;
+                continue;
+            }
+        }
         const auto text = prose(content);
         if (!text) {
             (code += content) += '\n';

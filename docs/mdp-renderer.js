@@ -27,6 +27,8 @@ const ATTRIBUTES = new Set(["align", "alt", "colspan", "rowspan", "dir", "height
   "data-footnote-backref", "data-footnotes"]);
 const STYLES = ["color", "background-color", "font-size", "font-family"];
 const UNSAFE_VALUE = /url|image|var|\\/i;
+// A font called Curlz or Varela is only a name: without a bracket nothing in it can load or compute.
+const unsafeStyle = (name, value) => (name === "font-family" ? /[(\\]/ : UNSAFE_VALUE).test(value);
 const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
   avif: "image/avif", svg: "image/svg+xml" };
 const ASSET = "mdp-asset/";
@@ -138,6 +140,7 @@ export async function renderMdp(text, options = {}) {
   const { html, assets, simplified, warnings, language, type, version } = await core("unsafeHtml", text);
   if (language === "html") return renderHtml(text, options); // The file is a page itself.
   const whole = new DOMParser().parseFromString(html, "text/html"); // Inert: nothing in it runs or loads.
+  keepReadable(whole.body);
   if (needsFrame(whole)) {
     addAlerts(whole.body);
     addHeadingIds(whole.body, "");
@@ -171,6 +174,21 @@ export async function renderHtml(html, options = {}) {
   return { ...await sealed(whole, new Map(), options, true), simplified: [], warnings: [] };
 }
 
+// A highlight says nothing about its text, and most are pale: white words of a dark page
+// would vanish on them. A colour that the document does state is left alone.
+function keepReadable(body) {
+  let paint;
+  for (const element of body.querySelectorAll("[data-mdp][style*=background-color]")) {
+    if (element.closest('[style^="color:"],[style*=";color:"]')) continue;
+    paint ??= document.createElement("canvas").getContext("2d");
+    paint.fillStyle = element.style.backgroundColor;
+    const parts = /^#(..)(..)(..)$/.exec(paint.fillStyle); // Not if it is see-through.
+    if (!parts) continue;
+    const [red, green, blue] = parts.slice(1).map((part) => parseInt(part, 16));
+    element.style.color = red * 0.299 + green * 0.587 + blue * 0.114 > 140 ? "#1f2328" : "#ffffff";
+  }
+}
+
 function needsFrame(whole) {
   if (whole.querySelector(FULL_HTML)) return true;
   for (const element of whole.querySelectorAll("*")) {
@@ -178,7 +196,7 @@ function needsFrame(whole) {
     if (!element.hasAttributes()) continue;
     for (const { name } of element.attributes) if (name.startsWith("on")) return true;
     if (element.hasAttribute("style")) for (const name of element.style) {
-      if (!STYLES.includes(name) || UNSAFE_VALUE.test(element.style.getPropertyValue(name))) return true;
+      if (!STYLES.includes(name) || unsafeStyle(name, element.style.getPropertyValue(name))) return true;
     }
   }
   return false;
@@ -274,7 +292,7 @@ function copyElement(node, tag, context) {
   }
   if (node.hasAttribute("style")) for (const name of STYLES) {
     const value = node.style.getPropertyValue(name);
-    if (value && !UNSAFE_VALUE.test(value)) copy.style.setProperty(name, value);
+    if (value && !unsafeStyle(name, value)) copy.style.setProperty(name, value);
   }
   if (node.id) copy.id = ID + node.id;
   const language = tag === "code" && /(?:^|\s)(language-[\w+#.-]+)/.exec(node.className);

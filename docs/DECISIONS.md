@@ -171,7 +171,14 @@ certificate is not decided.
 
 **Rich documents in Version 1 (user, 2026-12-23):** Word (`.docx`), OpenOffice (`.odt`), XML and
 the fonts that RTF and those files name. Planned for Version 2 at first, then moved forward.
-The MDP format stays v1. What works is in `PATCHNOTES.md`.
+The MDP format stays v1. What works is in `PATCHNOTES.md`. How it was built:
+
+- The converters, ZIP and XML are our own, like the other formats. XML reading is MIT, because
+  an `.mdp` can hold an `mdp-xml` block; Word and OpenOffice keep the app's licence.
+- A Word or OpenOffice file is edited as MDP and saved into itself. Unchanged paragraphs and
+  all other parts of the file stay byte for byte. What would be lost is listed before saving.
+- `.xml` files are data first: they open as text and never ask the format question.
+- No old `.doc`, and no password-protected files.
 
 **Markdown variants (user, 2026-12-22):** GitHub's Markdown stays the target, but other
 variants are recognised with a confidence and shown and converted correctly. A

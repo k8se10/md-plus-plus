@@ -21,12 +21,15 @@ struct Known {
     const wchar_t* pattern; // The first one is used for new files.
 };
 constexpr Known kKnown[] = {
+    {Format::Docx, L"Word", L"*.docx;*.docm;*.dotx;*.dotm"},
+    {Format::Odt, L"OpenOffice", L"*.odt;*.ott"},
     {Format::Html, L"HTML", L"*.html;*.htm;*.xhtml"},
     {Format::BBCode, L"BBCode", L"*.bbcode;*.bb"},
     {Format::Textile, L"Textile", L"*.textile"},
     {Format::MediaWiki, L"MediaWiki", L"*.wiki;*.mediawiki"},
     {Format::ReStructuredText, L"reStructuredText", L"*.rst;*.rest"},
     {Format::Rtf, L"Rich Text (RTF)", L"*.rtf"},
+    {Format::Xml, L"XML", L"*.xml"},
     {Format::PlainText, L"Plain text", L"*.txt"},
 };
 
@@ -106,7 +109,7 @@ std::optional<ExportTarget> PickExport(HWND owner, const std::wstring& name) {
     std::vector<COMDLG_FILTERSPEC> filters;
     for (const Known& each : kKnown) filters.push_back({each.name, each.pattern});
     dialog->SetFileTypes(static_cast<UINT>(filters.size()), filters.data());
-    dialog->SetDefaultExtension(L"html"); // Follows the chosen type from here on.
+    dialog->SetDefaultExtension(L"docx"); // Follows the chosen type from here on.
     dialog->SetTitle(L"Export a copy");
     dialog->SetFileName(std::filesystem::path(name).stem().c_str());
     dialog->SetOptions(FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST);

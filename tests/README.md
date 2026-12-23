@@ -18,6 +18,7 @@ only one, add `-R name`.
 | `mixed` | Languages mixed into MDP: what is found, guessed and chosen, with 30,000 random documents |
 | `library`, `npm_package` | The MDP library's safe HTML against thousands of attacks, from C, from many threads, and in Node.js |
 | `formats` | The converters, both ways, with whole documents (`fixtures/import`) and random and repeated input |
+| `office` | Word and OpenOffice files: reading, saving into them, and thousands of damaged ones. `make_office_fixtures.py` writes the examples |
 | `markdown_variants` | Telling Obsidian, Pandoc and others apart, and leaving GitHub's alone |
 | `mdp_to_markdown`, `mdp2md_cli` | MDP to Markdown: the whole GitHub spec, mangled files, unsafe paths |
 | `document_type` | Type lines, and files in other languages |

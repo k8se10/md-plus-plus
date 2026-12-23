@@ -81,8 +81,8 @@ constexpr LayerAction kFile[] = {
     Does('A', L"Save as", kSaveAs, Icon::SaveAs, L"rename copy"),
     Does('R', L"History", kHistory, Icon::History, L"versions undo restore recover old"),
     Does('P', L"Packed files", kAttachments, Icon::Packed, L"attachments embedded inside"),
-    Does('I', L"Import", kImport, Icon::Import, L"bbcode html textile wiki rst rtf convert"),
-    Does('X', L"Export", kExport, Icon::Export, L"bbcode html textile wiki rst rtf convert"),
+    Does('I', L"Import", kImport, Icon::Import, L"word docx openoffice libreoffice odt bbcode html textile wiki rst rtf xml convert"),
+    Does('X', L"Export", kExport, Icon::Export, L"word docx openoffice libreoffice odt bbcode html textile wiki rst rtf xml convert"),
     Does('C', L"To MDP", kConvert, Icon::Convert, L"convert format change"),
 };
 

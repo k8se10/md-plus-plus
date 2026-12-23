@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import winreg
+import zipfile
 from ctypes import wintypes
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -71,7 +72,7 @@ class App:
         settings = pathlib.Path(data) / "settings.ini"
         if not settings.exists():  # Only format_choice wants the question.
             settings.parent.mkdir(parents=True, exist_ok=True)
-            settings.write_text("session=0\nupdates=0\ntour=99\n" + "".join(f"edit.{name}=keep\n" for name in ("Markdown", "BBCode", "HTML", "Textile", "MediaWiki", "reStructuredText", "Rich Text (RTF)")))
+            settings.write_text("session=0\nupdates=0\ntour=99\n" + "".join(f"edit.{name}=keep\n" for name in ("Markdown", "BBCode", "HTML", "Textile", "MediaWiki", "reStructuredText", "Rich Text (RTF)", "Word", "OpenOffice")))
         start = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=4)
         self.process = subprocess.Popen([exe, "--new-window", *map(str, files)], startupinfo=start,
                                         env={**os.environ, "MDPP_DATA_DIR": str(data), "MDPP_REGISTRY": REGISTRY})
@@ -1284,7 +1285,7 @@ def document_types(exe, data, root):
     user32.PostMessageW(app.window, WM_COMMAND, 203, 0)
     box = wait(lambda: app.find("MDPlusPlusPicker"))
     check("types to choose from", box)
-    for _ in range(6):
+    for _ in range(7):  # Down to Python.
         user32.PostMessageW(box, 0x100, 0x28, 0)
     user32.PostMessageW(box, 0x100, 0x0D, 0)
     line = b"# <!--mdp-type script lang=python mdp=1-->\n"
@@ -1774,7 +1775,7 @@ def file_types(exe, data, root, shots):
     ours = "MDPlusPlus.Document"
     app = App(exe, data, [])
     box, item = window()
-    check("only .mdp and the right-click menu are ticked at first", [ticked(item, i) for i in range(-2, 13)] == [True, False, True] + [False] * 12)
+    check("only .mdp and the right-click menu are ticked at first", [ticked(item, i) for i in range(-2, 14)] == [True, False, True] + [False] * 13)
     if shots:
         time.sleep(0.3)
         screenshot(app, shots / "app-file-types.png", box)
@@ -1834,6 +1835,124 @@ def large_file(exe, data, root):
     print(f"100 MB save: {time.monotonic() - began:.2f} s")
     check("100 MB saved", big.stat().st_size == size + 5)
     check("100 MB closes", app.close() == 0)
+
+
+def office(exe, data, root, shots):
+    """Word and OpenOffice files, and XML."""
+    fixtures = pathlib.Path(__file__).resolve().parent / "fixtures" / "import"
+    parts = lambda path: {name: zipfile.ZipFile(path).read(name) for name in zipfile.ZipFile(path).namelist()}
+    save_as = lambda path: (user32.PostMessageW(app.window, WM_COMMAND, 103, 0), app.pick_file(path))
+    for name, main, label in (("report.docx", "word/document.xml", "Word"), ("report.odt", "content.xml", "OpenOffice")):
+        original = (fixtures / name).read_bytes()
+        words = (fixtures / (name + ".mdp")).read_bytes().replace(b"\r\n", b"\n")
+        path = root / name
+        path.write_bytes(original)
+        app = App(exe, data, [path])
+        check(name + " opens rendered", app.loaded(name, len(words)) and app.rendered())
+        check(f"it says what it is: {app_status(app, 2)}", app_status(app, 2) == label and app_status(app, 3) == app_status(app, 4) == "")
+        if shots:
+            time.sleep(0.5)
+            screenshot(app, shots / f"app-{path.suffix[1:]}.png")
+        app.command(SAVE)
+        check("an untouched save keeps every part", parts(path) == parts(fixtures / name))
+        app.command(TOGGLE_VIEW)
+        check("and can be edited", not app.send(app.window, VIEW_STATE) and not app.sci(SCI_GETREADONLY))
+        app.command(ENCODE_ANSI)
+        check("it has no encoding to change", not app.title().startswith("*"))
+        app.sci(SCI_SETSEL, words.index(b"Plain, "), words.index(b"Plain, "))
+        app.type("Brand new. ")
+        app.command(SAVE)
+        check("the change is saved", wait(lambda: b"Brand new. " in parts(path)[main]) and not app.title().startswith("*"))
+        before, after = parts(fixtures / name), parts(path)
+        check("the rest of the file stays", before.keys() == after.keys() and all(after[each] == before[each] for each in before if each != main))
+
+        # Another program writes it.
+        app.command(UNDO)
+        app.command(SAVE)
+        path.write_bytes(original)
+        box = wait(lambda: app.find("MDPlusPlusPicker"), 3)
+        check("the same words again are no news", not box)
+
+        # Something the format cannot hold: asks first, and then shows what the file has.
+        app.sci(SCI_DOCUMENTEND)
+        app.type("\n\n<details><summary>S</summary>\n\nD\n\n</details>\n")
+        size = app.sci(SCI_GETLENGTH)
+        user32.PostMessageW(app.window, WM_COMMAND, SAVE, 0)
+        app.answer(IDCANCEL)
+        check("cancel saves nothing", path.read_bytes() == original and app.title().startswith("*") and app.sci(SCI_GETLENGTH) == size)
+        user32.PostMessageW(app.window, WM_COMMAND, SAVE, 0)
+        app.answer(1)
+        check("saved after asking", wait(lambda: path.read_bytes() != original and not app.title().startswith("*")))
+        saved = path.read_bytes()
+        app.command(SAVE)
+        check("and never asked twice", not app.find("#32770") and parts(path) == parts(path) and len(saved) > 0)
+        check(f"closes after {name}", app.close() == 0)
+
+    # To the other one, to MDP and to plain text. Each time what gets left behind is named.
+    source = root / "from.docx"
+    source.write_bytes((fixtures / "report.docx").read_bytes())
+    app = App(exe, data, [source])
+    check("loads again", wait(lambda: "from.docx" in app.title() and app.rendered()))
+    save_as(root / "to.odt")
+    app.answer(1)
+    check("saved as OpenOffice", wait(lambda: "to.odt" in app.title() and (root / "to.odt").exists()) and app_status(app, 2) == "OpenOffice")
+    check("which it is", parts(root / "to.odt").get("mimetype") == b"application/vnd.oasis.opendocument.text" and b"Quarterly report" in parts(root / "to.odt")["content.xml"])
+    save_as(root / "to.mdp")
+    check("saved as MDP", wait(lambda: "to.mdp" in app.title() and (root / "to.mdp").exists()))
+    made = (root / "to.mdp").read_bytes()
+    check(f"which is text: {made[:60]}", made.startswith(b"<!--mdp-type mdp=1-->") and b"# Quarterly report" in made and app_status(app, 2) == "Markdown Plus v1")
+    save_as(root / "back.docx")
+    check("and back to Word", wait(lambda: "back.docx" in app.title() and (root / "back.docx").exists()) and b"Quarterly report" in parts(root / "back.docx")["word/document.xml"])
+    save_as(root / "no.docm")
+    app.answer(IDCANCEL)
+    check("a file with macros is not made", not (root / "no.docm").exists() and "back.docx" in app.title())
+    check("the first one is untouched", source.read_bytes() == (fixtures / "report.docx").read_bytes())
+    check("closes after saving as", app.close() == 0)
+
+    # Files that cannot be read say why and open nothing.
+    for name, content in (("broken.docx", b"PK\x03\x04 nothing"), ("empty.odt", b""), ("locked.docx", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(600)), ("old.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(600))):
+        (root / name).write_bytes(content)
+        app = App(exe, data, [root / name])
+        app.answer(IDCANCEL)
+        check(name + " is refused", wait(lambda: name not in app.title()) and (root / name).read_bytes() == content)
+        check("closes after " + name, app.close() == 0)
+
+    # The question before the first change.
+    asking = root / "office choice"
+    asking.mkdir()
+    (asking / "settings.ini").write_text("session=0\nupdates=0\ntour=99\n")
+    app = App(exe, asking, [source])
+    check("loads to choose", wait(lambda: "from.docx" in app.title() and app.rendered()))
+    user32.PostMessageW(app.window, WM_COMMAND, TOGGLE_VIEW, 0)
+    box = wait(lambda: app.find("MDPlusPlusPicker"), 5)
+    check("asks before the first change", box)
+    if box:
+        user32.PostMessageW(box, 0x100, ord("2"), 0)
+        app.answer(1)  # Not everything comes along.
+    check(f"expands into MDP: {app.title()}", wait(lambda: "from.mdp" in app.title()))
+    app.ask(106, IDNO)
+    check("closes after expanding", wait(lambda: app.process.poll() is not None))
+
+    # XML is data first: it opens as text and never asks.
+    path = root / "data.xml"
+    xml = b'<?xml version="1.0"?>\r\n<list>\r\n  <item id="1">One</item>\r\n</list>\r\n'
+    path.write_bytes(xml)
+    app = App(exe, asking, [path])
+    check("xml opens as text", app.loaded("data.xml", len(xml)) and not app.send(app.window, VIEW_STATE) and app_status(app, 2) == "XML")
+    app.command(TOGGLE_VIEW)
+    check("xml is rendered", app.rendered())
+    if shots:
+        time.sleep(0.5)
+        screenshot(app, shots / "app-xml.png")
+    app.command(TOGGLE_VIEW)
+    app.sci(SCI_DOCUMENTEND)
+    app.type("<!-- x -->")
+    app.command(SAVE)
+    check("xml is saved as it was written", wait(lambda: path.read_bytes() == xml + b"<!-- x -->") and not app.find("MDPlusPlusPicker"))
+    app.command(CONVERT)
+    check("and turns into MDP", wait(lambda: "data.mdp" in app.title()))
+    app.ask(106, IDNO)
+    check("closes after xml", wait(lambda: app.process.poll() is not None))
 
 
 def markdown_variants(exe, data, root, shots):
@@ -2298,6 +2417,7 @@ def main():
         full_html(exe, data, root, shots)
         line_commands(exe, data, root)
         conversion(exe, data, root, shots)
+        office(exe, data, root, shots)
         markdown_variants(exe, data, root, shots)
         mixed_languages(exe, data, root, shots)
         beside_the_window(exe, data, root)

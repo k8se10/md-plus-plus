@@ -32,6 +32,10 @@
 - `docs/DECISIONS.md` added: tracked record of the decisions locked on 2026-12-22 for the core app and MDP. Listing a decision there does not mean it is implemented.
 
 **Added**
+- **Word (`.docx`) and OpenOffice (`.odt`) files open, edit and save.** They open in View and are edited as Markdown Plus. Saving writes only the paragraphs that changed; the others, and everything MD++ does not show, such as comments and headers, stay as they were. What the format cannot hold is listed first. Save As, Import, Export and "Keep Word or expand into MDP" work as for the other formats, and Files That Open with MD++ lists them. Tested in the real app, with thousands of damaged files, and new Word files against the published schemas. **Not yet opened in Word, LibreOffice or OpenOffice**: none is on the PC used for testing.
+- **XML.** `.xml` files get colours, a View that shows data as lists and tables, and conversion both ways. They open as text and never ask about formats. An `.mdp` can hold an `mdp-xml` block, or be an XML file itself (Format > Document Type > Data (XML)). The format stays Markdown Plus v1.
+- **Every font that RTF, Word and OpenOffice files name comes along**, in any script, as do highlights. The font that most of a document is in is stated once.
+- **Known limits:** no old `.doc`, no documents with a password, none over 20 MB, and no page layout, columns or text boxes. Saving one change to a 2 MB document takes about 2 seconds.
 - **Long work no longer holds up the window.** Import, export, turning a file into MDP and saving in another format now run beside it. After a moment a small box says what is happening and can cancel it. Exporting a 15 MB `.mdp` to HTML used to freeze MD++ for 9 seconds; now the longest pause is about 0.2 s. The View of long documents in other formats is made the same way. The yellow lines under mixed languages now work up to 20 MB; the limit was 512 KB. Tested in the real app, cancelling and closing halfway included. `tests/freeze_test.py` measures it.
 - **The graphics card draws the editor's glass.** A full redraw on a 2560 x 1600 screen takes 1.1 ms instead of 8.3 ms, a scroll step 2 ms instead of 15 ms, and a key press 12 ms instead of 20 ms. The picture is the same to the last pixel, tested in the real app while resizing and after a lost graphics card. Without a usable card MD++ draws as before; `gpu=0` in `settings.ini` forces that. View mode was already drawn by the card.
 - **The core's tests also run on Linux** (`tests/core`), with address checks, coverage and a fuzzer. They found the freezes under Fixed. A new test keeps the guide true to the app's menus, keys and command deck; four things were missing from it.
@@ -107,6 +111,7 @@
 - Plain `.mdp` rendering on GitHub: mapping the extension to Markdown in `.gitattributes` does not work. In 19 public files doing this with other extensions, GitHub left the Markdown unconverted.
 
 **Fixed**
+- Highlighted words could not be read in the dark theme: white on yellow. They are now dark or white, whichever suits the highlight, unless the document states a colour.
 - **No more freezes on odd files.** A long line full of marks that are never closed could stop MD++ for many seconds: mixed languages (`[b][`, `'''\`, `"a":/b`), Textile's `%{`, wiki and BBCode links, and other Markdowns (`{+`, `>!`, `](`; 15 seconds for 1 MB, now under half a second). Results are the same as before on 350,000 random documents, except for the fix below.
 - A reStructuredText line that began with a form feed could keep MD++, and the web renderer, busy for ever. Five characters were enough. Found with random input.
 - An unfinished colour mark in front of another one gave the editor a range that ran backwards.

@@ -79,6 +79,6 @@ terms:
   its own license, in `OFL.txt`, which must accompany any copy of it. Letters
   from it are also embedded in the pictures in `assets/readme/`.
 
-The BBCode, HTML, Textile, MediaWiki, and reStructuredText/RTF format
-converters are original, in-house implementations — no third-party license
+The BBCode, HTML, Textile, MediaWiki, reStructuredText, RTF, XML, Word and
+OpenOffice converters, and the ZIP and XML code they use, are original, in-house implementations — no third-party license
 applies to them.

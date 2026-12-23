@@ -35,13 +35,15 @@ std::string Mark(const Node& node) {
         if (!size && old >= 1 && old <= 7) size = kSizes[old - 1];
     }
     std::string mark;
-    const auto add = [&](const char* key, std::string value) {
+    const auto add = [&](const std::string_view key, std::string value) {
         std::erase_if(value, [](char c) { return c == '"' || c == '\''; });
+        const bool isFont = key == "font";
+        if (isFont) value = Trim(std::string_view(value).substr(0, value.find(','))); // The others only stand in for it.
         const bool plain = !value.empty() && value.size() < 100 &&
-                           std::ranges::all_of(value, [](char c) { return isalnum(static_cast<unsigned char>(c)) || std::string_view("#(),.% -").find(c) != std::string_view::npos; }) &&
+                           std::ranges::all_of(value, [&](char c) { return isalnum(static_cast<unsigned char>(c)) || std::string_view(isFont ? " -_.+" : "#(),.% -").find(c) != std::string_view::npos || (isFont && static_cast<unsigned char>(c) >= 0x80); }) &&
                            value.find("--") == std::string::npos;
         if (!plain) return;
-        mark += std::string(" ") + key + "=" + (value.find(' ') == std::string::npos ? value : "\"" + value + "\"");
+        mark += " " + std::string(key) + "=" + (value.find(' ') == std::string::npos ? value : "\"" + value + "\"");
     };
     add("color", color);
     add("background", background);

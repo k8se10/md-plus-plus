@@ -217,12 +217,14 @@ document.querySelector("#here").replaceChildren(fragment);
 ## Every format is welcome
 
 <p align="center">
-<img src="assets/readme/formats.svg" width="100%" alt="BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF convert into MDP and back out again.">
+<img src="assets/readme/formats.svg" width="100%" alt="Word, OpenOffice, HTML, BBCode, Textile, MediaWiki, reStructuredText, RTF and XML convert into MDP and back out again.">
 </p>
 
 Open a forum post or a wiki page and edit it **as itself**: the same Bold button writes `[b]` in BBCode and `'''` in MediaWiki. Or expand it into MDP, which leaves the original untouched. MD++ asks once, before your first change, and can remember the answer.
 
 When a format can't hold something, such as colours in reStructuredText, MD++ lists it before saving. All the converters are our own.
+
+**Word and OpenOffice files too.** Open a `.docx` or `.odt`, change a sentence and save it. The rest of the document stays as it was, down to the comments and headers that MD++ doesn't show.
 
 **Markdown isn't one language either.** MD++ recognises Obsidian, Pandoc, MultiMarkdown, Markdown Extra, kramdown, Quarto, MDX, MkDocs, GitLab, Discord, Reddit and Slack, and says how sure it is. Their wiki links, callouts and spoilers then show properly.
 
@@ -263,7 +265,8 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 | Editing, tabs, find and replace, encodings, 100 MB files | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Rendered view, light and dark themes, glass | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | MDP: styles, drawings, packed files, full HTML, document types, mixed languages | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
-| Six formats and plain text, both ways, and twelve Markdown variants | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
+| BBCode, HTML, Textile, MediaWiki, reStructuredText, RTF, XML and plain text, both ways, and twelve Markdown variants | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
+| Word (`.docx`) and OpenOffice (`.odt`) files | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> In MD++, and new Word files against the published schemas. Not yet opened in Word, LibreOffice or OpenOffice |
 | Session, history and crash recovery | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Command deck, `Ctrl+P` and the walkthrough | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Installer | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> The portable copy, yes. A normal installation and fetching WebView2, not yet |

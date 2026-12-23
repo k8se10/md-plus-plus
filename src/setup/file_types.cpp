@@ -37,6 +37,7 @@ std::span<const FileKind> FileKinds() {
         {L"MediaWiki", {L".wiki", L".mediawiki"}},
         {L"reStructuredText", {L".rst"}},
         {L"Rich Text", {L".rtf"}},
+        {L"Word, OpenOffice", {L".docx", L".odt"}},
         {L"Web pages", {L".html", L".htm"}},
         {L"Settings", {L".ini", L".cfg", L".conf", L".toml", L".yaml", L".yml"}},
         {L"Data", {L".json", L".xml", L".csv"}},

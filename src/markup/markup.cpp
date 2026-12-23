@@ -62,6 +62,7 @@ LanguageReader ReaderFor(std::string_view fence) {
     if (fence == "mdp-textile") return ReadTextile;
     if (fence == "mdp-wiki" || fence == "mdp-mediawiki") return ReadMediaWiki;
     if (fence == "mdp-rst") return ReadReStructuredText;
+    if (fence == "mdp-xml") return ReadXml;
     return nullptr;
 }
 

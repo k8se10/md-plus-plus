@@ -89,11 +89,12 @@ std::wstring FileName(const std::wstring& path) { return std::filesystem::path(p
 editor::Highlight HighlightOf(convert::Format format) {
     switch (format) {
     case convert::Format::BBCode: return editor::Highlight::BBCode;
-    case convert::Format::Html: return editor::Highlight::Html;
+    case convert::Format::Html: case convert::Format::Xml: return editor::Highlight::Html;
     case convert::Format::Textile: return editor::Highlight::Textile;
     case convert::Format::MediaWiki: return editor::Highlight::MediaWiki;
     case convert::Format::ReStructuredText: return editor::Highlight::ReStructuredText;
     case convert::Format::Rtf: return editor::Highlight::Rtf;
+    case convert::Format::Docx: case convert::Format::Odt: return editor::Highlight::Markdown; // Edited as MDP.
     case convert::Format::PlainText: break;
     }
     return editor::Highlight::None;
@@ -159,6 +160,7 @@ struct MainWindow::Loaded {
     std::wstring error;
     editor::FileStamp stamp;
     editor::DecodedText text;
+    std::vector<std::string> unseen;
 };
 
 MainWindow::MainWindow(HINSTANCE instance) : instance_(instance) {}
@@ -844,13 +846,15 @@ void MainWindow::MoveTab(std::size_t from, std::size_t to) {
 void MainWindow::OpenStatusMenu(int part) {
     constexpr int kFormatPart = 2, kEndingPart = 3, kEncodingPart = 4;
     const HMENU menu = CreatePopupMenu();
+    const bool packed = PackedIn(Current()).has_value();
     const auto add = [&](int id, const wchar_t* text) { AppendMenuW(menu, MF_STRING, static_cast<UINT_PTR>(id), text); };
     if (part == kFormatPart) {
         add(kToggleView, L"&Rendered View");
-        add(kDocumentType, L"&Document Type...");
+        if (!packed) add(kDocumentType, L"&Document Type...");
         if (HasVariant(Current())) add(kVariant, L"&Which Markdown...");
         add(kConvert, L"Conver&t This File to MDP");
         add(kExport, L"&Export a Copy...");
+    } else if (packed) { // It has no encoding or line endings.
     } else if (part == kEndingPart) {
         add(kEolCrLf, L"&Windows (CRLF)");
         add(kEolLf, L"&Unix (LF)");
@@ -893,11 +897,12 @@ void MainWindow::UpdateStatus() {
     if (caret.selected) position += L" (" + std::to_wstring(caret.selected) + L" bytes selected)";
     const std::wstring texts[kStatusParts] = {
         !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : viewPending_ ? L"Making the page..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_.ReadOnly() ? L"Read-only"
+            : PackedIn(tab) && !tab.unseen.empty() ? L"Not shown, but kept when you save: " + platform::ToWide(tab.unseen[0]) + (tab.unseen.size() > 1 ? L" and more" : L"")
             : LanguageOf(tab) ? L"Ctrl+P, mdp: turn into MDP" : MixedStatus(),
         tab.viewing ? L"" : position,
-        !tab.type.type.empty() ? DescribeType(tab.type) : IsMdp(NameOf(tab)) && IsMarkdown(tab) ? DescribeVersion(tab.type) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
-        editor::DescribeLineEnding(tab.format),
-        editor::DescribeEncoding(tab.format)};
+        !tab.type.type.empty() ? DescribeType(tab.type) : IsMdp(NameOf(tab)) && IsMarkdown(tab) ? DescribeVersion(tab.type) : PackedIn(tab) ? FormatName(*PackedIn(tab)) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
+        PackedIn(tab) ? std::wstring() : editor::DescribeLineEnding(tab.format),
+        PackedIn(tab) ? std::wstring() : editor::DescribeEncoding(tab.format)};
     statusTexts_.resize(kStatusParts);
     for (int i = 0; i < kStatusParts; ++i) { // Each one is drawn at once, and most stay the same from key to key.
         if (statusTexts_[i] != texts[i]) SendMessageW(status_, SB_SETTEXTW, i, reinterpret_cast<LPARAM>((statusTexts_[i] = texts[i]).c_str()));
@@ -1014,18 +1019,46 @@ void MainWindow::SaveSession(bool withPositions) {
     if (editor::WriteFileAtomically(SessionFile(), platform::ToUtf8(all)).empty()) savedSession_ = without;
 }
 
+namespace {
+
+// The container of old Word files, and of new ones with a password.
+bool IsOldOffice(std::string_view file) { return file.starts_with("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"); }
+
+std::wstring WhyUnreadable(std::string_view file, convert::Format packed) {
+    if (file.size() > kLargeFile) return L"Word and OpenOffice files over 20 MB cannot be opened.";
+    if (convert::CanRead(file, packed)) return {};
+    return IsOldOffice(file) ? L"It is protected with a password, or it is an old Word document (.doc) under a new name. MD++ cannot read either."
+                             : L"It is damaged, protected with a password, or not a document that " + FormatName(packed) + L" would open.";
+}
+
+} // namespace
+
 void MainWindow::StartLoading(Tab& tab, std::optional<editor::TextFormat> encoding) {
     tab.loading = true;
     editor_.SetReadOnly(true);
     UpdateStatus();
-    loaders_.emplace_back([window = window_, id = tab.id, path = tab.path, encoding] {
+    loaders_.emplace_back([window = window_, id = tab.id, path = tab.path, encoding, packed = PackedIn(tab)] {
         auto loaded = std::make_unique<Loaded>();
         loaded->id = id;
         try {
             editor::ReadResult file = editor::ReadWholeFile(path);
             loaded->error = file.error;
             loaded->stamp = file.stamp;
-            if (file.error.empty()) loaded->text = editor::Decode(file.bytes, encoding);
+            if (!file.error.empty()) {
+                // Said when it arrives.
+            } else if (packed) {
+                loaded->error = WhyUnreadable(file.bytes, *packed);
+                if (loaded->error.empty()) {
+                    convert::Converted made = convert::ToMdp(file.bytes, *packed);
+                    loaded->text.utf8 = std::move(made.text);
+                    loaded->text.format.lineEnding = LineEnding::Lf;
+                    loaded->unseen = std::move(made.simplified);
+                }
+            } else if (IsOldOffice(file.bytes) && PathMatchSpecW(path.c_str(), L"*.doc;*.dot")) {
+                loaded->error = L"This is a document of an old Word (.doc). MD++ reads .docx: open it in Word or LibreOffice and save it as that first.";
+            } else {
+                loaded->text = editor::Decode(file.bytes, encoding);
+            }
         } catch (const std::bad_alloc&) {
             loaded->error = L"Not enough memory.";
         }
@@ -1054,6 +1087,7 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
     tab.inexact = !loaded->text.exact;
     tab.large = loaded->text.utf8.size() > kLargeFile;
     tab.formatChanged = false;
+    tab.unseen = std::move(loaded->unseen);
     editor_.SetWrap(settings_.wrap && !tab.large);
     editor_.Load(loaded->text.utf8, tab.format.lineEnding, HighlightFor(tab.path, tab.large), tab.inexact);
     HidePackedFiles();
@@ -1092,7 +1126,7 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
 void MainWindow::OpenDialog() {
     ComPtr<IFileOpenDialog> dialog;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return;
-    const COMDLG_FILTERSPEC filters[] = {{L"All files", L"*.*"}, {L"MDP and Markdown", L"*.mdp;*.md;*.markdown"}};
+    const COMDLG_FILTERSPEC filters[] = {{L"All files", L"*.*"}, {L"MDP and Markdown", L"*.mdp;*.md;*.markdown"}, {L"Word, OpenOffice and Rich Text", L"*.docx;*.docm;*.dotx;*.dotm;*.odt;*.ott;*.rtf"}};
     dialog->SetFileTypes(static_cast<UINT>(std::size(filters)), filters);
     dialog->SetOptions(FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST);
     ComPtr<IShellItemArray> items;
@@ -1110,6 +1144,12 @@ void MainWindow::OpenDialog() {
 }
 
 namespace {
+
+std::wstring AsList(const std::vector<std::string>& items) {
+    std::wstring list;
+    for (const std::string& each : items) list += L"\n- " + platform::ToWide(each);
+    return list;
+}
 
 // MDP in another format, or as it is. Lists all that was lost on the way.
 convert::Converted Written(convert::Converted mdp, std::optional<convert::Format> to) {
@@ -1147,12 +1187,37 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
     // A name in another markup language can mean two things, so ask.
     Tab target;
     target.path = path;
-    const auto from = LanguageOf(tab), to = LanguageOf(target);
+    const auto packedFrom = PackedIn(tab), packedTo = PackedIn(target);
+    const auto from = LanguageOf(tab), to = packedFrom ? FormatOf(path) : LanguageOf(target);
+    bool sameKind = false; // Templates and files with macros also say inside that they are.
+    if (packedTo) {
+        std::wstring kind = std::filesystem::path(path).extension().wstring(), now = std::filesystem::path(tab.path).extension().wstring();
+        CharLowerW(kind.data());
+        CharLowerW(now.data());
+        sameKind = kind == now;
+        if (!sameKind && kind != FormatExtension(*packedTo)) {
+            Ask(L"MD++ writes new " + FormatName(*packedTo) + L" documents as " + FormatExtension(*packedTo) + L", not " + kind + L".", MB_OK | MB_ICONINFORMATION);
+            return false;
+        }
+    }
     if (!sameFile) UpdateVariant();
     const bool variant = HasVariant(tab) && tab.variant.Best() != convert::Variant::GitHub; // Has marks that MDP does not.
     const bool changesLanguage = !sameFile && !tab.large && (from || IsMarkdown(tab)) && (to || IsMarkdown(target)) && (from != to || (variant && !HasVariant(target)));
     bool converted = false;
-    if (changesLanguage) {
+    if (packedFrom && !packedTo) { // The text is MDP already.
+        const unsigned id = tab.id;
+        auto made = Meanwhile(window_, instance_, L"Converting " + tab.name + L"...", [work = AsMdp(tab), to] { return Written(work(), to); });
+        if (!made || Current().id != id) return false;
+        if (!made->simplified.empty() && Ask(FileName(path) + L" will not have everything that is in " + tab.name + L":\n" + AsList(made->simplified) + L"\n\nSave it anyway? " + tab.name + L" itself stays as it is.",
+                                             MB_OKCANCEL | MB_ICONWARNING) != IDOK) {
+            return false;
+        }
+        if (to) {
+            RecordChanges();
+            editor_.ReplaceAllText(made->text, tab.format.lineEnding);
+            converted = true;
+        }
+    } else if (changesLanguage && !packedTo) {
         auto made = Meanwhile(window_, instance_, L"Converting " + tab.name + L"...", [work = AsMdp(tab), to] { return Written(work(), to); });
         if (!made || Current().id != tab.id) return false;
         const convert::Converted text = std::move(*made);
@@ -1189,8 +1254,38 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
             return false;
         }
     }
+    std::optional<std::string> packed; // The file, if it is not text.
+    std::optional<std::string> reread; // What is in it as text, where that may not be what is here.
+    if (packedTo) {
+        RecordChanges();
+        struct Made {
+            convert::Converted file;
+            std::string text;
+        };
+        const unsigned id = tab.id;
+        const std::wstring name = FormatName(*packedTo);
+        auto made = Meanwhile(window_, instance_, L"Saving " + FileName(path) + L"...", [work = AsMdp(tab), to = *packedTo, into = sameKind ? tab.path : std::wstring()] {
+            Made result;
+            convert::Converted mdp = work();
+            const editor::ReadResult before = into.empty() ? editor::ReadResult{} : editor::ReadWholeFile(into);
+            // Into the file as it is, so that what is not shown here stays.
+            if (convert::CanRead(before.bytes, to)) result.file = convert::SaveInto(before.bytes, mdp.text, to);
+            else result.file = Written(std::move(mdp), to);
+            if (!result.file.text.empty()) result.text = convert::ToMdp(result.file.text, to).text;
+            return result;
+        });
+        if (!made || Current().id != id) return false;
+        if (made->file.text.empty()) {
+            Ask(L"Could not make a " + name + L" document of this text.", MB_OK | MB_ICONERROR);
+            return false;
+        }
+        const bool loses = !made->file.simplified.empty();
+        if (loses && Ask(name + L" cannot hold everything in this document:\n" + AsList(made->file.simplified) + L"\n\nSave it anyway? The document here then becomes what is in the file.", MB_OKCANCEL | MB_ICONWARNING) != IDOK) return false;
+        if (loses || !sameKind) reread = std::move(made->text);
+        packed = std::move(made->file.text);
+    }
     // Every MDP document says which version of the format it is written in.
-    if (!tab.inexact && (IsMdp(path) || !tab.type.type.empty())) {
+    if (!packed && !tab.inexact && (IsMdp(path) || !tab.type.type.empty())) {
         if (const auto edit = mdp::StateVersion(editor_.Head(kHeadSize), "\n")) {
             RecordChanges();
             const bool readOnly = editor_.ReadOnly();
@@ -1200,7 +1295,7 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
             stated = true;
         }
     }
-    auto bytes = editor::Encode(editor_.Text(), tab.format);
+    auto bytes = packed ? std::move(packed) : editor::Encode(editor_.Text(), tab.format);
     if (!bytes) {
         if (Ask(tab.name + L" has characters that " + editor::DescribeEncoding(tab.format) + L" cannot store.\n\nSave as UTF-8 instead?",
                 MB_YESNO | MB_ICONWARNING) != IDYES) {
@@ -1216,7 +1311,13 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
         Ask(L"Could not save " + path + L"\n\n" + error, MB_OK | MB_ICONERROR);
         return giveUp();
     }
+    if (reread) {
+        tab.format = {};
+        tab.format.lineEnding = LineEnding::Lf;
+        editor_.ReplaceAllText(*reread, tab.format.lineEnding);
+    }
     if (!sameFile) {
+        if (!packedTo || !sameKind) tab.unseen.clear();
         tab.path = path;
         tab.name = FileName(path);
         tab.formatChosen = true; // By the name just given.
@@ -1233,24 +1334,14 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
     if (settings_.history && !tab.large) tab.history.Saved(path, editor_.Text());
     settings_.AddRecentFile(path);
     UpdateTabLabel(index);
-    if (converted) HidePackedFiles();
-    if (stated) UpdateType();
-    if (changesLanguage && tab.viewing) ShowActiveView(); // The page is made from the new language.
+    if (converted || reread) HidePackedFiles();
+    if (stated || packedFrom || packedTo) UpdateType();
+    if ((changesLanguage || reread || (packedFrom && !sameFile)) && tab.viewing) ShowActiveView(); // The page is made from the new language.
     UpdateStatus();
     return true;
 }
 
 // --- Other formats ----------------------------------------------------------
-
-namespace {
-
-std::wstring AsList(const std::vector<std::string>& items) {
-    std::wstring list;
-    for (const std::string& each : items) list += L"\n- " + platform::ToWide(each);
-    return list;
-}
-
-} // namespace
 
 void MainWindow::OpenAsMdp(const std::wstring& name, const convert::Converted& made, bool view) {
     NewTab();
@@ -1273,8 +1364,14 @@ void MainWindow::Import() {
         return;
     }
     const convert::Format format = FormatOf(*path).value_or(convert::Format::PlainText);
-    // RTF states its own encoding; the rest is ordinary text.
-    const auto made = Meanwhile(window_, instance_, L"Converting " + FileName(*path) + L"...", [bytes = std::move(file.bytes), format] { return convert::ToMdp(format == convert::Format::Rtf ? bytes : editor::Decode(bytes, std::nullopt).utf8, format); });
+    if (convert::IsPacked(format)) {
+        if (const std::wstring why = WhyUnreadable(file.bytes, format); !why.empty()) {
+            Ask(L"Could not import " + *path + L"\n\n" + why, MB_OK | MB_ICONERROR);
+            return;
+        }
+    }
+    // RTF states its own encoding and the packed ones are not text; the rest is ordinary text.
+    const auto made = Meanwhile(window_, instance_, L"Converting " + FileName(*path) + L"...", [bytes = std::move(file.bytes), format] { return convert::ToMdp(format == convert::Format::Rtf || convert::IsPacked(format) ? bytes : editor::Decode(bytes, std::nullopt).utf8, format); });
     if (!made) return;
     OpenAsMdp(FileName(*path), *made, true);
     Current().folder = std::filesystem::path(*path).parent_path().wstring();
@@ -1318,7 +1415,7 @@ bool MainWindow::CanRun(const LayerAction& action) const {
     switch (action.command) {
     case kHistory: return tab.history.History() != nullptr;
     case kAttachments: return settled && IsMarkdown(tab);
-    case kConvert: return settled && (HasVariant(tab) || (!IsMarkdown(tab) && FormatOfTab(tab)));
+    case kConvert: return settled && CanExpand(tab);
     case kExport: return settled;
     default: return true;
     }
@@ -1389,6 +1486,15 @@ void MainWindow::KeysChanged() {
 }
 
 // --- The finder -----------------------------------------------------------------
+
+namespace {
+
+// Commands about how a text file is stored; Word and OpenOffice documents are not text files.
+bool IsForText(int id) {
+    return id == kDocumentType || (id >= kReopenUtf8 && id <= kReopenAnsi) || (id >= kEncodeUtf8 && id <= kEncodeAnsi) || (id >= kEolCrLf && id <= kEolCr);
+}
+
+} // namespace
 
 std::vector<Findable> MainWindow::Findables() {
     struct Extra {
@@ -1490,16 +1596,16 @@ std::vector<Findable> MainWindow::Findables() {
                            i == layers_[ContextIndex(context)] ? kLayerUsual : 0, 2});
         }
     }
-    if (const Tab& tab = Current(); !tab.loading && !tab.large && (HasVariant(tab) || (!IsMarkdown(tab) && FormatOfTab(tab)))) { // As in the menu.
+    if (const Tab& tab = Current(); !tab.loading && !tab.large && CanExpand(tab)) { // As in the menu.
         all.push_back({{L"Turn this into MDP", L"Everything in one format; this file stays as it is", L"", Icon::Convert, theme.accent, command(kConvert)},
-                       L"convert to change format markdown", LanguageOf(Current()) ? kSwitchUsual + 5 : 0, kBeforeFiles});
+                       L"convert to change format markdown", LanguageOf(Current()) || PackedIn(Current()) ? kSwitchUsual + 5 : 0, kBeforeFiles});
     }
     for (const convert::Format each : kLanguages) {
         all.push_back({{L"New " + FormatName(each) + L" document", L"", L"", Icon::Page, theme.Of(Tint::File), command(kNewFormat + static_cast<int>(each))}, L"create blank file", 0, 0});
     }
     for (const Extra& extra : kExtras) {
         if ((extra.editing && viewing) || (extra.id == kRunScripts && !viewing) || (extra.id == kVariant && !HasVariant(Current())) ||
-            (extra.id >= kReopenUtf8 && extra.id <= kReopenAnsi && Current().path.empty())) continue;
+            (extra.id >= kReopenUtf8 && extra.id <= kReopenAnsi && Current().path.empty()) || (PackedIn(Current()) && IsForText(extra.id))) continue;
         all.push_back({{extra.name, L"", extra.keys, extra.icon, theme.muted, command(extra.id)}, extra.words, 0, 2});
     }
     for (std::size_t i = 0; i < tabs_.size(); ++i) {
@@ -1626,7 +1732,7 @@ void MainWindow::AttachFile() {
     const Tab& tab = Current();
     std::wstring extension = std::filesystem::path(tab.path).extension().wstring();
     CharLowerW(extension.data());
-    if (!tab.path.empty() && extension != L".mdp") {
+    if (!tab.path.empty() && extension != L".mdp" && !PackedIn(tab)) { // Those can have pictures.
         Ask(L"Only .mdp documents can hold packed files. Use File > Save As to make this one an .mdp first.", MB_OK | MB_ICONINFORMATION);
         return;
     }
@@ -1773,7 +1879,7 @@ void MainWindow::RunLayerAction(std::size_t layer, std::size_t index) {
 
 void MainWindow::Reopen(Encoding encoding) {
     Tab& tab = Current();
-    if (tab.path.empty() || tab.loading) return;
+    if (tab.path.empty() || tab.loading || PackedIn(tab)) return;
     if (tab.Dirty() && Ask(L"Reopening discards your unsaved changes to " + tab.name + L".", MB_OKCANCEL | MB_ICONWARNING) != IDOK) return;
     editor::TextFormat format;
     format.encoding = encoding;
@@ -1783,7 +1889,7 @@ void MainWindow::Reopen(Encoding encoding) {
 
 void MainWindow::SetEncoding(Encoding encoding) {
     Tab& tab = Current();
-    if (tab.loading) return;
+    if (tab.loading || PackedIn(tab)) return;
     editor::TextFormat next = tab.format;
     next.encoding = encoding;
     next.bom = encoding == Encoding::Utf16Le || encoding == Encoding::Utf16Be;
@@ -1796,7 +1902,7 @@ void MainWindow::SetEncoding(Encoding encoding) {
 }
 
 void MainWindow::SetLineEnding(LineEnding ending) {
-    if (editor_.ReadOnly()) return;
+    if (editor_.ReadOnly() || PackedIn(Current())) return;
     editor_.ConvertLineEndings(ending);
     Current().format.lineEnding = ending;
     Current().format.mixedLineEndings = false;
@@ -1843,7 +1949,8 @@ void MainWindow::CheckForOutsideChanges(bool ask) {
         if (!tab.Dirty() && !tab.large && now.size <= kLargeFile) { // Written again with the same text: no news.
             const editor::ReadResult file = editor::ReadWholeFile(tab.path);
             bool same = false;
-            Within(tab, [&] { same = file.error.empty() && editor::Encode(editor_.Text(), tab.format) == file.bytes; });
+            const auto packed = PackedIn(tab);
+            Within(tab, [&] { same = file.error.empty() && (packed ? convert::ToMdp(file.bytes, *packed).text == editor_.Text() : editor::Encode(editor_.Text(), tab.format) == file.bytes); });
             if (same) {
                 tab.stamp = file.stamp;
                 continue;
@@ -1978,8 +2085,9 @@ bool MainWindow::MayEdit() {
     Tab& tab = Current();
     if (tab.formatChosen || tab.path.empty() || tab.loading || tab.large || tab.inexact || tab.Dirty()) return true;
     const auto language = LanguageOf(tab);
+    if (language == convert::Format::Xml) return true; // Data for programs, not a document to move.
     if (!language && (!IsMarkdown(tab) || PathMatchSpecW(tab.path.c_str(), L"*.mdp"))) return true;
-    const std::wstring format = language ? FormatName(*language) : L"Markdown";
+    const std::wstring format = PackedIn(tab) ? FormatName(*PackedIn(tab)) : language ? FormatName(*language) : L"Markdown";
     bool move = false;
     if (const auto always = settings_.toMdp.find(format); always != settings_.toMdp.end()) {
         move = always->second;
@@ -2021,17 +2129,25 @@ void MainWindow::ExpandIntoMdp(bool view) {
     FocusActiveView();
 }
 
+std::optional<convert::Format> MainWindow::PackedIn(const Tab& tab) const {
+    const auto format = tab.path.empty() ? std::nullopt : FormatOf(tab.path);
+    return format && convert::IsPacked(*format) ? format : std::nullopt;
+}
+
+bool MainWindow::CanExpand(const Tab& tab) const { return HasVariant(tab) || PackedIn(tab) || (!IsMarkdown(tab) && FormatOfTab(tab)); }
+
 bool MainWindow::IsMarkdown(const Tab& tab) const {
     return !InComments(tab) && (tab.path.empty() ? !FormatOf(tab.name) : HighlightFor(tab.path, false) == editor::Highlight::Markdown || tab.language.markdown);
 }
 
 std::optional<convert::Format> MainWindow::FormatOfTab(const Tab& tab) const { return tab.language.format ? tab.language.format : FormatOf(NameOf(tab)); }
 
-bool MainWindow::Mixes(const Tab& tab) const { return IsMarkdown(tab) && !HasVariant(tab) && !tab.large && !InComments(tab); }
+bool MainWindow::Mixes(const Tab& tab) const { return IsMarkdown(tab) && !HasVariant(tab) && !PackedIn(tab) && !tab.large && !InComments(tab); }
 
-bool MainWindow::HasVariant(const Tab& tab) const { return IsMarkdown(tab) && !tab.path.empty() && !tab.large && !PathMatchSpecW(tab.path.c_str(), L"*.mdp"); }
+bool MainWindow::HasVariant(const Tab& tab) const { return IsMarkdown(tab) && !tab.path.empty() && !tab.large && !PackedIn(tab) && !PathMatchSpecW(tab.path.c_str(), L"*.mdp"); }
 
 std::function<convert::Converted()> MainWindow::AsMdp(const Tab& tab) const {
+    if (PackedIn(tab)) return [text = std::string(editor_.Text()), unseen = tab.unseen] { return convert::Converted{text, unseen}; };
     if (InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab))) {
         auto stated = WithVersion(tab);
         return [text = stated ? std::move(*stated) : std::string(editor_.Text())] { return convert::Converted{text, {}}; };
@@ -2072,12 +2188,12 @@ void MainWindow::UpdateType() {
     Tab& tab = Current();
     if (tab.loading) return;
     mdp::DocumentType type;
-    if (const auto named = FormatOf(NameOf(tab)); !tab.large && (!named || *named == convert::Format::PlainText)) type = mdp::ReadDocumentType(editor_.Head(kHeadSize));
+    if (const auto named = FormatOf(NameOf(tab)); !tab.large && (!named || *named == convert::Format::PlainText || *named == convert::Format::Xml)) type = mdp::ReadDocumentType(editor_.Head(kHeadSize));
     if (type.type == tab.type.type && type.language == tab.type.language && type.version == tab.type.version) return;
     const bool other = type.language != tab.type.language;
     tab.type = std::move(type);
     if (other) { // Different commands and colours fit now.
-        editor_.SetHighlight(InComments(tab) ? tab.type.language == "html" ? editor::Highlight::Html : editor::Highlight::None
+        editor_.SetHighlight(InComments(tab) ? tab.type.language == "html" || tab.type.language == "xml" ? editor::Highlight::Html : editor::Highlight::None
                              : IsMarkdown(tab) && !tab.large ? editor::Highlight::Markdown : HighlightFor(tab.path, tab.large));
         UpdateDeck();
     }
@@ -2097,6 +2213,7 @@ void MainWindow::ChooseType() {
         {L"Config (INI)", L"Programs read it as an INI file. MDP goes in its ; comments.", "config", "ini"},
         {L"Config (TOML)", L"A TOML file with MDP in its # comments.", "config", "toml"},
         {L"Config (YAML)", L"A YAML file with MDP in its # comments.", "config", "yaml"},
+        {L"Data (XML)", L"An XML file with MDP in its <!-- --> comments.", "data", "xml"},
         {L"Script (Python)", L"Runs in Python, with MDP in its # comments.", "script", "python"},
         {L"Script (PowerShell)", L"Runs in PowerShell, with MDP in its # comments.", "script", "powershell"},
         {L"Script (Shell)", L"Runs in a Unix shell, with MDP in its # comments.", "script", "sh"},
@@ -2322,7 +2439,9 @@ void MainWindow::UpdateMenu(HMENU menu) {
     check(kToggleView, tab.viewing);
     enable(kPaste, writable);
     enable(kRunScripts, tab.viewing);
-    enable(kConvert, !tab.loading && !tab.large && (HasVariant(tab) || (!IsMarkdown(tab) && FormatOfTab(tab))));
+    enable(kConvert, !tab.loading && !tab.large && CanExpand(tab));
+    for (int id = kEncodeUtf8; id <= kEncodeAnsi; ++id) enable(id, !PackedIn(tab));
+    enable(kDocumentType, !PackedIn(tab));
     enable(kAttachments, !tab.loading && !tab.large && IsMarkdown(tab));
     enable(kVariant, !tab.loading && HasVariant(tab));
     enable(kExport, !tab.loading && !tab.large);
@@ -2354,7 +2473,7 @@ void MainWindow::UpdateMenu(HMENU menu) {
     for (const int id : {kAiKeepAll, kAiUndoAll}) enable(id, aiChanges);
     for (const int id : {kAiNext, kAiKeepOne, kAiUndoOne}) enable(id, aiChanges && !tab.viewing);
     enable(kReload, !tab.path.empty());
-    for (int id = kReopenUtf8; id <= kReopenAnsi; ++id) enable(id, !tab.path.empty());
+    for (int id = kReopenUtf8; id <= kReopenAnsi; ++id) enable(id, !tab.path.empty() && !PackedIn(tab));
     enable(kHistory, tab.history.History() != nullptr);
     enable(kClearHistory, tab.history.History() != nullptr);
     check(kKeepHistory, settings_.history);
@@ -2365,7 +2484,7 @@ void MainWindow::UpdateMenu(HMENU menu) {
     const LineEnding endings[] = {LineEnding::CrLf, LineEnding::Lf, LineEnding::Cr};
     for (int i = 0; i < 3; ++i) {
         check(kEolCrLf + i, !tab.format.mixedLineEndings && tab.format.lineEnding == endings[i]);
-        enable(kEolCrLf + i, writable);
+        enable(kEolCrLf + i, writable && !PackedIn(tab));
     }
 }
 
@@ -2444,7 +2563,7 @@ void MainWindow::OnCommand(int id, int code) {
         if (IsMarkdown(Current()) && !Current().large && !Current().loading) OpenAttachments();
         break;
     case kConvert:
-        if (HasVariant(Current()) || (!IsMarkdown(Current()) && FormatOfTab(Current()))) ExpandIntoMdp(true);
+        if (CanExpand(Current())) ExpandIntoMdp(true);
         break;
     case kGuide:
         settings_.guide = !settings_.guide;
@@ -2453,7 +2572,7 @@ void MainWindow::OnCommand(int id, int code) {
     case kFindAnything: FindAnything(); break;
     case kGlass: ChooseTint(); break;
     case kDocumentType:
-        if (!Current().loading && !Current().large && !Current().inexact) ChooseType();
+        if (!Current().loading && !Current().large && !Current().inexact && !PackedIn(Current())) ChooseType();
         break;
     case kVariant: ChooseVariant(); break;
     case kReadAs: case kReadAs + 1: case kReadAs + 2: case kReadAs + 3: case kReadAs + 4: ReadAs(static_cast<convert::Markup>(id - kReadAs)); break;

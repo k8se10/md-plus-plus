@@ -36,6 +36,8 @@ bool IsTextileMarkup(std::string_view words);
 bool StartsTextileBlock(std::string_view line);
 Node ReadMediaWiki(std::string_view source);
 Node ReadReStructuredText(std::string_view source);
+Node ReadXml(std::string_view source);
+inline constexpr std::string_view kXmlDocument = "https://k8se10.github.io/md-plus-plus/ns/document"; // Names our own XML; nothing is loaded from it.
 // keepMarkup: the words may hold Markdown, so nothing in them is protected.
 std::string WriteMdp(const Node& document, Report& report, bool keepMarkup = false);
 
@@ -53,7 +55,7 @@ void SettleFootnotes(Node& document);
 void RenameFootnotes(Node& node, const std::string& prefix);
 
 // A fenced block in another language, by the first word after its fence:
-// "mdp-bbcode", "mdp-textile", "mdp-wiki" or "mdp-rst". Null for any other word.
+// "mdp-bbcode", "mdp-textile", "mdp-wiki", "mdp-rst" or "mdp-xml". Null for any other word.
 using LanguageReader = Node (*)(std::string_view source);
 LanguageReader ReaderFor(std::string_view fence);
 

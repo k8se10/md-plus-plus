@@ -1,0 +1,74 @@
+<!--mdp font="Liberation Serif"-->
+
+<div align="center">
+
+# Quarterly report
+
+</div>
+
+Plain, **bold**, *italic*, <ins>under</ins>, ~~gone~~ and H<sub>2</sub>O.
+
+<!--mdp color=#ff0000-->Red<!--/mdp-->, <!--mdp background=#ffff00-->marked<!--/mdp-->, <!--mdp size=24-->big<!--/mdp-->, <!--mdp font=Georgia-->Georgia<!--/mdp--> and `code()`.
+
+# Numbers
+
+A [link](https://example.org/a?b=1&c=2) and a note[^1].
+
+- first
+- second
+  - inside
+- third
+
+<!-- -->
+
+1. one
+2. two
+
+Between the lists.
+
+3. three goes on
+
+<!-- -->
+
+- [ ] open
+- [x] done
+
+> Words of others.
+
+<div align="center">
+
+Centred
+
+</div>
+
+| Item | Price |
+| --- | ---: |
+| Tea | 2 \| 3 |
+
+Merged:
+
+<table><tr><td colspan="2">wide</td></tr><tr><td rowspan="2">tall</td><td>a</td></tr><tr><td>b</td></tr></table>
+
+<img src="mdp:images/picture-1.png" alt="A green box" width="100">
+
+Remarked late
+
+```
+x = 1
+  y = 2
+```
+
+---
+
+The end & café 😀 on page 3.
+
+[^1]: The **source**.
+
+<!--/mdp-->
+
+<!--mdp-data 1
+file path="images/picture-1.png" size=74 sha256=2205bcadf3666a7f0a63a8e64d5a13877b9514f0f3d48ca43469a77e71fabef6 encoding=base64
+iVBORw0KGgoAAAANSUhEUgAAAAoAAAAFCAIAAADzBuo/AAAAEUlEQVR4nGPQW+CMBzEMoDQAIcQ1
+U0j8AFYAAAAASUVORK5CYII=
+end
+-->

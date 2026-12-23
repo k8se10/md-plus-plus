@@ -10,6 +10,7 @@
 
 #include "../src/convert/formats.h"
 #include "../src/convert/native_format.h"
+#include "../src/convert/zip.h"
 
 using namespace mdpp::convert;
 
@@ -121,14 +122,19 @@ void TextAndRtf() {
     Write(Format::PlainText, "to text", "# T\n\na **b** [l](https://x.y)\n\n- 1\n- 2\n", "T\n\na b l (https://x.y)\n\n- 1\n- 2\n");
     constexpr Format f = Format::Rtf;
     Read(f, "rtf", "{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red255\\green0\\blue0;}\\pard a {\\b bold} \\i it\\i0  \\cf1 red\\cf0 caf\\'e9 \\u" "8364?\\par second\\par}",
-         "a **bold** *it* <!--mdp color=#ff0000-->red<!--/mdp-->caf\xC3\xA9 \xE2\x82\xAC\n\nsecond\n");
+         "<!--mdp font=Arial-->\n\na **bold** *it* <!--mdp color=#ff0000-->red<!--/mdp-->caf\xC3\xA9 \xE2\x82\xAC\n\nsecond\n\n<!--/mdp-->\n");
     Read(f, "rtf link", "{\\rtf1 {\\field{\\*\\fldinst HYPERLINK \"https://a.b\"}{\\fldrslt {\\ul here}}} x\\par}", "[here](https://a.b) x\n");
     Read(f, "rtf table", "{\\rtf1 \\trowd\\cellx1\\cellx2\\pard\\intbl a\\cell b\\cell\\row\\pard z\\par}", "|  |  |\n| --- | --- |\n| a | b |\n\nz\n");
     Read(f, "rtf footnote", "{\\rtf1 a{\\super\\chftn}{\\footnote\\pard\\plain {\\super\\chftn} The \\b source\\b0 .} b\\par}", "a[^1] b\n\n[^1]: The **source**.\n");
     Read(f, "rtf word list", "{\\rtf1{\\fonttbl{\\f0 Calibri;}{\\f3\\fcharset2 Symbol;}}\\pard\\li720\\fi-360\\ls1{\\listtext\\pard\\plain\\f3 \\'b7\\tab}one\\par{\\listtext\\f3 \\'b7\\tab}two\\par\\pard\\ilvl1\\ls1{\\listtext 1.\\tab}in\\par\\pard end\\par}",
-         "- one\n- two\n  1. in\n\nend\n");
-    Read(f, "rtf code", "{\\rtf1{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\f1 a = 1;\\par\\par b\\par\\f0 use {\\f1 x} here\\par}", "```\na = 1;\n\nb\n```\n\nuse `x` here\n");
-    Read(f, "rtf cyrillic", "{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0 Arial;}{\\f1\\fcharset204 Arial;}}\\f1 \\'cf\\'f0\\f0  \\'e9\\par}", "\xD0\x9F\xD1\x80 \xC3\xA9\n");
+         "<!--mdp font=Calibri-->\n\n- one\n- two\n  1. in\n\nend\n\n<!--/mdp-->\n");
+    Read(f, "rtf code", "{\\rtf1{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\f1 a = 1;\\par\\par b\\par\\f0 use {\\f1 x} here\\par}", "<!--mdp font=Calibri-->\n\n```\na = 1;\n\nb\n```\n\nuse `x` here\n\n<!--/mdp-->\n");
+    Read(f, "rtf cyrillic", "{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0 Arial;}{\\f1\\fcharset204 Arial;}}\\f1 \\'cf\\'f0\\f0  \\'e9\\par}", "<!--mdp font=Arial-->\n\n\xD0\x9F\xD1\x80 \xC3\xA9\n\n<!--/mdp-->\n");
+    Read(f, "rtf fonts by name", "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}{\\f1\\fnil{\\*\\falt Arial}Caf\\'e9 Sans 2.0;}{\\f2\\fnil\\fcharset128 \\'82\\'6c\\'82\\'72 Gothic;}}\\pard Most of it is here, {\\f1 this} is {\\f2 not}.\\par}",
+         "<!--mdp font=\"Times New Roman\"-->\n\nMost of it is here, <!--mdp font=\"Caf\xC3\xA9 Sans 2.0\"-->this<!--/mdp--> is <!--mdp font=\"\xEF\xBC\xAD\xEF\xBC\xB3 Gothic\"-->not<!--/mdp-->.\n\n<!--/mdp-->\n");
+    Read(f, "rtf highlight", "{\\rtf1{\\colortbl;\\red255\\green255\\blue0;}a {\\highlight1 b} c\\par}", "a <!--mdp background=#ffff00-->b<!--/mdp--> c\n");
+    const std::string fonts = "<!--mdp font=Georgia-->\n\nOne <!--mdp font=\"Comic Sans MS\"-->two<!--/mdp--> and <!--mdp font=\"\xEF\xBC\xAD\xEF\xBC\xB3 Gothic\"-->three<!--/mdp-->\n\n<!--/mdp-->\n";
+    Equal("rtf fonts there and back", ToMdp(FromMdp(fonts, f).text, f).text, fonts);
     const Converted picture = ToMdp("{\\rtf1 a {\\*\\shppict{\\pict\\pngblip\\picwgoal1500 89504e470d0a1a0a\r\n00}}{\\nonshppict{\\pict\\wmetafile8 0100090000}}\\par b {\\pict\\wmetafile8 01000900000355}\\par}", f);
     True("rtf picture is packed: " + picture.text, picture.text.starts_with("a <img src=\"mdp:images/picture-1.png\" alt=\"\" width=\"100\">\n\nb (a picture that could not be brought over)\n\n<!--mdp-data 1\nfile path=\"images/picture-1.png\" size=9"));
     True("and what could not be is said", picture.simplified.size() == 1);
@@ -139,7 +145,15 @@ void TextAndRtf() {
 }
 
 const std::vector<std::pair<Format, const char*>> kFormats = {{Format::Html, "html"}, {Format::BBCode, "bbcode"}, {Format::Textile, "textile"},
-    {Format::MediaWiki, "mediawiki"}, {Format::ReStructuredText, "rst"}, {Format::PlainText, "text"}, {Format::Rtf, "rtf"}};
+    {Format::MediaWiki, "mediawiki"}, {Format::ReStructuredText, "rst"}, {Format::PlainText, "text"}, {Format::Rtf, "rtf"}, {Format::Docx, "docx"}, {Format::Odt, "odt"}, {Format::Xml, "xml"}};
+
+// The text of a file, also where it lies packed.
+std::string Shown(const Converted& made, Format format) {
+    if (!IsPacked(format)) return made.text;
+    std::string all;
+    for (const ZipEntry& each : ReadZip(made.text).value_or(std::vector<ZipEntry>{})) all += each.bytes;
+    return all;
+}
 
 // What a reader would call the content survives a trip through each format.
 void RoundTrips() {
@@ -174,11 +188,11 @@ void NothingLostQuietly() {
         const std::string n = name;
         const Converted code = FromMdp("```python\nx = 1\n```\n", format), picture = FromMdp("![Zebra](https://x.y/a.png)\n", format);
         True(n + " code language", code.text.find("python") != std::string::npos || says(code, "languages of code"));
-        True(n + " picture description", picture.text.find("Zebra") != std::string::npos || says(picture, "descriptions of pictures"));
-        True(n + " picture address", picture.text.find("a.png") != std::string::npos || says(picture, "pictures"));
+        True(n + " picture description", Shown(picture, format).find("Zebra") != std::string::npos || says(picture, "descriptions of pictures"));
+        True(n + " picture address", Shown(picture, format).find("a.png") != std::string::npos || says(picture, "pictures"));
         const Converted link = FromMdp("[Zebra](https://x.y/q) <!--mdp color=red size=20 font=Arial background=yellow-->w<!--/mdp--> <ins>u</ins> ~~s~~ <kbd>k</kbd> a<sup>2</sup>\n", format);
-        True(n + " link address", link.text.find("x.y/q") != std::string::npos || !link.simplified.empty());
-        True(n + " colours", link.text.find("red") != std::string::npos || link.text.find("red255") != std::string::npos || !link.simplified.empty());
+        True(n + " link address", Shown(link, format).find("x.y/q") != std::string::npos || !link.simplified.empty());
+        True(n + " colours", link.text.find("red") != std::string::npos || link.text.find("red255") != std::string::npos || Shown(link, format).find("ff0000") != std::string::npos || !link.simplified.empty());
         True(n + " plain words lose nothing", FromMdp("Just words.\n", format).simplified.empty());
     }
     constexpr Format f = Format::BBCode;

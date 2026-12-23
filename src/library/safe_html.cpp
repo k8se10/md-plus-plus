@@ -37,9 +37,11 @@ void Escape(std::string& out, std::string_view text) {
     }
 }
 
-bool SafeValue(std::string_view value) {
+bool SafeValue(std::string_view property, std::string_view value) {
     if (value.empty() || value.size() > 200) return false;
-    const std::string lower = Lower(value);
+    // A name such as Curlz or Varela is only a name: without a bracket nothing in it can load or compute.
+    const bool isName = property == "font-family" && value.find('(') == std::string_view::npos;
+    const std::string lower = isName ? std::string() : Lower(value);
     for (const char* bad : {"url", "image", "var", "expression", "attr", "env"}) {
         if (lower.find(bad) != std::string::npos) return false;
     }
@@ -244,7 +246,7 @@ private:
         if (const std::string_view style = node.Attribute("style"); !style.empty()) {
             std::string kept;
             for (const auto& [name, value] : Declarations(style)) {
-                if (kStyles.contains(name) && SafeValue(value)) kept += name + ": " + value + ";";
+                if (kStyles.contains(name) && SafeValue(name, value)) kept += name + ": " + value + ";";
             }
             if (!kept.empty()) Attribute("style", kept);
         }
@@ -374,7 +376,7 @@ bool UsesFullHtml(const Node& node) {
         if (name.starts_with("on")) return true;
         if (name != "style") continue;
         for (const auto& [property, given] : Declarations(value)) {
-            if (!kStyles.contains(property) || !SafeValue(given)) return true;
+            if (!kStyles.contains(property) || !SafeValue(property, given)) return true;
         }
     }
     return std::ranges::any_of(node.children, [](const Node& child) { return UsesFullHtml(child); });

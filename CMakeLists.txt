@@ -45,7 +45,9 @@ add_library(mdpp_core STATIC
     src/markup/read_mediawiki.cpp
     src/markup/read_restructuredtext.cpp
     src/markup/read_textile.cpp
+    src/markup/read_xml.cpp
     src/markup/write_mdp.cpp
+    src/markup/xml.cpp
     src/mdp/data_block.cpp
     src/mdp/document_type.cpp
     src/mdp/sha256.cpp)
@@ -77,6 +79,10 @@ include(vendor/editor.cmake)
 add_library(mdpp_formats STATIC
     src/convert/bbcode.cpp
     src/convert/formats.cpp
+    src/convert/docx.cpp
+    src/convert/odt.cpp
+    src/convert/rich_text.cpp
+    src/convert/zip.cpp
     src/convert/light_markup.cpp
     src/convert/markdown_variants.cpp
     src/convert/mediawiki.cpp

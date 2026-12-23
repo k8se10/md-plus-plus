@@ -69,6 +69,7 @@ port=8080
   empty line. `;port=9090` has no space: it is a setting that is switched off.
 - Everything else is shown as code in that language, comments after code included.
 - With `lang=html` the file is a page and shown as full HTML.
+- With `lang=xml` (or `svg`, `xhtml`) a `<!-- comment -->` alone on its line is MDP text.
 - In CSS and in languages a reader does not know, everything but the type line is code.
 - Such a file has no data block: it would not be valid in the other language.
 - JSON has no comments, so it cannot carry a type line. JSONC and JSON5 can.
@@ -108,6 +109,8 @@ Normal, <!--mdp color=red size=20-->large red<!--/mdp--> and normal again.
 - Marks are removed **before** the Markdown is parsed, so a line may start with
   one. A mark alone on its line acts as a blank line. Where removing a mark
   would join two runs of `` ` ``, `*`, `_` or `~`, an empty comment is left.
+- `font` takes the name of any font, in any script: letters, digits, spaces and `-_.+`. A
+  reader without that font uses its own.
 - Marks inside code blocks and code spans are ordinary text.
 - A mark cannot contain a backtick, a line break, `<` or `-->`.
 - Markdown cannot express these styles, so conversion removes the marks, keeps
@@ -144,8 +147,13 @@ been written in Markdown:
 | `mdp-textile` | Textile |
 | `mdp-wiki`, `mdp-mediawiki` | MediaWiki |
 | `mdp-rst` | reStructuredText |
+| `mdp-xml` | XML |
 
 HTML, CSS and SVG need no block: they work anywhere, as in Markdown.
+
+XML is data more often than text. A list of like elements is shown as a table, and anything
+else as a list of names and values. Entities that a document defines for itself are not
+expanded, and nothing it points to is loaded.
 
 This is for whole passages. A few words need no block either; see *Mixed languages*.
 

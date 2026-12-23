@@ -1,3 +1,5 @@
+<!--mdp font=Calibri-->
+
 <div align="center">
 
 <!--mdp size=32-->**Rivers**<!--/mdp-->
@@ -6,7 +8,7 @@
 
 A river is **moving** water, a lake is *not*. It is <!--mdp color=#0000ff-->blue<!--/mdp-->, ~~old~~ and <ins>new</ins>.
 
-Café, 中文 and 😀 {braces} a\*b\*c
+Café, <!--mdp font="Microsoft YaHei"-->中文<!--/mdp--> and <!--mdp font="Segoe UI Symbol"-->😀<!--/mdp--> {braces} a\*b\*c
 
 - Streams
 - Rivers
@@ -16,3 +18,5 @@ flow(x)
 ```
 
 The end.
+
+<!--/mdp-->

@@ -23,7 +23,7 @@ OUT = ROOT / "assets/readme"
 FONTS = {800: "ExtraBold", 500: "Medium"}
 TEXT, SOFT, LINE = "#eef3fa", "#a9b6ca", "#2a3b58"
 BLUE, TEAL, VIOLET, ORANGE, GREEN, PINK = "#64b5ff", "#3ddcc8", "#c79bff", "#ffb067", "#7bd88f", "#ff8fb8"
-FORMATS = [("BBCode", PINK), ("HTML", ORANGE), ("Textile", "#ffd479"), ("MediaWiki", GREEN), ("reStructuredText", BLUE), ("RTF", VIOLET)]
+FORMATS = [("Word", BLUE), ("OpenOffice", TEAL), ("HTML", ORANGE), ("BBCode", PINK), ("Textile", "#ffd479"), ("MediaWiki", GREEN), ("reStructuredText", BLUE), ("RTF", VIOLET), ("XML", GREEN)]
 
 
 def font(weight, characters):
@@ -148,15 +148,15 @@ def what():
 def formats():
     body = ""
     for i, (name, color) in enumerate(FORMATS):
-        y = 128 + i * 52
-        for side, x, path in (("in", 48, f"M248 {y + 20}C390 {y + 20} 390 278 500 278"), ("out", 952, f"M700 278C810 278 810 {y + 20} 952 {y + 20}")):
+        y = 128 + i * 36
+        for side, x, path in (("in", 48, f"M248 {y + 15}C390 {y + 15} 390 278 500 278"), ("out", 952, f"M700 278C810 278 810 {y + 15} 952 {y + 15}")):
             body += (f'<path d="{path}" fill="none" stroke="{color}" stroke-opacity=".3" stroke-width="2"/>'
                      f'<path class="go" pathLength="100" d="{path}" fill="none" stroke="{color}" stroke-width="5" stroke-linecap="round" style="animation-delay:{(i * .5 + (1.4 if side == "out" else 0)) % 3 - 3:.1f}s"/>'
-                     + box(x, y, 200, 40, 12, color + "26", color + "99") + text(x + 100, y + 27, name, 20, anchor="middle"))
+                     + box(x, y, 200, 30, 10, color + "26", color + "99") + text(x + 100, y + 21, name, 17, anchor="middle"))
     body += (f'<g class="core">{box(500, 208, 200, 140, 26, "#64b5ff33", BLUE, "stroke-width=%s2%s" % (chr(34), chr(34)))}' + text(600, 284, "MDP", 54, bold=True, anchor="middle") + text(600, 318, "one shared form", 18, SOFT, anchor="middle") + "</g>")
-    panel("formats", 1200, 462, "Six markup formats convert into MDP and back out", body,
+    panel("formats", 1200, 462, "Nine formats convert into MDP and back out", body,
           ".go{stroke-dasharray:8 200;stroke-dashoffset:9;animation:g 3s linear infinite}@keyframes g{to{stroke-dashoffset:-100}}.core{animation:p 3s ease-in-out infinite;transform-origin:600px 278px}@keyframes p{50%{transform:scale(1.03)}}",
-          TEAL, "Six formats in, six formats out", "Bring a forum post, a wiki page or a web page. Leave in whichever one you need.")
+          TEAL, "Nine formats in, nine formats out", "Bring a Word file, a forum post or a web page. Leave in whichever one you need.")
 
 
 def history():

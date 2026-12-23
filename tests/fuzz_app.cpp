@@ -95,7 +95,7 @@ static void Sessions(std::string_view text) {
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
     if (size < 2) return 0;
     const std::string_view text(reinterpret_cast<const char*>(data) + 2, size - 2);
-    constexpr int kFormats = static_cast<int>(convert::Format::Rtf) + 1;
+    constexpr int kFormats = static_cast<int>(convert::Format::Xml) + 1;
     const auto other = static_cast<convert::Format>(data[1] % kFormats);
     switch (data[0] % 8) {
     case 0: {

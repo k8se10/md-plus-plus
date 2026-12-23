@@ -56,6 +56,11 @@ target_link_libraries(formats_test PRIVATE mdpp_formats)
 target_compile_definitions(formats_test PRIVATE MDPP_SHOWCASE="${CMAKE_SOURCE_DIR}/docs/showcase.mdp" MDPP_IMPORTS="${CMAKE_SOURCE_DIR}/tests/fixtures/import/")
 add_test(NAME formats COMMAND formats_test)
 
+add_executable(office_test office_test.cpp)
+target_link_libraries(office_test PRIVATE mdpp_formats)
+target_compile_definitions(office_test PRIVATE MDPP_IMPORTS="${CMAKE_SOURCE_DIR}/tests/fixtures/import/")
+add_test(NAME office COMMAND office_test)
+
 add_executable(markdown_variants_test markdown_variants_test.cpp)
 target_link_libraries(markdown_variants_test PRIVATE mdpp_formats)
 target_compile_definitions(markdown_variants_test PRIVATE MDPP_SHOWCASE="${CMAKE_SOURCE_DIR}/docs/showcase.mdp")

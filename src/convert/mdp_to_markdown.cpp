@@ -148,7 +148,10 @@ std::string ToCss(const std::string& key, const std::string& value) {
         const int size = std::stoi(value);
         return size >= 6 && size <= 200 ? "font-size:" + value + "px;" : std::string{};
     }
-    if (key == "font") return AllOf(value, " -") ? "font-family:'" + value + "';" : std::string{};
+    if (key == "font") { // Fonts have names in every script. Without brackets, quotes or a backslash it stays a name.
+        const bool name = !value.empty() && value.size() <= 100 && std::ranges::all_of(value, [](char c) { return static_cast<unsigned char>(c) >= 0x80 || AllOf(std::string_view(&c, 1), " -_.+"); });
+        return name ? "font-family:'" + value + "';" : std::string{};
+    }
     return {};
 }
 
@@ -323,7 +326,7 @@ private:
     // is looked at. Empty if there are none.
     std::string ApplyLanguages(std::string_view text) {
         if (text.find("mdp-bbcode") == std::string_view::npos && text.find("mdp-textile") == std::string_view::npos && text.find("mdp-wiki") == std::string_view::npos &&
-            text.find("mdp-mediawiki") == std::string_view::npos && text.find("mdp-rst") == std::string_view::npos) {
+            text.find("mdp-mediawiki") == std::string_view::npos && text.find("mdp-rst") == std::string_view::npos && text.find("mdp-xml") == std::string_view::npos) {
             return {};
         }
         std::string out;
