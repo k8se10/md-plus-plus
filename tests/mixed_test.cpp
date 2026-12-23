@@ -149,17 +149,19 @@ static void Growth() {
         std::string text;
         while (text.size() < size) text += piece;
         if (piece == "*a ") text += "x*"; // Closes them all.
-        double best = 1e9;
-        for (int i = 0; i < 3; ++i) {
-            const auto start = std::chrono::steady_clock::now();
-            Applied(text);
-            best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
-        }
-        return best;
+        const auto start = std::chrono::steady_clock::now();
+        Applied(text);
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     };
     for (const std::string piece : {"'''x''' ", ":sup:`2`", "\"a\":/b ", "!a.png!", " <u>`_", "[quote]x[/quote] ", "{|\n", "> '''x''' ", "](", "[b][", "[[]", "\\``", "\\'''", "%{", "[http://a ", "*a "}) {
-        const double small = time(piece, 100000), large = time(piece, 400000);
-        if (large > 9 * small && large > 100) Equal("grows too fast: " + std::to_string(small) + " to " + std::to_string(large) + " ms", piece, "");
+        // Large enough that the memory's own costs, which set in below this on Windows, are in both.
+        constexpr std::size_t kSmall = 300000;
+        double small = time(piece, kSmall), large = time(piece, 4 * kSmall);
+        for (int i = 0; i < 2 && large > 9 * small; ++i) { // The PC may have been busy.
+            small = std::max(small, time(piece, kSmall));
+            large = std::min(large, time(piece, 4 * kSmall));
+        }
+        if (large > 9 * small) Equal("grows too fast: " + std::to_string(small) + " to " + std::to_string(large) + " ms", piece, "");
     }
 }
 

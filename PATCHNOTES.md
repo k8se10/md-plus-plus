@@ -125,7 +125,7 @@
 - The README's example viewer link assumed a branch called `main`, so it failed for repositories that use `master`. It is now a real link that opens the viewer, and uses `HEAD`, which works for both.
 
 **Changed**
-- **Long documents no longer hold up the page.** The renderer reads them in a Web Worker (`docs/mdp-worker.js`), in View mode, on the web viewer and on your own site, which needs that file too. Without a worker it works as before. **Tested** in Chrome on Linux, sealed frame included; not yet in the app's own View on Windows.
+- **Long documents no longer hold up the page.** The renderer reads them in a Web Worker (`docs/mdp-worker.js`), in View mode, on the web viewer and on your own site, which needs that file too. Without a worker it works as before. **Tested** in Edge and in the app's own View on Windows, and in Chrome on Linux, sealed frame included.
 - **Pictures from the web wait for you**, in the app and on the web page, because loading one tells its website that you opened the document. Press Show pictures, or turn on View > Always Load Pictures from the Web. READMEs with badges look barer until then.
 - Long documents are laid out as you scroll instead of all at once: a dense 1 MB one shows 0.85 s after launch instead of 1.7 s, a 15 MB one 7.5 s instead of 17 s.
 - The MDP format and renderer are now MIT-licensed so any site or app can adopt them. The MD++ app stays source-available with no commercial charge.
