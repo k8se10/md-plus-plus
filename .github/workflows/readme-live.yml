@@ -1,0 +1,63 @@
+name: README live panels
+
+# Redraws the README's hero and numbers from live data. See tools/make_readme_live.py for where
+# each word and number comes from.
+#
+# The panels are published to their own branch, readme-live, as a single commit that is replaced each time. master is
+# never touched, so there are no bot commits in its history. README.md shows them from
+# raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/.
+#
+# If anything fails, nothing is published and the last panels stay up.
+on:
+  schedule:
+    - cron: "11 * * * *"
+  release:
+    types: [published, unpublished, edited, deleted, released]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: readme-live
+  cancel-in-progress: false
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - run: pip install fonttools==4.63.0 brotli==1.2.0 pillow==12.0.0
+
+      - name: Draw
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/make_readme_live.py --repo "${{ github.repository }}" --out "$RUNNER_TEMP/live"
+
+      - name: Publish if changed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/live"
+          git init -q -b readme-live
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- *.svg
+          git commit -q -m "chore: update README panels"
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
+          if git fetch -q --depth=1 "$remote" readme-live && git diff --quiet FETCH_HEAD HEAD; then
+            echo "panels unchanged"
+            exit 0
+          fi
+          git push --force "$remote" readme-live

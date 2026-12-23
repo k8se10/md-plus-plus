@@ -1,5 +1,5 @@
 <p align="center">
-<img src="assets/readme/hero.svg" width="100%" alt="MD++: read it like a page, edit it like text. A native Windows editor for Markdown, MDP and every other text file.">
+<img src="https://raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/hero.svg" width="100%" alt="MD++: read it like a page, edit it like text. A native Windows editor for Markdown, MDP and every other text file. Below it, the current state of the project, updated every hour.">
 </p>
 
 <p align="center">
@@ -41,7 +41,7 @@
 </p>
 
 <p align="center">
-<img src="assets/readme/numbers.svg" width="100%" alt="6 markup formats, both ways. 12 other Markdowns recognised. 0.25 seconds to open a 100 MB file. 22 test suites, one of which drives the app. 1 installer. 0 administrator prompts.">
+<img src="https://raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/numbers.svg" width="100%" alt="Live counts: markup formats, other Markdowns recognised, the time to open a 100 MB file, test suites, lines of our own code, and commits.">
 </p>
 <p align="center"><sub>* Measured on the development PC.</sub></p>
 

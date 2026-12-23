@@ -8,6 +8,7 @@
 | `make_payload.cmake` | Packs the app into the installer. The build runs it |
 | `make_icons.py` | Makes the app and document icons from `assets/icon-source.png` |
 | `make_readme_art.py` | Draws the README's animated panels into `assets/readme/` |
+| `make_readme_live.py` | Draws the README's hero and numbers from real data. GitHub runs it every hour and publishes them to the `readme-live` branch |
 
 [How to release a version](../src/update/README.md#releasing). The Python scripts name
 the packages they need at the top. The `app-*.png` pictures in `assets/readme/` are of the

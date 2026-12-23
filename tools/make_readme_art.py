@@ -1,6 +1,9 @@
 """Draws the README's animated panels into assets/readme/.
 
-Usage: python tools/make_readme_art.py      Needs: pip install fonttools brotli pillow
+Usage: python tools/make_readme_art.py      Needs: pip install fonttools brotli
+
+The hero and the numbers are live: make_readme_live.py draws those from real data, and
+GitHub runs it. Nothing drawn here may hold a count, a date, a version or a status.
 
 GitHub shows an SVG as a picture, so each one carries its own letters: a cut of
 Isotherm Sans with only the characters it uses. Every panel must read well with its
@@ -14,7 +17,6 @@ import re
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
-from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets/readme"
@@ -58,7 +60,7 @@ def box(x, y, w, h, r=14, fill="#ffffff0d", stroke=LINE, more=""):
     return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" stroke="{stroke}" {more}/>'
 
 
-def panel(name, w, h, title, body, style="", accent=BLUE, heading=None, below=None):
+def panel(name, w, h, title, body, style="", accent=BLUE, heading=None, below=None, out=OUT):
     top = "".join([text(48, 62, heading, 34, bold=True) if heading else "", text(48, 95, below, 20, SOFT) if below else ""])
     body = top + body
     letters = {"b": set(" "), "t": set(" ")}
@@ -78,27 +80,8 @@ def panel(name, w, h, title, body, style="", accent=BLUE, heading=None, below=No
            f'<ellipse cx="{w * .86}" cy="0" rx="{w * .42}" ry="{h * .95}" fill="url(#glow1)"/><ellipse cx="0" cy="{h}" rx="{w * .45}" ry="{h * .8}" fill="url(#glow2)"/>'
            f'<rect width="{w}" height="{h}" fill="url(#shine)"/>{body}</g>'
            f'<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="22" fill="none" stroke="#8fbfff" stroke-opacity=".28" stroke-width="2"/></svg>\n')
-    (OUT / f"{name}.svg").write_text(svg, encoding="utf-8", newline="\n")
+    (out / f"{name}.svg").write_text(svg, encoding="utf-8", newline="\n")
     print(f"{name}.svg {len(svg) // 1024} KB")
-
-
-def hero():
-    picture = Image.open(ROOT / "assets/icon.png").convert("RGBA").resize((560, 560), Image.LANCZOS)
-    data = io.BytesIO()
-    picture.save(data, "WEBP", quality=88)
-    icon = base64.b64encode(data.getvalue()).decode()
-    chips, x = "", 60
-    names = ["Markdown", "MDP", *(name for name, _ in FORMATS), "any text file"]
-    for i, name in enumerate(names):
-        wide = round(width(name, 18)) + 32
-        chips += f'<g class="chip" style="animation-delay:{i * .45:.2f}s">{box(x, 342, wide, 40, 20)}{text(x + wide / 2, 368, name, 18, anchor="middle")}</g>'
-        x += wide + 10
-    body = (text(56, 142, "MD++", 104, bold=True) + text(60, 206, "Read it like a page. Edit it like text.", 34, "#cfe4ff")
-            + text(60, 252, "A native Windows editor for Markdown, MDP", 23, SOFT) + text(60, 284, "and every other text file.", 23, SOFT) + chips
-            + f'<g class="float"><image x="850" y="22" width="290" height="290" href="data:image/webp;base64,{icon}"/></g>')
-    panel("hero", 1200, 420, "MD++: read it like a page, edit it like text", body,
-          ".float{animation:f 6s ease-in-out infinite}@keyframes f{50%{transform:translateY(-9px)}}"
-          ".chip rect{animation:c 4.05s infinite;animation-delay:inherit}@keyframes c{0%,18%,100%{fill:#ffffff0d;stroke:#2a3b58}7%{fill:#64b5ff55;stroke:#64b5ff}}", TEAL)
 
 
 def tiles():
@@ -117,17 +100,6 @@ def tiles():
                 + f'<rect x="36" y="44" width="64" height="8" rx="4" fill="{accent}"/>'
                 + f'<g class="i" transform="translate(478 26) scale(.78)" fill="none" stroke="{accent}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">{icons[icon]}</g>')
         panel(name, 590, 240, title, body, ".i>*{animation:d 5s ease-in-out infinite}.i>*:nth-child(2){animation-delay:.4s}.i>*:nth-child(3){animation-delay:.8s}@keyframes d{50%{transform:translateY(-7px)}}.i .spark{animation:z 1.6s ease-in-out infinite}@keyframes z{50%{opacity:.25}}", accent)
-
-
-def numbers():
-    facts = [("6", "markup formats, both ways", PINK), ("12", "other Markdowns recognised", ORANGE), ("0.25 s", "to open a 100 MB file*", GREEN),
-             ("22", "test suites, one drives the app", BLUE), ("1", "installer, nothing else to get", VIOLET), ("0", "administrator prompts", TEAL)]
-    body = ""
-    for i, (number, words, color) in enumerate(facts):
-        x, y = 24 + i % 3 * 390, 24 + i // 3 * 150
-        body += (f'<g class="n" style="animation-delay:{i * .5}s">{box(x, y, 372, 134, 18, color + "1f", color + "88")}'
-                 + text(x + 26, y + 72, number, 56, color, True) + text(x + 26, y + 108, words, 21, TEXT) + "</g>")
-    panel("numbers", 1200, 322, "MD++ in numbers", body, ".n rect{animation:n 6s ease-in-out infinite;animation-delay:inherit}@keyframes n{0%,30%,100%{fill-opacity:1}12%{fill-opacity:2.6;stroke-width:3}}", BLUE)
 
 
 def view():
@@ -270,6 +242,7 @@ def install():
     panel("install", 1200, 324, "Installing MD++", body, ".s rect{animation:s 4.5s infinite;animation-delay:inherit}@keyframes s{0%,34%,100%{stroke-width:1}14%{stroke-width:4}}", BLUE, "One installer, no administrator", "It brings everything MD++ needs, and removing it leaves your own files alone.")
 
 
-OUT.mkdir(parents=True, exist_ok=True)
-for draw in (hero, tiles, numbers, what, view, formats, history, deck, ai, sealed, install):
-    draw()
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    for draw in (tiles, what, view, formats, history, deck, ai, sealed, install):
+        draw()
