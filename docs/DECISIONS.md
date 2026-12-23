@@ -90,6 +90,10 @@ source-available licence.
     change their meaning.
 17. **The format is called "Markdown Plus v1"** wherever a version is shown (user,
     2026-12-23).
+18. **Public MDP files are counted from outside (user, 2026-12-23):** by looking at public
+    places (`tools/count_mdp.py`). The app and the renderer never report anything.
+    Published on the `readme-live` branch, so `master` gets no bot commits from it.
+19. **Work happens directly on `master`** (user, 2026-12-23), without feature branches.
 
 ## Renderer trial, 2026-12-22
 

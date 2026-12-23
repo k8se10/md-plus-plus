@@ -11,6 +11,9 @@
 | `make_readme_live.py` | Draws the README's hero and numbers from real data. GitHub runs it every hour and publishes them to the `readme-live` branch |
 | `count_mdp.py` | Counts public `.mdp` files, from [`docs/mdp-places.txt`](../docs/mdp-places.txt) and GitHub's search. Runs with the panels |
 
+So far GitHub's search refuses the hourly job with "too many requests" (HTTP 429), so new files
+are only found through the list. The job's log says so each time.
+
 Widgets can read the count from
 `https://raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/mdp-count.json`: `total`
 is the number now, `history` has each day it changed.

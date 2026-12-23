@@ -262,7 +262,7 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 |---|---|
 | Editing, tabs, find and replace, encodings, 100 MB files | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Rendered view, light and dark themes, glass | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
-| MDP: styles, drawings, packed files, full HTML, document types | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
+| MDP: styles, drawings, packed files, full HTML, document types, mixed languages | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Six formats and plain text, both ways, and twelve Markdown variants | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Session, history and crash recovery | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Command deck, `Ctrl+P` and the walkthrough | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
