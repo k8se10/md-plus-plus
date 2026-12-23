@@ -18,7 +18,7 @@
     "bbcode"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": ["./mdp-worker.js"],
   "engines": {
     "node": ">=20"
   },
@@ -36,6 +36,7 @@
   "files": [
     "index.d.ts",
     "mdp-renderer.js",
+    "mdp-worker.js",
     "mdp-core.js",
     "mdp-frame.html",
     "mdp-frame-run.html",

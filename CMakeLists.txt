@@ -65,7 +65,7 @@ if(EMSCRIPTEN)
     target_link_libraries(mdp-core PRIVATE mdpp_core)
     target_link_options(mdp-core PRIVATE
         -sMODULARIZE -sEXPORT_ES6 -sSINGLE_FILE -sALLOW_MEMORY_GROWTH
-        -sENVIRONMENT=web,node -sEXPORTED_FUNCTIONS=_malloc,_free
+        -sENVIRONMENT=web,worker,node -sEXPORTED_FUNCTIONS=_malloc,_free
         -sEXPORTED_RUNTIME_METHODS=HEAPU8 --closure=0
         --extern-pre-js "${CMAKE_CURRENT_SOURCE_DIR}/src/web/notice.js")
     return()
@@ -157,7 +157,7 @@ target_include_directories(mdpp PRIVATE vendor/webview2)
 target_link_libraries(mdpp PRIVATE mdpp_formats scintilla lexilla comctl32 comdlg32 dwmapi gdiplus shlwapi user32 uxtheme)
 # The rendered view's page is compiled in; rebuild when any part changes.
 set_source_files_properties(src/mdpp.rc PROPERTIES OBJECT_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.html;${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/viewer.css;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame-run.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-renderer.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-core.js")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.html;${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/viewer.css;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame-run.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-renderer.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-worker.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-core.js")
 add_dependencies(mdpp mdpp-mcp) # It is started from the same folder.
 add_custom_command(TARGET mdpp POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/vendor/webview2/WebView2Loader.dll" "$<TARGET_FILE_DIR:mdpp>")

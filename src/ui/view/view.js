@@ -7,6 +7,7 @@ const article = document.getElementById("rendered");
 const status = document.getElementById("status");
 let dispose = () => {};
 let latest = 0;
+let starting = false; // A document on its way with its scripts on.
 let current = null; // What is on screen, with what the app sent for it.
 
 const scrollable = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
@@ -18,6 +19,7 @@ function report(messages) {
 
 async function show(data, scripts = false, pictures = data.pictures) {
   latest = data.id;
+  starting = scripts;
   try {
     const text = await (await fetch("document?" + data.id)).text();
     const rendered = await (data.html ? renderHtml : renderMdp)(text, {
@@ -32,6 +34,7 @@ async function show(data, scripts = false, pictures = data.pictures) {
     report(rendered.warnings);
     document.body.classList.toggle("framed", rendered.framed === true);
     current = { data, rendered, scripts, pictures };
+    starting = false;
     if (rendered.hasScripts) offerScripts(scripts);
     if (rendered.hasWebPictures && !pictures && !scripts) offerPictures();
   } catch (error) {
@@ -68,8 +71,9 @@ function offerPictures() {
 // Called by the app.
 globalThis.mdpTint = (percent) => document.documentElement.style.setProperty("--tint", percent + "%"); // How solid the page is on the window's glass.
 globalThis.mdpHidden = () => { // Scripts end with the view: a hidden one could keep the processor busy.
-  if (!current?.scripts) return;
-  current.rendered.dispose();
+  if (starting) latest = starting = null; // Not shown when it arrives.
+  else if (!current?.scripts) return;
+  current?.rendered.dispose();
   current = null;
   article.replaceChildren();
 };

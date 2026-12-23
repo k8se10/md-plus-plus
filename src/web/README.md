@@ -13,6 +13,10 @@ cp build/web/mdp-core.js docs/
 build/Release/mdp2md docs/showcase.mdp --force
 ```
 
+`docs/mdp-worker.js` runs it in a Web Worker, so a long document does not hold up the
+page. Where a worker is not possible (Node.js, a page's policy, a renderer from another
+site) the same code runs on the page.
+
 Two of its functions give HTML. `mdp_html` is safe to show. `mdp_unsafe_html` lets
 everything through, and `docs/mdp-renderer.js` is what makes that safe in a page.
 
@@ -40,7 +44,7 @@ scripts are left out there.
 ## Using the renderer in another page
 
 The renderer is MIT-licensed, so any site or app may use it, paid ones included.
-Copy `mdp-renderer.js`, `mdp-core.js`, `mdp-frame.html`, `mdp-frame-run.html`,
+Copy `mdp-renderer.js`, `mdp-worker.js`, `mdp-core.js`, `mdp-frame.html`, `mdp-frame-run.html`,
 `viewer.css` and `LICENSES.txt` from `docs/` side by side:
 
 ```js
@@ -49,6 +53,6 @@ const { fragment, hasScripts } = await renderMdp(text); // Pass { scripts: true 
 document.querySelector("#here").replaceChildren(fragment);
 ```
 
-A page with a Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`,
+A page with a Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`, its own site in `worker-src` if it has that,
 `blob:` in `img-src`, and the frame files' address in `frame-src`. Maths and Mermaid diagrams are not drawn yet; they
 show as text.

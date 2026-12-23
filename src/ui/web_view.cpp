@@ -39,6 +39,7 @@ constexpr Page kPages[] = {
     {L"mdp-frame.html", IDR_FRAME_HTML, L"text/html; charset=utf-8"},
     {L"mdp-frame-run.html", IDR_FRAME_RUN_HTML, L"text/html; charset=utf-8"},
     {L"mdp-renderer.js", IDR_RENDERER_JS, L"text/javascript; charset=utf-8"},
+    {L"mdp-worker.js", IDR_WORKER_JS, L"text/javascript; charset=utf-8"},
     {L"mdp-core.js", IDR_CORE_JS, L"text/javascript; charset=utf-8"},
     {L"isotherm-regular.ttf", IDR_FONT_REGULAR, L"font/ttf"},
     {L"isotherm-italic.ttf", IDR_FONT_ITALIC, L"font/ttf"},

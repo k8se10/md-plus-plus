@@ -12,8 +12,8 @@
 // Pictures from other sites wait for { pictures: true }: loading one tells its site
 // that the document was opened. hasWebPictures in the result says there are some.
 // Without a browser, renderToHtml(text) gives the ordinary part as a string.
-// Needs mdp-core.js, and mdp-frame.html and mdp-frame-run.html for full HTML.
-import loadCore from "./mdp-core.js";
+// Needs mdp-worker.js and mdp-core.js, and mdp-frame.html and mdp-frame-run.html for full HTML.
+import { NAME, run } from "./mdp-worker.js";
 
 const TAGS = new Set(("a abbr b blockquote br caption cite code col colgroup dd del details dfn div dl dt em figcaption " +
   "figure h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p picture pre q rp rt ruby s samp section small source span " +
@@ -33,8 +33,51 @@ const ASSET = "mdp-asset/";
 const ID = "user-content-";
 const ALERTS = { NOTE: "Note", TIP: "Tip", IMPORTANT: "Important", WARNING: "Warning", CAUTION: "Caution" };
 
-let corePromise;
-const core = () => (corePromise ??= loadCore());
+// Reading a document is work for a Web Worker, so a long one does not hold up the page.
+// Without one (Node.js, or a page whose policy forbids it) it is done here instead.
+const PATIENCE = 10_000; // Milliseconds for the worker to start.
+let worker; // null: there cannot be one.
+let lastJob = 0;
+const jobs = new Map();
+
+function startWorker() {
+  if (typeof document === "undefined" || typeof Worker === "undefined") return null;
+  try {
+    const started = new Worker(new URL("./mdp-worker.js", import.meta.url), { type: "module", name: NAME });
+    const giveUp = () => {
+      clearTimeout(waiting);
+      started.terminate();
+      worker = null;
+      for (const { job, done } of jobs.values()) done(run(job));
+      jobs.clear();
+    };
+    const waiting = setTimeout(giveUp, PATIENCE);
+    started.addEventListener("message", ({ data }) => {
+      if (data.ready) return clearTimeout(waiting);
+      const { done, fail } = jobs.get(data.id);
+      jobs.delete(data.id);
+      if (data.result) done(data.result);
+      else fail(new Error(data.error));
+    });
+    started.addEventListener("error", (event) => {
+      event.preventDefault();
+      giveUp();
+    });
+    return started;
+  } catch { // Such as a renderer that comes from another site than the page.
+    return null;
+  }
+}
+
+function core(kind, text, options) {
+  const job = { kind, text: String(text), ...options };
+  if (worker === undefined) worker = startWorker();
+  if (!worker) return run(job);
+  return new Promise((done, fail) => {
+    jobs.set(++lastJob, { job, done, fail });
+    worker.postMessage({ id: lastJob, job });
+  });
+}
 
 // Whether an address is a picture or the like on another site than the document's.
 function elsewhere(value, baseUrl) {
@@ -54,43 +97,9 @@ function usesWebPictures(whole, baseUrl) {
   return styles.some((css) => [...css.matchAll(/url\(\s*["']?([^"')]+)/gi)].some((match) => elsewhere(match[1].trim(), baseUrl)));
 }
 
-// Opens the text, lets work(handle, read) take what it wants, and adds what the document says about itself.
-function open(c, text, work) {
-  const bytes = new TextEncoder().encode(text), kept = [];
-  const give = (value) => {
-    if (value === undefined) return 0;
-    const string = typeof value === "string" ? new TextEncoder().encode(value) : value, at = c._malloc(string.length + 1);
-    c.HEAPU8.set(string, at);
-    c.HEAPU8[at + string.length] = 0;
-    kept.push(at);
-    return at;
-  };
-  const size = give(new Uint8Array(4)), handle = c._mdp_open(give(bytes), bytes.length);
-  const taken = (at) => c.HEAPU8.slice(at, at + new DataView(c.HEAPU8.buffer).getUint32(size, true));
-  const words = (at) => new TextDecoder().decode(c.HEAPU8.subarray(at, c.HEAPU8.indexOf(0, at)));
-  try {
-    if (!handle) throw new Error("Not enough memory for this document");
-    const result = work(handle, (at) => new TextDecoder().decode(taken(at)), size, give);
-    const notes = Array.from({ length: c._mdp_note_count(handle) }, (_, i) => [c._mdp_note_kind(handle, i), words(c._mdp_note(handle, i))]);
-    return {
-      ...result,
-      type: words(c._mdp_type(handle)),
-      language: words(c._mdp_language(handle)),
-      version: c._mdp_version(handle),
-      assets: new Map(Array.from({ length: c._mdp_asset_count(handle) }, (_, i) => [words(c._mdp_asset_path(handle, i)), taken(c._mdp_asset_bytes(handle, i, size))])),
-      warnings: notes.filter(([kind]) => kind === 1).map(([, note]) => note),
-      simplified: notes.filter(([kind]) => kind === 2).map(([, note]) => note),
-    };
-  } finally {
-    c._mdp_close(handle);
-    kept.forEach((at) => c._free(at));
-  }
-}
-
 /** Converts .mdp text to ordinary Markdown. Assets map paths to bytes. */
 export async function convertMdp(text) {
-  const c = await core();
-  const { markdown, assets, simplified, warnings } = open(c, text, (handle, read, size, give) => ({ markdown: read(c._mdp_markdown(handle, give("document.assets"), size)) }));
+  const { markdown, assets, simplified, warnings } = await core("markdown", text);
   return { markdown, assets, simplified, warnings };
 }
 
@@ -106,12 +115,7 @@ export async function convertMdp(text) {
  * were some, and renderMdp can show them in a browser.
  */
 export async function renderToHtml(text, { baseUrl, assetPrefix, pictures = false } = {}) {
-  const c = await core();
-  return open(c, text, (handle, read, size, give) => ({
-    html: read(c._mdp_html(handle, give(baseUrl), give(assetPrefix), pictures ? 1 : 0, size)),
-    usesFullHtml: c._mdp_uses_full_html(handle) === 1,
-    hasWebPictures: c._mdp_has_web_pictures(handle) === 1,
-  }));
+  return core("html", text, { baseUrl, assetPrefix, pictures });
 }
 
 /**
@@ -131,8 +135,7 @@ export async function renderToHtml(text, { baseUrl, assetPrefix, pictures = fals
  */
 export async function renderMdp(text, options = {}) {
   const { baseUrl, pictures = false } = options;
-  const c = await core();
-  const { html, assets, simplified, warnings, language, type, version } = open(c, text, (handle, read, size) => ({ html: read(c._mdp_unsafe_html(handle, size)) }));
+  const { html, assets, simplified, warnings, language, type, version } = await core("unsafeHtml", text);
   if (language === "html") return renderHtml(text, options); // The file is a page itself.
   const whole = new DOMParser().parseFromString(html, "text/html"); // Inert: nothing in it runs or loads.
   if (needsFrame(whole)) {

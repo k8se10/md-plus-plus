@@ -250,11 +250,12 @@ setTimeout(() => { location = to + "location"; }, 3000);
     root.childNodes.forEach(walk);
     return out.map((each) => each[0] === "'" ? each.replace(/ +/g, " ").trim() : each).filter((each) => each !== "'");
   };
+  // Two backslashes are a Windows share to a browser on Windows only. The core leaves them out everywhere.
   const texts = { text, ...Object.fromEntries(hostile.map((each) => [each, each])),
     "names": "# A b!\n\n# A b!\n\n## \u{c9}t\u{e9} \u{2014} \u{41f}\u{440} \u{4e2d}\u{6587}, \u{1f600} a_b-c\n\n<h2 id=own>x</h2>\n\n[a](#\u{e9}t\u{e9} \"t\")",
     "alerts": "> [!TIP]\n> hi\n\n> [!nope]\n> hi\n\n> [!WARNING]\n\n> [!NOTE] x\n",
     "a bit of all": "- [x] t\n- [ ] u\n\na[^1] <!--mdp color=red size=20 font=\"A B\"-->**r**<!--/mdp-->\n\n| a | b |\n|:-|-:|\n| 1 | 2 |\n\n```c++ x\n\na<b>&amp;\n```\n\n[^1]: n\n",
-    "addresses": "[a](x/../y.md?q=1#z) [b](/r) [c](//e.org/x) [d](mailto:a@b.c) [e](ftp://x.y) ![f](z.png) ![g](https://evil.example/x.png) <img src='https:\\\\evil.example\\x.png'> <img src='\\\\evil.example/y'> <a href='  java\nscript:pwned++'>x</a> <a href='JaVaScRiPt:pwned++'>y</a> <a href='vbscript:x'>z</a> <a href='x.html?a=1&amp;b=\"2\"'>q</a>",
+    "addresses": "[a](x/../y.md?q=1#z) [b](/r) [c](//e.org/x) [d](mailto:a@b.c) [e](ftp://x.y) ![f](z.png) ![g](https://evil.example/x.png) <img src='https:\\\\evil.example\\x.png'>" + (new URL("\\\\evil.example/y", base).protocol === "file:" ? " <img src='\\\\evil.example/y'>" : "") + " <a href='  java\nscript:pwned++'>x</a> <a href='JaVaScRiPt:pwned++'>y</a> <a href='vbscript:x'>z</a> <a href='x.html?a=1&amp;b=\"2\"'>q</a>",
     "html": "<p align=center><kbd>a</kbd><unknown>words</unknown><b id=x class=y title='\"<&'>c</b><br/></p>\n\n<details open><summary>s</summary>t</details>\n\n<div style='color:red;font-size:12px'>x</div><section data-x=1 aria-label=l>y",
   };
   for (const name of await (await fetch("/native/")).json()) texts[name] = await (await fetch("/native/source/" + name)).text();
@@ -270,6 +271,36 @@ setTimeout(() => { location = to + "location"; }, 3000);
     check("both clean alike: " + name, at < 0 && a.length === b.length, at + " " + JSON.stringify(a.slice(Math.max(0, at - 2), at + 3)) + " | " + JSON.stringify(b.slice(Math.max(0, at - 2), at + 3)));
     here.dispose();
   }
+
+  // The core works in a worker, so the page stays awake.
+  const plenty = "Some *words* and `code`, [a link](b.md) and [b]more[/b] of them.\n\n".repeat(60000), heavy = "<!--mdp-type mdp=1-->\n\n" + plenty;
+  const longest = async (work) => {
+    let last = performance.now(), gap = 0;
+    const beat = setInterval(() => { const now = performance.now(); gap = Math.max(gap, now - last); last = now; }, 5);
+    const began = performance.now(), result = await work();
+    clearInterval(beat);
+    return { gap: Math.max(gap, performance.now() - last), took: performance.now() - began, result };
+  };
+  const away = await longest(() => convertMdp(heavy));
+  check("a long document does not hold up the page", away.gap < away.took / 3, Math.round(away.gap) + " of " + Math.round(away.took) + " ms");
+  check("the core is not loaded on the page", !performance.getEntriesByType("resource").some(({ name }) => name.endsWith("mdp-core.js")));
+
+  // Without a worker, everything still comes out the same.
+  const Real = Worker, waysToFail = {
+    "none": undefined,
+    "refused": class { constructor() { throw new DOMException("no", "SecurityError"); } },
+    "missing": class extends Real { constructor(url, options) { super(new URL("nothing-here.js", url), options); } },
+  };
+  for (const [name, Fake] of Object.entries(waysToFail)) {
+    globalThis.Worker = Fake;
+    const again = await import("../docs/mdp-renderer.js?" + name);
+    const [first, second] = await Promise.all([again.convertMdp(text), again.renderToHtml(text)]);
+    check("worker " + name + ": same Markdown", first.markdown === converted.markdown && first.assets.size === converted.assets.size);
+    globalThis.Worker = Real;
+    check("worker " + name + ": same HTML", second.html === (await renderToHtml(text)).html);
+  }
+  const both = await Promise.all(["# a\n", text, "# c\n"].map((each) => renderToHtml(each)));
+  check("answers go to who asked", both[0].html.includes(">a<") && both[1].assets.size === 3 && both[2].html.includes(">c<"));
 
   const deep = await render("<div>".repeat(5000) + "x");
   check("deep nesting", deep.host.textContent.includes("x"));

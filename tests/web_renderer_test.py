@@ -1,9 +1,11 @@
-"""Runs web_renderer_test.html in headless Edge, served from this machine only."""
+"""Runs web_renderer_test.html in headless Edge, or Chrome on Linux, served from this machine only."""
 import functools
 import http.server
 import json
 import os
 import pathlib
+import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -14,9 +16,10 @@ root = pathlib.Path(__file__).resolve().parent.parent
 converter = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
 candidates = [pathlib.Path(os.environ[name]) / "Microsoft/Edge/Application/msedge.exe"
               for name in ("ProgramFiles(x86)", "ProgramFiles") if name in os.environ]
+candidates += [pathlib.Path(found) for found in map(shutil.which, ("google-chrome", "chromium", "microsoft-edge")) if found and os.name != "nt"]
 edge = next((path for path in candidates if path.exists()), None)
 if edge is None:
-    print("Microsoft Edge not found; skipped")
+    print("Microsoft Edge (or Chrome on Linux) not found; skipped")
     sys.exit(77)
 
 
@@ -111,10 +114,14 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
     # msImplicitSignin off: Edge would sign the test's profile in with the user's Windows account. --guest does not stop that.
     # In real time: the sealed frames are other processes, which a virtual clock does not wait for.
-    browser = subprocess.Popen([edge, "--headless", "--disable-gpu", "--no-first-run", "--disable-features=msImplicitSignin", "--disable-sync", f"--user-data-dir={profile}", "--remote-debugging-port=0",
-                                f"http://127.0.0.1:{server.server_port}/tests/web_renderer_test.html?{udp.getsockname()[1]}&{tcp.getsockname()[1]}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    finished.wait(60)
-    subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    as_root = ["--no-sandbox"] if os.name != "nt" and os.geteuid() == 0 else []  # Chrome's own rule, as in a container.
+    browser = subprocess.Popen([edge, *as_root, "--headless", "--disable-gpu", "--no-first-run", "--disable-features=msImplicitSignin", "--disable-sync", f"--user-data-dir={profile}", "--remote-debugging-port=0",
+                                f"http://127.0.0.1:{server.server_port}/tests/web_renderer_test.html?{udp.getsockname()[1]}&{tcp.getsockname()[1]}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=os.name != "nt")
+    finished.wait(100)
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        os.killpg(browser.pid, signal.SIGKILL)
     browser.wait()
 server.shutdown()
 result = result[0] if result else "no result from the page"
