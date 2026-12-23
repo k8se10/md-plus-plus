@@ -81,7 +81,10 @@ set_tests_properties(app PROPERTIES TIMEOUT 360)
 # Tests the committed web build in docs/.
 add_test(NAME web_renderer
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web_renderer_test.py" "$<TARGET_FILE:mdp2md>")
-set_tests_properties(web_renderer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+set_tests_properties(web_renderer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+
+# The guide says what the menus, keys and command deck really are.
+add_test(NAME guide COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/guide_test.py")
 
 add_test(NAME count_mdp COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/count_mdp_test.py")
 

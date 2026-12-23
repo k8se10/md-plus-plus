@@ -32,6 +32,7 @@
 - `docs/DECISIONS.md` added: tracked record of the decisions locked on 2026-12-22 for the core app and MDP. Listing a decision there does not mean it is implemented.
 
 **Added**
+- **The core's tests also run on Linux** (`tests/core`), with address checks, coverage and a fuzzer. They found the freezes under Fixed. A new test keeps the guide true to the app's menus, keys and command deck; four things were missing from it.
 - **Other markup languages inside an `.mdp`**: a block that starts with ``` ```mdp-bbcode ```, `mdp-textile`, `mdp-wiki` or `mdp-rst` is shown like the rest of the document, in lists and quotes too (`docs/MDP_FORMAT.md`).
 - **Mix languages in one line.** BBCode, wiki, Textile and reStructuredText marks work in the middle of an MDP document, without a block. Where a mark means different things in two languages, MD++ goes by the same line, then by what is around it, and draws a **jagged yellow line** below it; right-click to choose the language. Tested in the real app. Ordinary Markdown files are read as before.
 - **Whole documents come into MDP from all six formats.** Tested in the real app with one realistic file each: imported, shown, saved, edited and opened again. New: footnotes from Textile, MediaWiki, reStructuredText and RTF; BBCode lines and videos; Textile pictures with descriptions; wiki definitions and categories; reStructuredText fields, drawn tables and definitions; RTF lists, code and letters of other alphabets. **Pictures inside RTF and HTML files are packed into the `.mdp`.** What cannot come along is said.
@@ -100,6 +101,9 @@
 - Plain `.mdp` rendering on GitHub: mapping the extension to Markdown in `.gitattributes` does not work. In 19 public files doing this with other extensions, GitHub left the Markdown unconverted.
 
 **Fixed**
+- **No more freezes on odd files.** A long line full of marks that are never closed could stop MD++ for many seconds: mixed languages (`[b][`, `'''\`, `"a":/b`), Textile's `%{`, wiki and BBCode links, and other Markdowns (`{+`, `>!`, `](`; 15 seconds for 1 MB, now under half a second). Results are the same as before on 350,000 random documents, except for the fix below.
+- Several BBCode blocks after each other on one line stay blocks. From the fifth on, they turned into a code block.
+- Saving an `.mdp` that holds nothing but a line such as `#!/bin/sh`, without a line break, glued the version to that line, and it could not be read back.
 - **Text added after the packed files no longer breaks them.** It is part of the document now, and MD++ puts the packed files last again when it next writes them. Git conflict marks, a file packed twice and a cut-off record no longer cost the other files either.
 - **Colour and size carry on** through following paragraphs, headings, list items and table cells until the closing mark. They used to stop at the first paragraph without a word.
 - **One damaged byte could cost most of a document's history.** Only the versions up to the next whole text are skipped now, whole texts are written more often, and a copy of the damaged log is kept. Tested by damaging a log of 1,000 edits in 400 places.
@@ -120,6 +124,7 @@
 - The README's example viewer link assumed a branch called `main`, so it failed for repositories that use `master`. It is now a real link that opens the viewer, and uses `HEAD`, which works for both.
 
 **Changed**
+- **Long documents no longer hold up the page.** The renderer reads them in a Web Worker (`docs/mdp-worker.js`), in View mode, on the web viewer and on your own site, which needs that file too. Without a worker it works as before. **Tested** in Chrome on Linux, sealed frame included; not yet in the app's own View on Windows.
 - **Pictures from the web wait for you**, in the app and on the web page, because loading one tells its website that you opened the document. Press Show pictures, or turn on View > Always Load Pictures from the Web. READMEs with badges look barer until then.
 - Long documents are laid out as you scroll instead of all at once: a dense 1 MB one shows 0.85 s after launch instead of 1.7 s, a 15 MB one 7.5 s instead of 17 s.
 - The MDP format and renderer are now MIT-licensed so any site or app can adopt them. The MD++ app stays source-available with no commercial charge.

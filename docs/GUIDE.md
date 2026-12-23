@@ -118,6 +118,8 @@ Encoding** changes the file, and warns if a letter can't be stored that way.
 - See-through windows need Windows 11 22H2 or later with transparency effects on.
   Otherwise the window is solid.
 - `Ctrl` with `+`, `-` and `0` zooms the text.
+- **View > Show Whitespace** shows spaces and tabs, and **View > Command Deck** hides or
+  shows the deck.
 
 ## Work with an AI
 
@@ -125,7 +127,7 @@ Encoding** changes the file, and warns if a letter can't be stored that way.
 2. **AI > How to Connect an AI App** shows the program to add. For Claude Code:
    `claude mcp add mdpp -- "C:\path\to\mdpp-mcp.exe"`
 3. Ask your AI app to work in the document you have open. MD++ asks you before it
-   reads or changes it.
+   reads or changes it. **AI > Allow AI in This Document** says yes beforehand.
 
 Its changes are marked. **Show**, **Keep** or **Undo** each one, or all of them, and
 **Pause** or **Stop** it at any time; a paused AI cannot read, change or save the document. It works only on this PC. What the AI reads
@@ -157,6 +159,7 @@ goes to the AI app you chose, under that app's own terms.
 | `Ctrl+G` | Go to line |
 | `Ctrl+B`, `Ctrl+I`, `Ctrl+U`, `Ctrl+K` | Bold, italic, underline, link |
 | `Ctrl+Z`, `Ctrl+Y` | Undo, redo |
+| `Ctrl+X`, `Ctrl+C`, `Ctrl+V`, `Ctrl+A` | Cut, copy, paste, select all |
 | `Ctrl+Shift+H` | History |
 | `Alt+Z` | Word wrap |
 | `F5` | Reload from disk |

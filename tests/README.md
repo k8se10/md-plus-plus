@@ -13,7 +13,7 @@ only one, add `-R name`.
 | Test | Covers |
 |---|---|
 | `app` | The real app: files, encodings, View, history, formats, the deck, the walkthrough, a 100 MB file |
-| `web_renderer` | The renderer in Microsoft Edge, and documents that try to break out of their frame |
+| `web_renderer` | The renderer in Microsoft Edge (Chrome on Linux), with and without its worker, and documents that try to break out of their frame |
 | `setup`, `update` | Installing, removing and updating, in a scratch folder and without a network |
 | `mixed` | Languages mixed into MDP: what is found, guessed and chosen, with 30,000 random documents |
 | `library`, `npm_package` | The MDP library's safe HTML against thousands of attacks, from C, from many threads, and in Node.js |
@@ -26,8 +26,24 @@ only one, add `-R name`.
 | `markdown_edits`, `markup_colors` | Formatting commands, and colours while editing |
 | `change_set`, `mcp` | An AI and a user editing together, and how much an AI has to read |
 | `command_search`, `glass`, `editor_component` | Ctrl+P, drawing on glass, Scintilla with every bundled language |
+| `guide` | The guide and README against the app's menus, keys and command deck |
 | `count_mdp` | Counting public MDP files: copies, outages, edits and deletions |
 | `gfm_spec`, `gfm_extensions`, `gfm_regressions`, `gfm_pathological` | The Markdown parser's own suites |
+
+## On Linux or macOS
+
+The MDP core and the Markdown kinds need no Windows. `core/` builds their suites with
+clang: address and undefined-behaviour checks, coverage, and a fuzzer that tries documents
+until something breaks.
+
+```
+cmake -G Ninja -B build/core -S tests/core -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMDPP_CHECK=sanitize
+cmake --build build/core && ctest --test-dir build/core --output-on-failure
+```
+
+With `-DMDPP_CHECK=fuzz`, run `fuzz_core -max_len=1500 -dict=tests/core/mdp.dict FOLDER`.
+
+## Adding tests
 
 - Add a test to `CMakeLists.txt` here, and to this list.
 - Test files with real files, not only short strings. `fixtures/` is for samples.
