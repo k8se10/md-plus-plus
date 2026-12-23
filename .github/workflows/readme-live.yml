@@ -1,7 +1,8 @@
 name: README live panels
 
 # Redraws the README's hero and numbers from live data. See tools/make_readme_live.py for where
-# each word and number comes from.
+# each word and number comes from. It also counts the public .mdp files (tools/count_mdp.py) and publishes
+# the count as mdp-count.json beside the panels, for widgets.
 #
 # The panels are published to their own branch, readme-live, as a single commit that is replaced each time. master is
 # never touched, so there are no bot commits in its history. README.md shows them from
@@ -27,7 +28,7 @@ concurrency:
 jobs:
   draw:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,10 +41,21 @@ jobs:
 
       - run: pip install fonttools==4.63.0 brotli==1.2.0 pillow==12.0.0
 
+      - name: Count MDP files
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          before=()
+          if git cat-file -e origin/readme-live:mdp-count.json 2>/dev/null; then
+            git show origin/readme-live:mdp-count.json > "$RUNNER_TEMP/before.json"
+            before=(--before "$RUNNER_TEMP/before.json")
+          fi
+          python3 tools/count_mdp.py --places docs/mdp-places.txt "${before[@]}" --out "$RUNNER_TEMP/live/mdp-count.json"
+
       - name: Draw
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/make_readme_live.py --repo "${{ github.repository }}" --out "$RUNNER_TEMP/live"
+        run: python3 tools/make_readme_live.py --repo "${{ github.repository }}" --count "$RUNNER_TEMP/live/mdp-count.json" --out "$RUNNER_TEMP/live"
 
       - name: Publish if changed
         env:
@@ -53,7 +65,7 @@ jobs:
           git init -q -b readme-live
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- *.svg
+          git add -- *.svg mdp-count.json
           git commit -q -m "chore: update README panels"
           remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
           if git fetch -q --depth=1 "$remote" readme-live && git diff --quiet FETCH_HEAD HEAD; then

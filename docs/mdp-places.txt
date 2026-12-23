@@ -1,0 +1,11 @@
+# Public places with Markdown Plus (.mdp) files, for the count in the README.
+#
+# Do you use MDP? Add a line here with a pull request:
+#   github:owner/name          every .mdp file in a public repository
+#   https://example.com/a.mdp  one file
+#   https://example.com/docs/  the .mdp files that this page links to, on the same site
+#
+# A file counts if it says what it is, as MD++ makes it say: <!--mdp-type mdp=1-->
+# The addresses of the files found are published with the count.
+
+github:k8se10/md-plus-plus

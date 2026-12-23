@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the README's two live panels, the hero and the numbers, from real data.
 
-Usage: GITHUB_TOKEN=... python3 tools/make_readme_live.py --repo k8se10/md-plus-plus --out live
+Usage: GITHUB_TOKEN=... python3 tools/make_readme_live.py --repo k8se10/md-plus-plus --count mdp-count.json --out live
 Needs: pip install fonttools brotli pillow, and the full history (git fetch --unshallow)
 
 .github/workflows/readme-live.yml runs it every hour, on every release and on every push to
@@ -17,6 +17,7 @@ master. No count, date, version or status is typed in here. To change one, chang
   test suites           tests/CMakeLists.txt
   what is tested        the table under "What works today" in README.md
   lines of code         the tracked source files in src, tests and tools
+  MDP files             the result of tools/count_mdp.py
 
 If a source is missing, it stops. Nothing is published then, and the last good panels stay up.
 """
@@ -85,7 +86,7 @@ def many(number, word):
     return f"{number:,} {word}" + ("" if number == 1 else "s")
 
 
-def collect(repo):
+def collect(repo, count):
     about = (api(f"repos/{repo}").get("description") or "").strip().rstrip(".")
     if not about:
         raise SystemExit("the repository has no description, so the last panels stay up")
@@ -109,7 +110,7 @@ def collect(repo):
         "lines": sum(len(path.read_text(encoding="utf-8", errors="replace").splitlines()) for path in files),
         "speed": find(r"100 MB file opens in about ([\d.]+ m?s)\b", "PATCHNOTES.md"),
         "status": urllib.parse.unquote(find(r"/badge/Status-((?:[^-]|--)+)-", "README.md")).replace("_", " ").replace("--", "-"),
-        "releases": releases(repo),
+        "mdp": json.loads(count.read_text(encoding="utf-8"))["total"], "releases": releases(repo),
     }
     for name, value in data.items():
         if not value and name not in ("releases", "tested"):
@@ -174,15 +175,19 @@ def numbers(data, out):
         shown = number if isinstance(number, str) else f"{number:,}"
         body += (f'<g class="n" style="animation-delay:{i * .5}s">{box(x, y, 372, 134, 18, color + "1f", color + "88")}'
                  + text(x + 26, y + 72, shown, 56, color, True) + text(x + 26, y + 108, words, 21, TEXT) + "</g>")
-    panel("numbers", 1200, 322, "MD++ in numbers", body, ".n rect{animation:n 6s ease-in-out infinite;animation-delay:inherit}@keyframes n{0%,30%,100%{fill-opacity:1}12%{fill-opacity:2.6;stroke-width:3}}", BLUE, out=out)
+    count, words = f"{data['mdp']:,}", "public Markdown Plus file" + ("" if data["mdp"] == 1 else "s") + " found so far"
+    body += (f'<g class="n" style="animation-delay:{len(facts) * .5}s">{box(24, 324, 1152, 104, 18, PINK + "1f", PINK + "88")}'
+             + text(50, 395, count, 56, PINK, True) + text(50 + width(count, 56) * 1.1 + 24, 388, words, 26, TEXT) + "</g>")
+    panel("numbers", 1200, 452, "MD++ in numbers", body, ".n rect{animation:n 6s ease-in-out infinite;animation-delay:inherit}@keyframes n{0%,30%,100%{fill-opacity:1}12%{fill-opacity:2.6;stroke-width:3}}", BLUE, out=out)
 
 
 def main():
     arguments = argparse.ArgumentParser(description="Draws the README's live panels.")
     arguments.add_argument("--repo", required=True)
+    arguments.add_argument("--count", required=True, type=pathlib.Path, help="the result of count_mdp.py")
     arguments.add_argument("--out", required=True, type=pathlib.Path)
     arguments = arguments.parse_args()
-    data = collect(arguments.repo)
+    data = collect(arguments.repo, arguments.count)
     arguments.out.mkdir(parents=True, exist_ok=True)
     hero(data, arguments.out)
     numbers(data, arguments.out)

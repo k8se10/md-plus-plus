@@ -23,6 +23,7 @@
 - Decided: a native Linux app comes in Version 2, sharing the format, converters and history with the Windows app. Nothing of it is built yet.
 - **New README** with animated panels, pictures of the real app and an honest table of what is tested. `tools/make_readme_art.py` draws the panels.
 - **The README's hero and numbers are live.** `tools/make_readme_live.py` counts them from the source, the history and GitHub's releases, and `readme-live.yml` redraws them every hour. The test suites had already fallen behind (22 shown, 25 real).
+- **The README counts public MDP files**, at least those that can be found: in GitHub's code search and in `docs/mdp-places.txt`, which anyone may join. Only files that say they are Markdown Plus count, and copies count once. MD++ and the renderer report nothing. `mdp-count.json` on the `readme-live` branch has the number for widgets. **Not tested yet:** GitHub's search from the hourly job.
 - **A guide** (`docs/GUIDE.md`) to every feature and shortcut, an index of all docs, a map of the code, and notes for the folders that had none. Outdated notes corrected.
 - The MDP format and the editor have separate version numbers. Help > About shows both, and `docs/MDP_FORMAT.md` lists the format's.
 - **Every `.mdp` says which version of MDP it is written in**, on its first line. MD++ adds it when saving, formatting leaves it alone, and a document newer than the program knows is shown with a warning.

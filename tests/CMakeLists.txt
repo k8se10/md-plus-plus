@@ -83,6 +83,8 @@ add_test(NAME web_renderer
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web_renderer_test.py" "$<TARGET_FILE:mdp2md>")
 set_tests_properties(web_renderer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+add_test(NAME count_mdp COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/count_mdp_test.py")
+
 find_program(NODE_EXECUTABLE node)
 if(NODE_EXECUTABLE)
     add_test(NAME npm_package_made COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/make_npm_package.py" "${PROJECT_BINARY_DIR}/npm")

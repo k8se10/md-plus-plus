@@ -41,9 +41,9 @@
 </p>
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/numbers.svg" width="100%" alt="Live counts: markup formats, other Markdowns recognised, the time to open a 100 MB file, test suites, lines of our own code, and commits.">
+<img src="https://raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/numbers.svg" width="100%" alt="Live counts: markup formats, other Markdowns recognised, the time to open a 100 MB file, test suites, lines of our own code, commits, and public Markdown Plus files found.">
 </p>
-<p align="center"><sub>* Measured on the development PC.</sub></p>
+<p align="center"><sub>* Measured on the development PC. Do you use MDP? <a href="docs/mdp-places.txt">Add your files to the count</a>.</sub></p>
 
 <a id="what-is-mdp"></a>
 
