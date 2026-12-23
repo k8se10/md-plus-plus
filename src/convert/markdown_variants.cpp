@@ -171,8 +171,34 @@ private:
     string fence_, until_;
 };
 
+// A line that remembers where a closing mark comes next. Without that, a long line of
+// opening marks would be searched to its end for every one of them.
+class Line {
+public:
+    explicit Line(string_view text) : text_(text) {}
+    string_view Text() const { return text_; }
+    std::size_t Find(string_view mark, std::size_t from) {
+        for (Known& known : known_) {
+            if (known.mark != mark) continue;
+            if (from < known.from || (known.found != string_view::npos && known.found < from)) known.from = from, known.found = text_.find(mark, from);
+            return known.found;
+        }
+        known_.push_back({mark, from, text_.find(mark, from)});
+        return known_.back().found;
+    }
+
+private:
+    struct Known {
+        string_view mark; // One of the marks written out in this file.
+        std::size_t from, found;
+    };
+    string_view text_;
+    std::vector<Known> known_;
+};
+
 // Past a stretch at "at" that is not text: code, a tag, an address. 0 if it is text.
-std::size_t Skip(string_view line, std::size_t at) {
+std::size_t Skip(Line& marks, std::size_t at) {
+    const string_view line = marks.Text();
     const auto to = [&](std::size_t end, std::size_t length) { return end == string_view::npos ? 0 : end + length; };
     const char c = line[at];
     if (c == '\\') return std::min(at + 2, line.size());
@@ -187,9 +213,9 @@ std::size_t Skip(string_view line, std::size_t at) {
     }
     if (c == '<' && at + 1 < line.size() && (Letter(line[at + 1]) || line[at + 1] == '/' || line[at + 1] == '!')) {
         const bool comment = line.substr(at).starts_with("<!--");
-        return to(line.find(comment ? "-->" : ">", at), comment ? 3 : 1);
+        return to(marks.Find(comment ? "-->" : ">", at), comment ? 3 : 1);
     }
-    if (c == ']' && at + 1 < line.size() && line[at + 1] == '(') return to(line.find(')', at), 1);
+    if (c == ']' && at + 1 < line.size() && line[at + 1] == '(') return to(marks.Find(")", at), 1);
     if (c == 'h' && (line.substr(at).starts_with("http://") || line.substr(at).starts_with("https://"))) return std::min(line.find_first_of(" \t<>)|", at), line.size());
     if (c == '$' && at + 1 < line.size() && !Space(line[at + 1])) {
         const std::size_t end = line.find('$', at + 1);
@@ -199,13 +225,19 @@ std::size_t Skip(string_view line, std::size_t at) {
 }
 
 // The words between marks that touch them, as in ==this==. Empty if there are none.
-string_view Between(string_view line, std::size_t at, string_view open, string_view close, bool oneWord = false) {
+string_view Between(Line& marks, std::size_t at, string_view open, string_view close, bool oneWord = false) {
+    const string_view line = marks.Text();
     if (!line.substr(at).starts_with(open)) return {};
-    const std::size_t begin = at + open.size(), end = line.find(close, begin);
+    const std::size_t begin = at + open.size(), end = marks.Find(close, begin);
     if (end == string_view::npos || end == begin) return {};
     const string_view inner = line.substr(begin, end - begin);
     if (Space(inner.front()) || Space(inner.back()) || (oneWord && inner.find_first_of(" \t") != string_view::npos)) return {};
     return inner;
+}
+
+string_view Between(string_view line, std::size_t at, string_view open, string_view close) {
+    Line marks(line);
+    return Between(marks, at, open, close);
 }
 
 struct CalloutLine {
@@ -346,21 +378,23 @@ private:
 };
 
 void SeeInline(string_view line, Counter& counter) {
+    Line marks(line);
     bool strong = line.find("**") != string_view::npos;
     for (std::size_t i = 0; i < line.size();) {
         const string_view rest = line.substr(i);
         const char before = i ? line[i - 1] : ' ';
         if (rest.starts_with("<@") || rest.starts_with("<#")) {
-            const std::size_t end = rest.find('>');
-            if (end != string_view::npos && end > 8 && Digit(rest[end - 1])) counter.See(Sign::DiscordId);
+            const std::size_t end = marks.Find(">", i);
+            if (end != string_view::npos && end - i > 8 && Digit(line[end - 1])) counter.See(Sign::DiscordId);
         } else if (rest.starts_with("<:") || rest.starts_with("<a:") || rest.starts_with("<t:")) {
-            const std::size_t end = rest.find('>');
-            if (end != string_view::npos && end > 8 && end < 80) counter.See(Sign::DiscordId);
+            const std::size_t end = marks.Find(">", i);
+            if (end != string_view::npos && end - i > 8 && end - i < 80) counter.See(Sign::DiscordId);
         } else if (rest.starts_with("<http") || rest.starts_with("<mailto:")) {
-            const string_view inside = rest.substr(0, rest.find('>'));
-            if (inside.size() < rest.size() && inside.find('|') != string_view::npos && inside.find(' ') > inside.find('|')) counter.See(Sign::SlackLink);
+            const std::size_t end = marks.Find(">", i);
+            const string_view inside = rest.substr(0, end == string_view::npos ? 0 : end - i);
+            if ( inside.find('|') != string_view::npos && inside.find(' ') > inside.find('|')) counter.See(Sign::SlackLink);
         }
-        if (const std::size_t past = Skip(line, i)) {
+        if (const std::size_t past = Skip(marks, i)) {
             i = past;
             continue;
         }
@@ -371,20 +405,20 @@ void SeeInline(string_view line, Counter& counter) {
             return true;
         };
         if (rest.starts_with("[[") && rest.starts_with("[[_TOC_]]")) counter.See(Sign::GitLabToc);
-        else if (const string_view link = Between(line, i, "[[", "]]"); !link.empty() && link.find('[') == string_view::npos && !line.substr(i + link.size() + 4).starts_with('(')) {
+        else if (const string_view link = Between(marks, i, "[[", "]]"); !link.empty() && link.find('[') == string_view::npos && !line.substr(i + link.size() + 4).starts_with('(')) {
             if (see(before == '!' ? Sign::Embed : Sign::WikiLink, link, 4)) continue;
         }
-        if (rest.starts_with("[@") && rest.size() > 3 && Word(rest[2]) && rest.find(']') != string_view::npos) counter.See(Sign::Citation);
-        if (rest.starts_with("==") && before != '=' && !rest.starts_with("===") && see(Sign::Highlight, Between(line, i, "==", "=="), 4)) continue;
-        if (rest.starts_with("%%") && see(Sign::PercentComment, Trimmed(Between(line, i, "%%", "%%")), 4)) continue;
-        if (rest.starts_with("||") && line.find('|') == i && see(Sign::BarSpoiler, Between(line, i, "||", "||"), 4)) continue;
-        if (rest.starts_with(">!") && see(Sign::RedditSpoiler, Between(line, i, ">!", "!<"), 4)) continue;
-        if (rest.starts_with("{+") && see(Sign::GitLabChange, Trimmed(Between(line, i, "{+", "+}")), 4)) continue;
-        if (rest.starts_with("{-") && see(Sign::GitLabChange, Trimmed(Between(line, i, "{-", "-}")), 4)) continue;
-        if (rest.starts_with("^(") && see(Sign::RedditRaised, Between(line, i, "^(", ")"), 3)) continue;
-        if (rest[0] == '^' && before != '[' && before != ' ' && see(Sign::Superscript, Between(line, i, "^", "^", true), 2)) continue;
-        if (rest[0] == '~' && before != '~' && !rest.starts_with("~~") && Word(before) && see(Sign::Subscript, Between(line, i, "~", "~", true), 2)) continue;
-        if (rest[0] == '*' && !strong && Space(before) && i > 0 && see(Sign::SlackBold, Between(line, i, "*", "*"), 2)) continue;
+        if (rest.starts_with("[@") && rest.size() > 3 && Word(rest[2]) && marks.Find("]", i) != string_view::npos) counter.See(Sign::Citation);
+        if (rest.starts_with("==") && before != '=' && !rest.starts_with("===") && see(Sign::Highlight, Between(marks, i, "==", "=="), 4)) continue;
+        if (rest.starts_with("%%") && see(Sign::PercentComment, Trimmed(Between(marks, i, "%%", "%%")), 4)) continue;
+        if (rest.starts_with("||") && line.find('|') == i && see(Sign::BarSpoiler, Between(marks, i, "||", "||"), 4)) continue;
+        if (rest.starts_with(">!") && see(Sign::RedditSpoiler, Between(marks, i, ">!", "!<"), 4)) continue;
+        if (rest.starts_with("{+") && see(Sign::GitLabChange, Trimmed(Between(marks, i, "{+", "+}")), 4)) continue;
+        if (rest.starts_with("{-") && see(Sign::GitLabChange, Trimmed(Between(marks, i, "{-", "-}")), 4)) continue;
+        if (rest.starts_with("^(") && see(Sign::RedditRaised, Between(marks, i, "^(", ")"), 3)) continue;
+        if (rest[0] == '^' && before != '[' && before != ' ' && see(Sign::Superscript, Between(marks, i, "^", "^", true), 2)) continue;
+        if (rest[0] == '~' && before != '~' && !rest.starts_with("~~") && Word(before) && see(Sign::Subscript, Between(marks, i, "~", "~", true), 2)) continue;
+        if (rest[0] == '*' && !strong && Space(before) && i > 0 && see(Sign::SlackBold, Between(marks, i, "*", "*"), 2)) continue;
         if (rest[0] == '^' && before == ' ' && rest.size() > 3 && std::ranges::all_of(rest.substr(1), Word)) counter.See(Sign::BlockId);
         ++i;
     }
@@ -652,8 +686,9 @@ private:
     string Inline(string_view line, int depth) {
         if (depth > kDeepest) return string(line);
         string out;
+        Line marks(line);
         const auto inside = [&](string_view open, string_view close, string_view before, string_view after, std::size_t& i, bool oneWord = false) {
-            const string_view words = Between(line, i, open, close, oneWord);
+            const string_view words = Between(marks, i, open, close, oneWord);
             if (words.empty()) return false;
             out += string(before) + Inline(words, depth + 1) + string(after);
             i += open.size() + words.size() + close.size();
@@ -664,27 +699,27 @@ private:
             const string_view rest = line.substr(i);
             const char c = line[i], before = i ? line[i - 1] : ' ';
             if (slack_ && c == '<') {
-                const std::size_t end = rest.find('>'), bar = rest.find('|');
+                const std::size_t end = marks.Find(">", i), bar = marks.Find("|", i);
                 if (end != string_view::npos && bar < end) {
-                    out += "[" + string(rest.substr(bar + 1, end - bar - 1)) + "](" + Encoded(rest.substr(1, bar - 1)) + ")";
-                    i += end + 1;
+                    out += "[" + string(line.substr(bar + 1, end - bar - 1)) + "](" + Encoded(line.substr(i + 1, bar - i - 1)) + ")";
+                    i = end + 1;
                     continue;
                 }
             }
-            if (const std::size_t past = Skip(line, i)) {
+            if (const std::size_t past = Skip(marks, i)) {
                 out.append(line.substr(i, past - i));
                 i = past;
                 continue;
             }
             if (c == '!' && Has(Sign::Embed)) {
-                if (const string_view link = Between(line, i, "![[", "]]"); !link.empty()) {
+                if (const string_view link = Between(marks, i, "![[", "]]"); !link.empty()) {
                     out += Link(link, true);
                     i += link.size() + 5;
                     continue;
                 }
             }
             if (c == '[' && Has(Sign::WikiLink)) {
-                if (const string_view link = Between(line, i, "[[", "]]"); !link.empty() && link.find('[') == string_view::npos) {
+                if (const string_view link = Between(marks, i, "[[", "]]"); !link.empty() && link.find('[') == string_view::npos) {
                     out += Link(link, false);
                     i += link.size() + 4;
                     continue;
@@ -692,9 +727,9 @@ private:
             }
             if (c == '=' && Has(Sign::Highlight) && before != '=' && !rest.starts_with("===") && inside("==", "==", "<mark>", "</mark>", i)) continue;
             if (c == '%' && Has(Sign::PercentComment) && rest.starts_with("%%")) {
-                if (const std::size_t end = rest.find("%%", 2); end != string_view::npos) {
-                    out += Comment(Trimmed(rest.substr(2, end - 2)));
-                    i += end + 2;
+                if (const std::size_t end = marks.Find("%%", i + 2); end != string_view::npos) {
+                    out += Comment(Trimmed(line.substr(i + 2, end - i - 2)));
+                    i = end + 2;
                     continue;
                 }
             }
