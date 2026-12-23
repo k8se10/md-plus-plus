@@ -102,6 +102,24 @@ private:
     std::vector<std::pair<std::size_t, std::size_t>> cuts_;
 };
 
+// Where something comes next. Remembered, because looking again from every mark that
+// has no partner takes minutes on a large file.
+class Ahead {
+public:
+    Ahead(string_view text, string_view wanted) : text_(text), wanted_(wanted) {}
+    // From a place on, but not past end. Places must not go back.
+    std::size_t Find(std::size_t from, std::size_t end) {
+        if (!looked_ || (at_ != kNone && at_ < from)) at_ = text_.find(wanted_, from);
+        looked_ = true;
+        return at_ == kNone || at_ + wanted_.size() > end ? kNone : at_;
+    }
+
+private:
+    string_view text_, wanted_;
+    std::size_t at_ = 0;
+    bool looked_ = false;
+};
+
 struct Line {
     std::size_t begin = 0, end = 0; // Without its quote marks and indentation, and without the line break.
     std::size_t start = 0;          // With them.
@@ -357,6 +375,9 @@ private:
     // What stands between words.
     void Words(const Line& line) {
         std::string hopeless; // Marks without a partner ahead on this line.
+        partners_.clear();
+        loneTicks_.clear();
+        quotes_.fill({});
         for (std::size_t i = line.begin; i < line.end;) {
             const char c = text_[i];
             if (!Has("'[\"!%:`*_-+^?@~\\", c) || Closed(i)) {
@@ -401,13 +422,17 @@ private:
             ++tick;
         }
         const std::size_t run = std::min(rest.find_first_not_of('`', tick), rest.size()) - tick;
+        if (std::ranges::find(loneTicks_, run) != loneTicks_.end()) return i + tick + run;
         const std::string mark(run, '`');
         std::size_t end = rest.find(mark, tick + run);
         while (end != kNone && end + run < rest.size() && rest[end + run] == '`') { // A longer run is not the end.
             const std::size_t next = rest.find_first_not_of('`', end);
             end = next == kNone ? kNone : rest.find(mark, next);
         }
-        if (end == kNone) return i + tick + run;
+        if (end == kNone) {
+            loneTicks_.push_back(run);
+            return i + tick + run;
+        }
         const std::size_t after = end + run;
         if (run != 1 || end == tick + 1) return i + after;
         if (tick) {
@@ -426,31 +451,35 @@ private:
     std::size_t Quotes(string_view rest, std::size_t i) { // MediaWiki: '''bold'''
         const std::size_t count = std::min(rest.find_first_not_of('\''), rest.size());
         if ((count != 2 && count != 3 && count != 5) || count == rest.size() || rest[count] == ' ') return count;
-        for (std::size_t end = count; (end = rest.find("''", end)) != kNone;) {
+        auto& [looked, partner] = quotes_[count];
+        if (looked && partner == kNone) return count;
+        for (std::size_t end = looked && partner > i + count ? partner - i : count; (end = rest.find("''", end)) != kNone;) {
             const std::size_t closing = std::min(rest.find_first_not_of('\'', end), rest.size()) - end;
             if (closing == count || (count == 5 && closing == 3) || (closing == 5 && count != 5)) {
                 const std::size_t length = end + (closing == 5 ? count : closing);
+                looked = true, partner = i + end;
                 if (closing != count) return count; // Marks that cross; too unclear to touch.
                 Add(Markup::MediaWiki, i, i + length);
                 return count;
             }
             end += closing;
         }
+        looked = true, partner = kNone;
         return count;
     }
 
     std::size_t Brackets(string_view rest, std::size_t i) {
         if (rest.starts_with("[[")) {
-            const std::size_t end = rest.find("]]", 2);
-            if (end == kNone || end == 2 || Has(rest.substr(2, end - 2), '[') || (i > 0 && text_[i - 1] == '!') || rest.substr(end + 2).starts_with('(')) return 2;
+            const std::size_t closes = doubles_.Find(i + 2, i + rest.size()), end = closes - i;
+            if (closes == kNone || end == 2 || Has(rest.substr(2, end - 2), '[') || (i > 0 && text_[i - 1] == '!') || rest.substr(end + 2).starts_with('(')) return 2;
             const string_view target = rest.substr(2, end - 2);
             if (Has(target, '|') || target.starts_with("File:") || target.starts_with("Category:")) Add(Markup::MediaWiki, i, i + end + 2);
             else Ask(Bit(Markup::MediaWiki), i, i + end + 2);
             return end + 2;
         }
         if (rest.starts_with("[http://") || rest.starts_with("[https://") || rest.starts_with("[mailto:")) {
-            const std::size_t end = rest.find(']'), space = rest.find(' ');
-            if (end != kNone && space < end && !rest.substr(end + 1).starts_with('(') && !rest.substr(end + 1).starts_with('[')) {
+            const std::size_t closes = singles_.Find(i, i + rest.size()), end = closes - i;
+            if (closes != kNone && Has(rest.substr(0, end), ' ') && !rest.substr(end + 1).starts_with('(') && !rest.substr(end + 1).starts_with('[')) {
                 Add(Markup::MediaWiki, i, i + end + 1);
                 return end + 1;
             }
@@ -483,7 +512,8 @@ private:
             Add(Markup::Textile, i, i + end + 1);
             return end + 1;
         }
-        const std::size_t brace = rest.starts_with("%{") ? rest.find('}') : kNone, end = brace == kNone ? kNone : rest.find('%', brace + 2);
+        const std::size_t closes = rest.starts_with("%{") ? braces_.Find(i, i + rest.size()) : kNone, brace = closes == kNone ? kNone : closes - i;
+        const std::size_t end = brace == kNone ? kNone : rest.find('%', brace + 2);
         if (end == kNone || !Has(rest.substr(0, brace), ':')) return 1;
         Add(Markup::Textile, i, i + end + 1); // %{color:red}words%
         return brace + 1;
@@ -497,13 +527,16 @@ private:
         const bool same = rest[0] == '_' && count == 1; // Italic in both.
         if ((count != wanted && !(rest[0] == '_' && count == 2)) || same) return count;
         const string_view mark = rest.substr(0, count);
+        const auto found = [&](std::size_t end) { // What closes this one also closes those between.
+            partners_[rest[0]] = i + end;
+            Ask(Bit(Markup::Textile), i, i + end + count);
+            return rest[0] == '@' ? end + count : count;
+        };
+        if (const auto known = partners_.find(rest[0]); known != partners_.end() && known->second > i + count) return found(known->second - i);
         for (std::size_t end = count; (end = rest.find(mark, end + 1)) != kNone;) {
             const std::size_t closing = std::min(rest.find_first_not_of(rest[0], end), rest.size()) - end;
             const bool closes = closing == count && rest[end - 1] != ' ' && (end + count == rest.size() || !IsWord(rest[end + count]) || rest[0] == '^' || rest[0] == '~');
-            if (closes && !Closed(i + end) && !code_.IsCode(i + end)) {
-                Ask(Bit(Markup::Textile), i, i + end + count);
-                return rest[0] == '@' ? end + count : count;
-            }
+            if (closes && !Closed(i + end) && !code_.IsCode(i + end)) return found(end);
             end += closing - 1;
         }
         hopeless += rest[0];
@@ -552,6 +585,11 @@ private:
     markdown::CodeMap code_;
     std::vector<Line> lines_;
     std::size_t tableEnd_ = 0; // The line of the next "|}".
+    Ahead doubles_{text_, "]]"}, singles_{text_, "]"}, braces_{text_, "}"};
+    // On the line being read: where a mark's partner is, and which have none.
+    std::map<char, std::size_t> partners_;
+    std::vector<std::size_t> loneTicks_;
+    std::array<std::pair<bool, std::size_t>, 6> quotes_{}; // By length: whether it was looked for, and where it is.
     std::vector<Range> closed_; // Where nothing starts.
     std::array<std::vector<std::size_t>, kMarkups> signs_; // Where each language is clearly used.
     std::vector<MixedPart> parts_;

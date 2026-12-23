@@ -145,6 +145,7 @@ static void Growth() {
     const auto time = [](const std::string& piece, std::size_t size) {
         std::string text;
         while (text.size() < size) text += piece;
+        if (piece == "*a ") text += "x*"; // Closes them all.
         double best = 1e9;
         for (int i = 0; i < 3; ++i) {
             const auto start = std::chrono::steady_clock::now();
@@ -153,7 +154,7 @@ static void Growth() {
         }
         return best;
     };
-    for (const std::string piece : {"'''x''' ", ":sup:`2`", "\"a\":/b ", "!a.png!", " <u>`_", "[quote]x[/quote] ", "{|\n", "> '''x''' ", "]("}) {
+    for (const std::string piece : {"'''x''' ", ":sup:`2`", "\"a\":/b ", "!a.png!", " <u>`_", "[quote]x[/quote] ", "{|\n", "> '''x''' ", "](", "[b][", "[[]", "\\``", "\\'''", "%{", "[http://a ", "*a "}) {
         const double small = time(piece, 100000), large = time(piece, 400000);
         if (large > 9 * small && large > 100) Equal("grows too fast: " + std::to_string(small) + " to " + std::to_string(large) + " ms", piece, "");
     }

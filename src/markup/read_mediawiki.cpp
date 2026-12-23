@@ -51,6 +51,7 @@ std::string InlineHtml(std::string_view text, int depth) {
     std::string out;
     bool bold = false, italic = false;
     int unclosed = 0; // Each failed search looks far ahead, so stop after a few.
+    std::size_t bracket = 0; // The next end of an outside link, or of the line.
     for (std::size_t i = 0; i < text.size();) {
         const std::string_view rest = text.substr(i);
         if (rest.starts_with("''")) {
@@ -87,8 +88,9 @@ std::string InlineHtml(std::string_view text, int depth) {
             ++unclosed;
         }
         if (rest.starts_with("[http") || rest.starts_with("[mailto:")) {
-            const std::size_t end = rest.find_first_of("]\n");
-            if (end != std::string_view::npos && rest[end] == ']') {
+            if (bracket <= i) bracket = std::min(text.find_first_of("]\n", i), text.size());
+            const std::size_t end = bracket - i;
+            if (bracket < text.size() && text[bracket] == ']') {
                 const std::string_view inner = rest.substr(1, end - 1);
                 const std::size_t space = std::min(inner.find(' '), inner.size());
                 const std::string_view label = space < inner.size() ? inner.substr(space + 1) : inner;
