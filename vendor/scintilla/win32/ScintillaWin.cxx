@@ -904,6 +904,18 @@ void ScintillaWin::CreateRenderTarget() {
 	// Create a Direct2D render target.
 
 	if (technology == Technology::DirectWriteDC) {
+		// MD++: the window's owner may show what a graphics card drew. It gives the
+		// context a target of its own and answers 1.
+		if (device.pDirect3DDevice && FAILED(device.pDirect3DDevice->GetDeviceRemovedReason())) {
+			device.Release();
+		}
+		if (::SendMessage(hw, WM_APP + 0x102, 0, 0) && SUCCEEDED(Create3D()) &&
+			SUCCEEDED(device.pDirect2DDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, targets.pDeviceContext.ReleaseAndGetAddressOf()))) {
+			if (::SendMessage(hw, WM_APP + 0x102, reinterpret_cast<WPARAM>(targets.pDeviceContext.Get()), reinterpret_cast<LPARAM>(device.pDirect3DDevice.Get()))) {
+				return;
+			}
+			targets.Release();
+		}
 		const D2D1_RENDER_TARGET_PROPERTIES drtp = D2D1::RenderTargetProperties(
 			D2D1_RENDER_TARGET_TYPE_DEFAULT,
 			{ DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE },

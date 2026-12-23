@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,13 +15,19 @@
 #include <vector>
 
 #include "../platform/win32.h"
+#include "glass_look.h"
 #include "markdown_edits.h"
 #include "markup_colors.h"
 #include "text_file.h"
 
 struct SCNotification;
 
+struct ID2D1DeviceContext;
+struct ID3D11Device;
+
 namespace mdpp::editor {
+
+class GpuSurface;
 
 struct Palette {
     COLORREF page, text, muted, caret, selection, currentLine, code; // code: behind it.
@@ -73,6 +80,8 @@ private:
 
 class EditorView {
 public:
+    EditorView();
+    ~EditorView();
     static bool RegisterWindowClass(HINSTANCE instance);
     static void UnregisterWindowClass();
 
@@ -173,7 +182,9 @@ public:
     void Zoom(int steps); // 0 resets.
     // Draws into memory and lets show change the pixels before they reach the
     // window; empty draws directly. The pixels are drawn on the palette's page.
-    void SetFilter(std::function<void(std::uint32_t* pixels, std::size_t count)> show);
+    // pixels does glass' work where the graphics card cannot, or is not to (gpu).
+    void SetGlass(const Glass& glass, bool gpu, std::function<void(std::uint32_t* pixels, std::size_t count)> pixels);
+    void SetSolid();
     void ApplyTheme(const Palette& palette, UINT dpi);
     void UpdateLineNumberWidth();
 
@@ -187,6 +198,15 @@ private:
 
     HWND window_ = nullptr;
     static LRESULT CALLBACK Surface(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR self);
+    bool BeginSurface(); // A bitmap to draw on, unless the graphics card has its own.
+    bool OfferGpu(ID2D1DeviceContext* drawing, ID3D11Device* device);
+    void EndSurface(HDC dc, const RECT& drawn);
+    void DropGpu(bool forGood);
+    Glass glass_;
+    bool gpuWanted_ = false;
+    bool redraw_ = false; // The surface is new and empty.
+    std::unique_ptr<GpuSurface> gpu_;
+    int gpuLosses_ = 0;
     std::function<void(std::uint32_t*, std::size_t)> filter_;
     std::uint32_t* pixels_ = nullptr;
     SIZE surfaceSize_{};

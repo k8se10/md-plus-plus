@@ -35,6 +35,7 @@ Settings::Settings() : file_(platform::RoamingFolder() + kFileName) {
         else if (key == L"wrap") wrap = value == L"1";
         else if (key == L"whitespace") whitespace = value == L"1";
         else if (key == L"guide") guide = value == L"1";
+        else if (key == L"gpu") gpu = value == L"1";
         else if (key == L"history") history = value == L"1";
         else if (key == L"session") session = value == L"1";
         else if (key == L"ai") ai = value == L"1";
@@ -79,7 +80,7 @@ void Settings::SaveWindow(HWND window) {
 }
 
 void Settings::Save() const {
-    std::wstring text = L"wrap=" + std::to_wstring(wrap) + L"\nwhitespace=" + std::to_wstring(whitespace) + L"\nguide=" + std::to_wstring(guide) + L"\nhistory=" + std::to_wstring(history) + L"\nsession=" + std::to_wstring(session) + L"\nai=" + std::to_wstring(ai) + L"\ntint=" + std::to_wstring(tint) + L"\ntheme=" + std::to_wstring(theme) + L"\nmaximized=" +
+    std::wstring text = L"wrap=" + std::to_wstring(wrap) + L"\nwhitespace=" + std::to_wstring(whitespace) + L"\nguide=" + std::to_wstring(guide) + L"\ngpu=" + std::to_wstring(gpu) + L"\nhistory=" + std::to_wstring(history) + L"\nsession=" + std::to_wstring(session) + L"\nai=" + std::to_wstring(ai) + L"\ntint=" + std::to_wstring(tint) + L"\ntheme=" + std::to_wstring(theme) + L"\nmaximized=" +
                         std::to_wstring(maximized_) + L"\nwindow=" + std::to_wstring(window_.left) + L" " + std::to_wstring(window_.top) +
                         L" " + std::to_wstring(window_.right) + L" " + std::to_wstring(window_.bottom) + L"\n";
     text += L"pictures=" + std::to_wstring(pictures) + L"\nupdates=" + std::to_wstring(updates) + L"\ntour=" + std::to_wstring(tour) + L"\nskip=" + std::to_wstring(skippedVersion) + L"\nstatus=" + versionStatus + L"\n";

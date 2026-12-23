@@ -3,6 +3,13 @@
 - `editor_view`: the only code that talks to Scintilla. One view, and one
   Scintilla document per tab. Files packed in an `.mdp` are hidden lines at the end;
   searching, formatting and the caret stop before them.
+- `gpu_surface`, `gpu_*.hlsl`: the editor's text on glass, drawn and tinted by the graphics
+  card and shown with DirectComposition. `EditorView` does the same on the processor when
+  there is no card, after five lost ones, over remote desktop, or with `gpu=0` in
+  `settings.ini`. The shader and `TintPixels` in `ui/glass.cpp` must stay the same;
+  `glass_test` compares them for every colour, and `graphics` in `app_test.py` compares
+  pictures of the real app. With solid colours Scintilla draws straight to the window,
+  also with the card.
 - `text_file`: encoding detection, exact round trips and safe saving. Saving
   writes a temporary file, copies the old file's permissions and streams to it,
   then renames once. `ReplaceFile` is not used: if the app is killed during it,

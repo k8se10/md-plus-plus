@@ -1,4 +1,4 @@
-# Builds the vendored Scintilla and Lexilla sources, unmodified, as static
+# Builds the vendored Scintilla and Lexilla sources (see README.md) as static
 # libraries. Kept outside their folders so those stay byte-exact.
 file(GLOB SCINTILLA_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/scintilla/src/*.cxx"

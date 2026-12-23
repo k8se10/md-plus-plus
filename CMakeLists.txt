@@ -120,6 +120,16 @@ target_link_libraries(mdpp-mcp PRIVATE mdpp_platform)
 
 target_link_libraries(mdpp_formats PUBLIC mdpp_platform mdpp_core)
 
+# The editor's text on glass, drawn by the graphics card.
+add_library(mdpp_gpu STATIC src/editor/gpu_surface.cpp src/editor/gpu_tint.hlsl src/editor/gpu_vertex.hlsl)
+set(MDPP_SHADERS "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+file(MAKE_DIRECTORY "${MDPP_SHADERS}")
+set_source_files_properties(src/editor/gpu_tint.hlsl PROPERTIES VS_SHADER_TYPE Pixel VS_SHADER_VARIABLE_NAME kTintShader VS_SHADER_OUTPUT_HEADER_FILE "${MDPP_SHADERS}/gpu_tint.h")
+set_source_files_properties(src/editor/gpu_vertex.hlsl PROPERTIES VS_SHADER_TYPE Vertex VS_SHADER_VARIABLE_NAME kVertexShader VS_SHADER_OUTPUT_HEADER_FILE "${MDPP_SHADERS}/gpu_vertex.h")
+set_source_files_properties(src/editor/gpu_tint.hlsl src/editor/gpu_vertex.hlsl PROPERTIES VS_SHADER_MODEL 4.0 VS_SHADER_ENTRYPOINT main)
+target_include_directories(mdpp_gpu PRIVATE "${MDPP_SHADERS}")
+target_link_libraries(mdpp_gpu PUBLIC mdpp_platform d3d11 dcomp dxgi)
+
 add_executable(mdpp WIN32
     src/main.cpp
     src/mdpp.manifest
@@ -155,7 +165,7 @@ add_executable(mdpp WIN32
     src/ui/web_view.cpp
     src/mdpp.rc)
 target_include_directories(mdpp PRIVATE vendor/webview2)
-target_link_libraries(mdpp PRIVATE mdpp_formats scintilla lexilla comctl32 comdlg32 dwmapi gdiplus shlwapi user32 uxtheme)
+target_link_libraries(mdpp PRIVATE mdpp_formats mdpp_gpu scintilla lexilla comctl32 comdlg32 dwmapi gdiplus shlwapi user32 uxtheme)
 # The rendered view's page is compiled in; rebuild when any part changes.
 set_source_files_properties(src/mdpp.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.html;${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/viewer.css;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame-run.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-renderer.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-worker.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-core.js")

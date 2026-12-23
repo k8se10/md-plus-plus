@@ -24,10 +24,12 @@ git submodule update --init --recursive
 
 ## scintilla/ and lexilla/
 
-**Status: vendored; Scintilla has one change of ours.** In
+**Status: vendored; Scintilla has two changes of ours.** In
 `scintilla/win32/ScintillaWin.cxx`, `WndPaint` and `FullPaint` ask their window for a
 surface to draw on (`WM_APP + 0x100`) and hand it back when done (`WM_APP + 0x101`).
-MD++ uses it to put text on glass; without an answer nothing changes. Look for
+`CreateRenderTarget` first offers it the graphics card's drawing context
+(`WM_APP + 0x102`; asked once without one, to learn whether it is wanted).
+MD++ uses this to put text on glass; without an answer nothing changes. Look for
 `MD++:` and repeat it when updating. The editing component and its language
 highlighters, copied from the official release archives. The licence is in each
 folder's `License.txt`.

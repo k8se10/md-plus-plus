@@ -352,8 +352,8 @@ void MainWindow::ShowTint(int tint) {
     ThemeFrame(window_, true);
     const bool glass = HasGlass(window_);
     if (IsWindowVisible(window_)) WakeGlass(window_);
-    if (glass) editor_.SetFilter([page = theme.page, tint = PageTint()](std::uint32_t* pixels, std::size_t count) { TintPixels(pixels, count, page, tint); });
-    else editor_.SetFilter({});
+    if (glass) editor_.SetGlass({theme.page, PageTint()}, settings_.gpu, [page = theme.page, tint = PageTint()](std::uint32_t* pixels, std::size_t count) { TintPixels(pixels, count, page, tint); });
+    else editor_.SetSolid();
     web_.SetTheme(theme.dark, theme.page, glass ? PageTint() : kSolid);
     RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 }
@@ -901,7 +901,10 @@ void MainWindow::UpdateStatus() {
         !tab.type.type.empty() ? DescribeType(tab.type) : IsMdp(NameOf(tab)) && IsMarkdown(tab) ? DescribeVersion(tab.type) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
         editor::DescribeLineEnding(tab.format),
         editor::DescribeEncoding(tab.format)};
-    for (int i = 0; i < kStatusParts; ++i) SendMessageW(status_, SB_SETTEXTW, i, reinterpret_cast<LPARAM>(texts[i].c_str()));
+    statusTexts_.resize(kStatusParts);
+    for (int i = 0; i < kStatusParts; ++i) { // Each one is drawn at once, and most stay the same from key to key.
+        if (statusTexts_[i] != texts[i]) SendMessageW(status_, SB_SETTEXTW, i, reinterpret_cast<LPARAM>((statusTexts_[i] = texts[i]).c_str()));
+    }
 }
 
 bool MainWindow::ConfirmClose(std::size_t index) {

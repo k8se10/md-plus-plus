@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "../platform/win32.h"
+#include "gpu_surface.h"
 
 namespace mdpp::editor {
 namespace {
@@ -38,6 +39,10 @@ std::string EditorFont() {
     return platform::ToUtf8(found ? kFont : kFallbackFont);
 }
 
+// The first three come from our change to Scintilla; see vendor/README.md.
+constexpr UINT kBegin = WM_APP + 0x100, kEnd = WM_APP + 0x101, kOffer = WM_APP + 0x102, kGpuLost = WM_APP + 0x103;
+constexpr int kMostLosses = 5; // Of the graphics card. Then the processor draws until the next start.
+
 int EolMode(LineEnding ending) {
     return ending == LineEnding::CrLf ? SC_EOL_CRLF : ending == LineEnding::Lf ? SC_EOL_LF : SC_EOL_CR;
 }
@@ -62,6 +67,9 @@ TextBuffer& TextBuffer::operator=(TextBuffer&& other) noexcept {
 TextBuffer::~TextBuffer() {
     if (document_ && IsWindow(view_->window_)) view_->Send(SCI_RELEASEDOCUMENT, 0, document_);
 }
+
+EditorView::EditorView() = default;
+EditorView::~EditorView() = default;
 
 bool EditorView::RegisterWindowClass(HINSTANCE instance) { return Scintilla_RegisterClasses(instance) != 0; }
 void EditorView::UnregisterWindowClass() { Scintilla_ReleaseResources(); }
@@ -696,51 +704,115 @@ void EditorView::Zoom(int steps) {
     UpdateLineNumberWidth();
 }
 
-void EditorView::SetFilter(std::function<void(std::uint32_t*, std::size_t)> show) {
-    const bool had = static_cast<bool>(filter_), has = static_cast<bool>(show);
-    filter_ = std::move(show);
-    if (had != has) {
+void EditorView::SetGlass(const Glass& glass, bool gpu, std::function<void(std::uint32_t*, std::size_t)> pixels) {
+    const bool had = static_cast<bool>(filter_), other = gpu != gpuWanted_;
+    filter_ = std::move(pixels);
+    glass_ = glass;
+    gpuWanted_ = gpu;
+    if (!had) {
+        SetWindowSubclass(window_, Surface, 0, reinterpret_cast<DWORD_PTR>(this));
         // Only this kind draws on a surface of ours. Coloured edges need a solid background.
-        Send(SCI_SETTECHNOLOGY, has ? SC_TECHNOLOGY_DIRECTWRITEDC : SC_TECHNOLOGY_DIRECTWRITE);
-        Send(SCI_SETFONTQUALITY, has ? SC_EFF_QUALITY_ANTIALIASED : SC_EFF_QUALITY_DEFAULT);
-        if (has) SetWindowSubclass(window_, Surface, 0, reinterpret_cast<DWORD_PTR>(this));
-        else RemoveWindowSubclass(window_, Surface, 0);
+        Send(SCI_SETTECHNOLOGY, SC_TECHNOLOGY_DIRECTWRITEDC);
+        Send(SCI_SETFONTQUALITY, SC_EFF_QUALITY_ANTIALIASED);
+    } else if (other) {
+        DropGpu(!gpu);
     }
     InvalidateRect(window_, nullptr, FALSE);
 }
 
-// The two messages come from our change to Scintilla; see vendor/README.md.
+void EditorView::SetSolid() {
+    if (!filter_) return;
+    filter_ = {};
+    gpu_.reset();
+    Send(SCI_SETTECHNOLOGY, SC_TECHNOLOGY_DIRECTWRITE);
+    Send(SCI_SETFONTQUALITY, SC_EFF_QUALITY_DEFAULT);
+    RemoveWindowSubclass(window_, Surface, 0);
+    InvalidateRect(window_, nullptr, FALSE);
+}
+
+// Scintilla starts again with a new surface. Not while it is painting.
+void EditorView::DropGpu(bool forGood) {
+    if (forGood) gpuWanted_ = false;
+    gpu_.reset();
+    Send(SCI_SETTECHNOLOGY, SC_TECHNOLOGY_DIRECTWRITE);
+    Send(SCI_SETTECHNOLOGY, SC_TECHNOLOGY_DIRECTWRITEDC);
+}
+
+bool EditorView::BeginSurface() {
+    RECT client;
+    GetClientRect(window_, &client);
+    if (client.right <= 0 || client.bottom <= 0) return false;
+    if (!surfaceDc_) surfaceDc_.reset(CreateCompatibleDC(nullptr));
+    if (gpu_) {
+        if (gpu_->Size().cx == client.right && gpu_->Size().cy == client.bottom) return true;
+        redraw_ = true;
+        if (gpu_->Resize({client.right, client.bottom})) return true;
+        PostMessageW(window_, kGpuLost, 0, 0);
+        return true;
+    }
+    if (surface_ && surfaceSize_.cx == client.right && surfaceSize_.cy == client.bottom) return true;
+    BITMAPINFO info{{sizeof(BITMAPINFOHEADER), client.right, -client.bottom, 1, 32, BI_RGB}, {}};
+    void* bits = nullptr;
+    platform::UniqueGdi<HBITMAP> next(CreateDIBSection(surfaceDc_.get(), &info, DIB_RGB_COLORS, &bits, nullptr, 0));
+    if (!next) return false;
+    SelectObject(surfaceDc_.get(), next.get());
+    surface_ = std::move(next); // The old one is no longer selected.
+    pixels_ = static_cast<std::uint32_t*>(bits);
+    surfaceSize_ = {client.right, client.bottom};
+    redraw_ = true;
+    return true;
+}
+
+bool EditorView::OfferGpu(ID2D1DeviceContext* drawing, ID3D11Device* device) {
+    if (!gpuWanted_ || !drawing) return gpuWanted_;
+    RECT client;
+    GetClientRect(window_, &client);
+    gpu_ = std::make_unique<GpuSurface>();
+    if (!gpu_->Create(window_, device, drawing, {client.right, client.bottom})) {
+        gpu_.reset();
+        gpuWanted_ = false;
+        return false;
+    }
+    redraw_ = true;
+    surfaceDc_.reset(); // Not needed any more; the bitmap can go once nothing holds it.
+    surface_.reset();
+    return true;
+}
+
+void EditorView::EndSurface(HDC dc, const RECT& drawn) {
+    // Only a part was drawn on a surface that is new: once more, all of it.
+    RECT client;
+    GetClientRect(window_, &client);
+    if (std::exchange(redraw_, false) && !EqualRect(&drawn, &client)) InvalidateRect(window_, nullptr, FALSE);
+    if (gpu_) {
+        PatBlt(dc, drawn.left, drawn.top, drawn.right - drawn.left, drawn.bottom - drawn.top, BLACKNESS); // Clear glass below it.
+        if (!gpu_->Show(glass_)) PostMessageW(window_, kGpuLost, 0, 0);
+        return;
+    }
+    RECT box = drawn;
+    const RECT all{0, 0, surfaceSize_.cx, surfaceSize_.cy};
+    if (!IntersectRect(&box, &box, &all)) return;
+    GdiFlush();
+    const auto width = static_cast<std::size_t>(box.right - box.left);
+    for (LONG y = box.top; y < box.bottom; ++y) filter_(pixels_ + static_cast<std::size_t>(y) * static_cast<std::size_t>(all.right) + box.left, width);
+    BitBlt(dc, box.left, box.top, box.right - box.left, box.bottom - box.top, surfaceDc_.get(), box.left, box.top, SRCCOPY);
+}
+
 LRESULT CALLBACK EditorView::Surface(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR self) {
-    constexpr UINT kBegin = WM_APP + 0x100, kEnd = WM_APP + 0x101;
     auto& view = *reinterpret_cast<EditorView*>(self);
-    if (message == kBegin) {
-        RECT client;
-        GetClientRect(window, &client);
-        if (client.right <= 0 || client.bottom <= 0) return 0;
-        if (!view.surfaceDc_) view.surfaceDc_.reset(CreateCompatibleDC(nullptr));
-        if (!view.surface_ || view.surfaceSize_.cx != client.right || view.surfaceSize_.cy != client.bottom) {
-            BITMAPINFO info{{sizeof(BITMAPINFOHEADER), client.right, -client.bottom, 1, 32, BI_RGB}, {}};
-            void* bits = nullptr;
-            platform::UniqueGdi<HBITMAP> next(CreateDIBSection(view.surfaceDc_.get(), &info, DIB_RGB_COLORS, &bits, nullptr, 0));
-            if (!next) return 0;
-            SelectObject(view.surfaceDc_.get(), next.get());
-            view.surface_ = std::move(next); // The old one is no longer selected.
-            view.pixels_ = static_cast<std::uint32_t*>(bits);
-            view.surfaceSize_ = {client.right, client.bottom};
-        }
-        return reinterpret_cast<LRESULT>(view.surfaceDc_.get());
-    }
-    if (message == kEnd) {
-        RECT box = *reinterpret_cast<const RECT*>(l);
-        const RECT all{0, 0, view.surfaceSize_.cx, view.surfaceSize_.cy};
-        if (!IntersectRect(&box, &box, &all)) return 0;
-        GdiFlush();
-        const auto width = static_cast<std::size_t>(box.right - box.left);
-        for (LONG y = box.top; y < box.bottom; ++y) view.filter_(view.pixels_ + static_cast<std::size_t>(y) * static_cast<std::size_t>(all.right) + box.left, width);
-        BitBlt(reinterpret_cast<HDC>(w), box.left, box.top, box.right - box.left, box.bottom - box.top, view.surfaceDc_.get(), box.left, box.top, SRCCOPY);
+    switch (message) {
+    case kBegin: return view.BeginSurface() ? reinterpret_cast<LRESULT>(view.surfaceDc_.get()) : 0;
+    case kOffer: return view.OfferGpu(reinterpret_cast<ID2D1DeviceContext*>(w), reinterpret_cast<ID3D11Device*>(l));
+    case kEnd: view.EndSurface(reinterpret_cast<HDC>(w), *reinterpret_cast<const RECT*>(l)); return 0;
+    case kGpuLost:
+        if (view.gpu_) view.DropGpu(++view.gpuLosses_ > kMostLosses);
         return 0;
+    case WM_NCDESTROY:
+        view.gpu_.reset();
+        RemoveWindowSubclass(window, Surface, 0);
+        break;
+    default: break;
     }
-    if (message == WM_NCDESTROY) RemoveWindowSubclass(window, Surface, 0);
     return DefSubclassProc(window, message, w, l);
 }
 

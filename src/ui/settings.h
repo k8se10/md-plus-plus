@@ -21,6 +21,7 @@ public:
     bool whitespace = false;
     bool history = true;
     bool session = true; // Bring back what was open, unsaved text included.
+    bool gpu = true;   // The graphics card draws the editor's text on glass. Only in the file, for a bad driver.
     bool guide = true; // The command deck.
     bool ai = false;   // AI applications may connect. Each document still needs its own yes.
     bool pictures = false;     // Load pictures from the web without asking.

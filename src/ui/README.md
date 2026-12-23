@@ -25,7 +25,7 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
 - `theme`: every colour. Add colours there, not in the controls. `painter` has
   the drawing helpers and fonts.
 - `glass`: transparency. Everything is drawn on a solid colour as before, and the
-  last step in `Painter` (or `EditorView::SetFilter` for the editor) turns that
+  last step in `Painter` (or `EditorView::SetGlass` for the editor) turns that
   colour into tinted glass over Windows' own blur. So draw through `Painter`: plain
   GDI leaves holes in the glass. `KeepSolid` is for standard text boxes.
 - `tab_strip`, `status_bar`: standard Windows controls with their painting

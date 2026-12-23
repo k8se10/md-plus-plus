@@ -122,8 +122,7 @@ add_test(NAME gfm_pathological
         --program "$<TARGET_FILE:cmark-gfm>")
 
 add_executable(glass_test glass_test.cpp ${CMAKE_SOURCE_DIR}/src/ui/glass.cpp)
-target_compile_definitions(glass_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(glass_test PRIVATE dwmapi user32 advapi32)
+target_link_libraries(glass_test PRIVATE mdpp_gpu dwmapi user32 advapi32)
 add_test(NAME glass COMMAND glass_test)
 
 add_executable(document_type_test document_type_test.cpp)

@@ -254,6 +254,7 @@ private:
     HWND window_ = nullptr;
     HWND tabControl_ = nullptr;
     HWND status_ = nullptr;
+    std::vector<std::wstring> statusTexts_; // On it now.
     CommandDeck deck_;
     KeyBubble bubble_;
     ULONGLONG altSince_ = 0;

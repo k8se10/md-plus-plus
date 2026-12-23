@@ -7,6 +7,7 @@ import ctypes
 import os
 import json
 import pathlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1890,6 +1891,99 @@ def beside_the_window(exe, data, root):
     check("closes with work under way", app.close() == 0)
 
 
+def pixels(app, size):
+    """The editor as it is on screen: its colours, a byte each."""
+    gdi32 = ctypes.WinDLL("gdi32")
+    for name in ("CreateCompatibleDC", "CreateDIBSection", "SelectObject"):
+        getattr(gdi32, name).restype = ctypes.c_void_p
+    left, top = wintypes.RECT(), wintypes.POINT()
+    user32.GetWindowRect(wintypes.HWND(app.window), ctypes.byref(left))
+    user32.ClientToScreen(wintypes.HWND(app.editor), ctypes.byref(top))
+    wide, high = left.right - left.left, left.bottom - left.top
+    head = struct.pack("<IiiHHIIiiII", 40, wide, -high, 1, 32, 0, 0, 0, 0, 0, 0)
+    dc, bits = ctypes.c_void_p(gdi32.CreateCompatibleDC(None)), ctypes.c_void_p()
+    bitmap = ctypes.c_void_p(gdi32.CreateDIBSection(dc, head, 0, ctypes.byref(bits), None, 0))
+    gdi32.SelectObject(dc, bitmap)
+    user32.PrintWindow(wintypes.HWND(app.window), dc, 2)
+    whole = ctypes.string_at(bits, wide * high * 4)
+    gdi32.DeleteDC(dc)
+    gdi32.DeleteObject(bitmap)
+    x, y = top.x - left.left, top.y - left.top
+    return b"".join(whole[(row * wide + x) * 4:(row * wide + x + size[0]) * 4] for row in range(y, y + size[1]))
+
+
+def graphics(exe, data, root):
+    """The graphics card and the processor draw the same text on glass, whatever happens to the window or the card."""
+    GPU_LOST = 0x8000 + 0x103
+    text = root / "drawn.mdp"
+    text.write_bytes(VERSION + b"".join(b"# Heading %d\n\nSome **bold**, *slanted* and `code`, <!--mdp color=red-->red<!--/mdp--> and [a link](b.md).\n\n" % i for i in range(300)))
+
+    def begin(gpu):
+        own = root / f"graphics {gpu}"
+        own.mkdir()
+        # Nearly solid, so that what lies behind the window does not count.
+        (own / "settings.ini").write_text(f"session=0\nupdates=0\ntour=99\ntheme=2\ntint=99\ngpu={gpu}\nedit.Markdown=keep\n")
+        app = App(exe, own, [text])
+        app.rendered()
+        app.command(TOGGLE_VIEW)
+        return app
+
+    apps = [begin(1), begin(0)]
+    sizes = []
+
+    def resize(wide, high):
+        for app in apps:
+            user32.SetWindowPos(wintypes.HWND(app.window), None, 40, 40, wide, high, 0x14)
+        sizes[:] = [size_of(app.editor) for app in apps]
+
+    def same(what):
+        for app in apps:
+            user32.UpdateWindow(wintypes.HWND(app.editor))
+
+        def differ():
+            inner = (sizes[0][0] - 24, sizes[0][1])
+            one, two = (pixels(app, inner) for app in apps)
+            far = sum(1 for a, b in zip(one[::7], two[::7]) if abs(a - b) > 24)
+            return far / (len(one) / 7), len(set(one[::7]))
+
+        result = [1, 0]
+
+        def close():
+            result[:] = differ()
+            return result[0] < 0.002 and result[1] > 20
+
+        check(f"same picture {what}: {result}", wait(close, 5))
+
+    resize(1100, 700)
+    same("at first")
+    for app in apps:
+        app.sci(2168, 0, 40)  # SCI_LINESCROLL
+    same("after scrolling")
+    for step in range(60):
+        resize(500 + step * 37 % 900, 300 + step * 53 % 600)
+    resize(1000, 640)
+    same("after resizing")
+    for _ in range(3):  # As if the driver had been restarted.
+        user32.SendMessageW(wintypes.HWND(apps[0].editor), GPU_LOST, 0, 0)
+        same("after the card was lost")
+    for _ in range(4):  # Once too often: from here the processor draws.
+        user32.SendMessageW(wintypes.HWND(apps[0].editor), GPU_LOST, 0, 0)
+    same("without the card")
+    for app in apps:
+        app.type("typed words")
+    same("after typing")
+    for app in apps:
+        app.command(UNDO)
+        app.command(TOGGLE_VIEW)
+        app.rendered()
+        app.command(TOGGLE_VIEW)
+    same("after View")
+    for app in apps:
+        while "*" in app.title()[:1]:
+            app.command(UNDO)
+        check("closes after drawing", app.close() == 0)
+
+
 def app_status(app, part):
     """The text of one part of the status bar, read in the app's own memory."""
     bar = user32.GetDlgItem(app.window, 2)
@@ -1998,6 +2092,7 @@ def main():
         markdown_variants(exe, data, root, shots)
         mixed_languages(exe, data, root, shots)
         beside_the_window(exe, data, root)
+        graphics(exe, data, root)
         packed_files(exe, data, root, shots)
         second_launch(exe, data, root)
         small_commands(exe, data, root)
