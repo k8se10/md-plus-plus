@@ -1,5 +1,6 @@
 // Other markup languages in the middle of MDP: what is found, what is guessed and what
 // becomes of it.
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <iterator>
@@ -63,6 +64,7 @@ static void Nested() {
     Equal("in a quote", Applied("> h2. Title\n> words\n"), "> ## Title\n>\n> words\n");
     Equal("a list in a quote", Applied("> [list]\n> [*]One\n> [*]Two\n> [/list]\n"), "> - One\n> - Two\n");
     Equal("in a list", Applied("- [b]a[/b]\n- '''b'''\n"), "- **a**\n- **b**\n");
+    Equal("blocks on one line", Applied("[quote]a[/quote] [quote]b[/quote] [quote]c[/quote] [quote]d[/quote] [quote]e[/quote] [quote]f[/quote] g\n"), "> a\n\n> b\n\n> c\n\n> d\n\n> e\n\n> f\n\ng\n");
     Equal("a fence inside", Applied("[spoiler]\n```\ncode\n```\n[/spoiler]\n"), "<details>\n<summary>Spoiler</summary>\n\n```\ncode\n```\n\n</details>\n");
 }
 
@@ -137,6 +139,26 @@ static void Hostile() {
     }
 }
 
+// Four times the text may take about four times as long. Sixteen means that every mark
+// goes over the whole line or document again, which freezes the app on large files.
+static void Growth() {
+    const auto time = [](const std::string& piece, std::size_t size) {
+        std::string text;
+        while (text.size() < size) text += piece;
+        double best = 1e9;
+        for (int i = 0; i < 3; ++i) {
+            const auto start = std::chrono::steady_clock::now();
+            Applied(text);
+            best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        }
+        return best;
+    };
+    for (const std::string piece : {"'''x''' ", ":sup:`2`", "\"a\":/b ", "!a.png!", " <u>`_", "[quote]x[/quote] ", "{|\n", "> '''x''' "}) {
+        const double small = time(piece, 100000), large = time(piece, 400000);
+        if (large > 9 * small && large > 100) Equal("grows too fast: " + std::to_string(small) + " to " + std::to_string(large) + " ms", piece, "");
+    }
+}
+
 int main(int count, char** arguments) {
     if (count > 2) { // Each file: its parts, and how long finding them took.
         for (int i = 2; i < count; ++i) {
@@ -159,6 +181,7 @@ int main(int count, char** arguments) {
     Choices();
     Whole();
     Hostile();
+    Growth();
     std::cout << (failures ? std::to_string(failures) + " failure(s)\n" : "All passed\n");
     return failures ? 1 : 0;
 }

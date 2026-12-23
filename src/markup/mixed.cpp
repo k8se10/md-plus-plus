@@ -294,9 +294,11 @@ private:
             }
         }
         if (words.starts_with("{|")) {
-            std::size_t end = at + 1;
-            while (end < lines_.size() && !Words(end).starts_with("|}") && end - at < 5000) ++end;
-            if (end < lines_.size() && Words(end).starts_with("|}")) {
+            constexpr std::size_t kLongest = 5000;
+            tableEnd_ = std::max(tableEnd_, at + 1); // Kept, so that many tables without an end stay quick.
+            while (tableEnd_ < lines_.size() && !Words(tableEnd_).starts_with("|}")) ++tableEnd_;
+            const std::size_t end = tableEnd_;
+            if (end < lines_.size() && end - at <= kLongest) {
                 Add(Markup::MediaWiki, begin, last(end + 1), true);
                 return end + 1;
             }
@@ -549,6 +551,7 @@ private:
     string_view text_;
     markdown::CodeMap code_;
     std::vector<Line> lines_;
+    std::size_t tableEnd_ = 0; // The line of the next "|}".
     std::vector<Range> closed_; // Where nothing starts.
     std::array<std::vector<std::size_t>, kMarkups> signs_; // Where each language is clearly used.
     std::vector<MixedPart> parts_;
@@ -609,14 +612,19 @@ public:
             if (end != kNone) at += end;
         }
         Settle(found_.whole);
+        for (std::size_t at = 0; at < text_.size(); ++at) {
+            if (at == 0 || IsEol(text_[at - 1])) starts_.push_back(at);
+        }
         std::string out;
         std::size_t from = 0;
         while (next_ < found_.parts.size()) {
             const MixedPart part = found_.parts[next_++];
             if (part.language == Markup::Markdown && !part.chosen) continue;
             out.append(text_, from, part.begin - from);
-            Put(out, Converted(part), part.end);
             from = part.end;
+            // The words after a block start a line, where the space before them would
+            // be an indentation, and one more after every block.
+            if (Put(out, Converted(part), part.end)) from = std::min(text_.find_first_not_of(" \t", from), text_.size());
         }
         return out.append(text_, from);
     }
@@ -660,8 +668,8 @@ private:
         }
         Copy(part, from, end, source);
         // The lines of a quote, without its marks.
-        std::size_t line = begin;
-        while (line > 0 && !IsEol(text_[line - 1])) --line;
+        const auto below = std::ranges::upper_bound(starts_, begin);
+        const std::size_t line = below == starts_.begin() ? 0 : *std::prev(below);
         if (const auto quotes = std::ranges::count(text_.substr(line, Head(text_.substr(line, begin - line))), '>'); quotes > 0) {
             std::string bare;
             for (const std::string& each : convert::Lines(source)) {
@@ -740,9 +748,18 @@ private:
         return out;
     }
 
-    void Put(std::string& out, const Made& made, std::size_t end) const {
+    // True if what follows the part went onto a line of its own.
+    bool Put(std::string& out, const Made& made, std::size_t end) const {
+        // The line so far can be long, so it is only looked at where it matters.
+        if (!made.block && !Has(made.text, '\n')) {
+            Append(out, made.text, {});
+            return false;
+        }
         const std::string before(LastLine(out));
-        if (!made.block) return Append(out, made.text, Has(made.text, '\n') && !before.empty() ? Rest(before) : std::string{});
+        if (!made.block) {
+            Append(out, made.text, !before.empty() ? Rest(before) : std::string{});
+            return false;
+        }
         std::string rest = Rest(before), blank = rest;
         while (!blank.empty() && IsBlank(blank.back())) blank.pop_back();
         const auto empty = [](string_view line) { return line.find_first_not_of(" \t>\r\n") == kNone; };
@@ -753,14 +770,21 @@ private:
             if (!empty(LastLine(string_view(out).substr(0, line - 1)))) out.insert(line, blank + "\n");
         }
         Append(out, made.text, rest);
-        const string_view after = text_.substr(end), here = after.substr(0, after.find('\n'));
-        if (!empty(here)) out += "\n" + blank + "\n" + rest;
-        else if (here.size() < after.size() && !empty(after.substr(here.size() + 1, after.substr(here.size() + 1).find('\n')))) out += "\n" + blank;
+        const string_view after = text_.substr(end);
+        const std::size_t next = after.find_first_not_of(" \t>\r"); // Not the line's end, which may be far.
+        const string_view here = after.substr(0, next);
+        if (next != kNone && after[next] != '\n') {
+            out += "\n" + blank + "\n" + rest;
+            return true;
+        }
+        if (here.size() < after.size() && !empty(after.substr(here.size() + 1, after.substr(here.size() + 1).find('\n')))) out += "\n" + blank;
+        return false;
     }
 
     string_view text_;
     Report& report_;
     Found found_;
+    std::vector<std::size_t> starts_; // Of the lines.
     std::size_t next_ = 0;
     std::vector<std::string> kept_;
 };
