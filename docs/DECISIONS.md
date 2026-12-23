@@ -169,10 +169,9 @@ first menu, like Notepad++. Windows takes that only from a signed package or in 
 otherwise the entry is under "Show more options" (`src/shell/README.md`). Buying a
 certificate is not decided.
 
-**Rich documents in Version 2 (user, 2026-12-23):** planned, nothing built: MD++ opens and edits
-Word documents (`.docx`) and every other standard text or rich text format. To settle
-before building: the list of formats, and what an edit does to parts that MDP cannot hold.
-It is an app version; the MDP format's own version only rises if documents can say something new.
+**Rich documents in Version 1 (user, 2026-12-23):** Word (`.docx`), OpenOffice (`.odt`), XML and
+the fonts that RTF and those files name. Planned for Version 2 at first, then moved forward.
+The MDP format stays v1. What works is in `PATCHNOTES.md`.
 
 **Markdown variants (user, 2026-12-22):** GitHub's Markdown stays the target, but other
 variants are recognised with a confidence and shown and converted correctly. A
@@ -201,7 +200,12 @@ and a copy kept. A log from a newer MD++ is never written to. A small file named
 Windows' own number for the document finds its log after a rename or move on the same
 drive; after another program has both replaced and renamed it, a new history starts.
 
-**Linux (user, 2026-12-23):** a native Linux app comes in Version 2. Version 1 is
-Windows only. It shares the format, converters and history with the Windows app,
-which stays native Win32, and gets a front end of its own using Scintilla's GTK
-version and WebKitGTK. Nothing of it is built yet.
+**Version 2 is porting (user, 2026-12-23):** practically nothing else. Nothing of it is built yet.
+
+- **Linux, Android and macOS.** They share the format, converters and history with the Windows
+  app, which stays native Win32. Version 1 is Windows only.
+- **No iOS:** the author could not give it to people.
+- **macOS cannot be tested by the author**, who has no Mac. Until someone runs it on one, it is
+  described as untested.
+- Linux gets a front end of its own using Scintilla's GTK version and WebKitGTK.
+- Open: how the Android and macOS front ends are built, and who tests on a Mac.
