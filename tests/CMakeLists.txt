@@ -43,13 +43,17 @@ add_executable(command_search_test command_search_test.cpp ../src/ui/command_sea
 target_link_libraries(command_search_test PRIVATE mdpp_platform user32)
 add_test(NAME command_search COMMAND command_search_test)
 
+add_executable(mixed_test mixed_test.cpp)
+target_link_libraries(mixed_test PRIVATE mdpp_core)
+add_test(NAME mixed COMMAND mixed_test)
+
 add_executable(markup_colors_test markup_colors_test.cpp)
 target_link_libraries(markup_colors_test PRIVATE mdpp_platform)
 add_test(NAME markup_colors COMMAND markup_colors_test)
 
 add_executable(formats_test formats_test.cpp)
 target_link_libraries(formats_test PRIVATE mdpp_formats)
-target_compile_definitions(formats_test PRIVATE MDPP_SHOWCASE="${CMAKE_SOURCE_DIR}/docs/showcase.mdp")
+target_compile_definitions(formats_test PRIVATE MDPP_SHOWCASE="${CMAKE_SOURCE_DIR}/docs/showcase.mdp" MDPP_IMPORTS="${CMAKE_SOURCE_DIR}/tests/fixtures/import/")
 add_test(NAME formats COMMAND formats_test)
 
 add_executable(markdown_variants_test markdown_variants_test.cpp)
@@ -61,15 +65,31 @@ add_executable(history_test history_test.cpp)
 target_link_libraries(history_test PRIVATE mdpp_platform)
 add_test(NAME history COMMAND history_test)
 
+enable_language(C) # library_test.c proves that the library's header is plain C.
+add_executable(library_test library_test.cpp library_test.c)
+target_link_libraries(library_test PRIVATE mdpp_core)
+if(MSVC)
+    target_compile_options(library_test PRIVATE /W4 /utf-8)
+endif()
+add_test(NAME library COMMAND library_test)
+
 # Drives the real app window, so it needs a signed-in desktop.
 add_test(NAME app
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/app_test.py" "$<TARGET_FILE:mdpp>")
-set_tests_properties(app PROPERTIES TIMEOUT 240)
+set_tests_properties(app PROPERTIES TIMEOUT 360)
 
 # Tests the committed web build in docs/.
 add_test(NAME web_renderer
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web_renderer_test.py" "$<TARGET_FILE:mdp2md>")
 set_tests_properties(web_renderer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+find_program(NODE_EXECUTABLE node)
+if(NODE_EXECUTABLE)
+    add_test(NAME npm_package_made COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/make_npm_package.py" "${PROJECT_BINARY_DIR}/npm")
+    set_tests_properties(npm_package_made PROPERTIES FIXTURES_SETUP npm_package)
+    add_test(NAME npm_package COMMAND ${NODE_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/node_test.mjs" "${PROJECT_BINARY_DIR}/npm")
+    set_tests_properties(npm_package PROPERTIES FIXTURES_REQUIRED npm_package)
+endif()
 
 set(CMARK_TEST_DIR "${PROJECT_SOURCE_DIR}/vendor/cmark-gfm/test")
 set(GFM_EXTENSIONS "table strikethrough autolink tagfilter footnotes tasklist")

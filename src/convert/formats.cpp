@@ -11,18 +11,6 @@ namespace {
 
 constexpr char kAssets[] = "mdp-asset";
 
-std::string Base64(std::string_view bytes) {
-    constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string out;
-    for (std::size_t i = 0; i < bytes.size(); i += 3) {
-        const std::size_t have = std::min<std::size_t>(3, bytes.size() - i);
-        unsigned bits = 0;
-        for (std::size_t j = 0; j < 3; ++j) bits = bits << 8 | (j < have ? static_cast<unsigned char>(bytes[i + j]) : 0u);
-        for (std::size_t j = 0; j < 4; ++j) out += j <= have ? kDigits[bits >> (18 - 6 * j) & 63] : '=';
-    }
-    return out;
-}
-
 std::string_view ImageType(std::string_view path) {
     const std::string extension = Lower(path.substr(std::min(path.rfind('.'), path.size() - 1) + 1));
     if (extension == "svg") return "image/svg+xml";
@@ -42,10 +30,27 @@ void ResolveAssets(Node& node, const std::vector<mdp::Attachment>& assets, bool 
         value.erase(0, prefix.size());
         const auto asset = std::ranges::find(assets, value, &mdp::Attachment::path);
         const std::string_view type = ImageType(value);
-        if (embed && key == "src" && asset != assets.end() && !type.empty()) value = "data:" + std::string(type) + ";base64," + Base64(asset->bytes);
+        if (embed && key == "src" && asset != assets.end() && !type.empty()) value = "data:" + std::string(type) + ";base64," + mdp::Base64(asset->bytes);
         else report.Add("files packed in the document are named but not included");
     }
     for (Node& child : node.children) ResolveAssets(child, assets, embed, report);
+}
+
+// Pictures inside the source become packed files of the document.
+void PackPictures(Node& node, std::vector<mdp::Attachment>& files) {
+    if (const std::string_view source = node.Attribute("src"); node.Is("img") && source.starts_with("data:image/")) {
+        static constexpr std::pair<std::string_view, const char*> kTypes[] = {{"png", "png"}, {"jpeg", "jpg"}, {"jpg", "jpg"}, {"gif", "gif"}, {"webp", "webp"}, {"avif", "avif"}, {"svg+xml", "svg"}};
+        const std::size_t comma = source.substr(0, 200).find(',');
+        const std::string_view kind = source.substr(11, comma == std::string_view::npos ? 0 : comma - 11);
+        const auto type = std::ranges::find(kTypes, kind.substr(0, kind.find(';')), &std::pair<std::string_view, const char*>::first);
+        if (type != std::end(kTypes) && kind.ends_with(";base64")) {
+            std::string bytes = mdp::FromBase64(source.substr(comma + 1));
+            auto same = std::ranges::find(files, bytes, &mdp::Attachment::bytes);
+            if (same == files.end()) same = files.insert(files.end(), {"images/picture-" + std::to_string(files.size() + 1) + "." + type->second, std::move(bytes)});
+            std::ranges::find(node.attributes, "src", &std::pair<std::string, std::string>::first)->second = "mdp:" + same->path;
+        }
+    }
+    for (Node& child : node.children) PackPictures(child, files);
 }
 
 constexpr std::pair<const char*, const char*> kAlerts[] = {
@@ -78,10 +83,6 @@ void FindAlerts(Node& node, bool title) {
 }
 
 } // namespace
-
-void Report::Add(const std::string& what) {
-    if (std::ranges::find(items_, what) == items_.end()) items_.push_back(what);
-}
 
 void ReportCode(const Node& pre, Report& report) {
     const auto named = [](const Node& node) { return !node.Attribute("lang").empty() || node.Attribute("class").find("language-") != std::string_view::npos; };
@@ -128,6 +129,7 @@ Converted KeepHtml(std::string_view html) {
 Converted ToMdp(std::string_view source, Format from) {
     if (from == Format::Html && UsesFullHtml(source)) return KeepHtml(source);
     if (source.starts_with("\xEF\xBB\xBF")) source.remove_prefix(3);
+    Report report;
     Node document;
     switch (from) {
     case Format::Html: document = ParseHtml(source); break;
@@ -136,10 +138,12 @@ Converted ToMdp(std::string_view source, Format from) {
     case Format::MediaWiki: document = ReadMediaWiki(source); break;
     case Format::ReStructuredText: document = ReadReStructuredText(source); break;
     case Format::PlainText: document = ReadPlainText(source); break;
-    case Format::Rtf: document = ReadRtf(source); break;
+    case Format::Rtf: document = ReadRtf(source, report); break;
     }
-    Report report;
+    std::vector<mdp::Attachment> files;
+    PackPictures(document, files);
     std::string text = WriteMdp(document, report);
+    if (!files.empty()) text += "\n" + mdp::WriteDataBlock(files);
     return {std::move(text), report.Take()};
 }
 

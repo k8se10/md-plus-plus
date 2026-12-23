@@ -53,8 +53,8 @@ int main() { return 0; }
 
 - [x] Show MDP in any web page
 - [x] Open MDP files straight from GitHub in this viewer
-- [ ] Edit MDP in the MD++ desktop app
-- [ ] Bring BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF into MDP
+- [x] Edit MDP in the MD++ desktop app
+- [x] Bring BBCode, HTML, Textile, MediaWiki, reStructuredText and RTF into MDP
 
 ## Why GitHub doesn't show it yet
 

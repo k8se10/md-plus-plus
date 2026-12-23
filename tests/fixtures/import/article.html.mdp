@@ -1,0 +1,47 @@
+[Home](/) [All](/all)
+
+# Rivers & lakes
+
+A river is **moving** water,\
+a lake is *not*. See [water](https://example.com/water "Water"), H<sub>2</sub>O and `flow()`.
+
+## Kinds
+
+- Streams
+  - Small
+  - Large
+
+- Rivers
+
+  They reach the sea.
+
+<!-- -->
+
+3. Three
+4. Four
+
+> Water finds its way.
+
+```python
+def flow(x):
+    return x < 3 and "a*b*c"
+```
+
+**Lengths**
+
+| River | km |
+| --- | ---: |
+| Nile | 6650 |
+| Rhine | 1230 |
+
+<img src="nile.jpg" alt="The Nile" width="300">
+
+Near Aswan
+
+<!--mdp color=#0066cc-->Blue<!--/mdp--> and <!--mdp background=yellow-->marked<!--/mdp-->, ~~old~~ <ins>new</ins>, press <kbd>Ctrl</kbd>.
+
+<dl><dt>Delta</dt><dd>Where it ends</dd></dl>
+
+---
+
+2 \* 3 \* 4, a_b_c, \[not a link\] and # not a heading

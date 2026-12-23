@@ -6,6 +6,7 @@
 | | [Patch notes](../PATCHNOTES.md): what's new, untested and missing |
 | **MDP files** | [The format](MDP_FORMAT.md) |
 | | [Use the renderer on your site or in your app](../src/web/README.md) |
+| | [Use MDP from C, C++, Node.js or another language](../src/library/README.md) |
 | **AI apps** | [Live editing over MCP](../src/mcp/README.md) |
 | **Working on MD++** | [Build it](../README.md#build) and [test it](../tests/README.md) |
 | | [Map of the code](../src/README.md) |

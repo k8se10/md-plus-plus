@@ -35,7 +35,17 @@ unset(CMAKE_POLICY_VERSION_MINIMUM)
 # window and also builds for the web (see web/).
 add_library(mdpp_core STATIC
     src/convert/mdp_to_markdown.cpp
+    src/library/mdp.cpp
+    src/library/safe_html.cpp
     src/markdown/gfm.cpp
+    src/markup/document_tree.cpp
+    src/markup/markup.cpp
+    src/markup/mixed.cpp
+    src/markup/read_bbcode.cpp
+    src/markup/read_mediawiki.cpp
+    src/markup/read_restructuredtext.cpp
+    src/markup/read_textile.cpp
+    src/markup/write_mdp.cpp
     src/mdp/data_block.cpp
     src/mdp/document_type.cpp
     src/mdp/sha256.cpp)
@@ -51,11 +61,11 @@ endif()
 
 if(EMSCRIPTEN)
     # The renderer behind docs/index.html. See src/web/README.md to rebuild it.
-    add_executable(mdp-core src/web/bindings.cpp)
+    add_executable(mdp-core src/library/mdp.cpp)
     target_link_libraries(mdp-core PRIVATE mdpp_core)
     target_link_options(mdp-core PRIVATE
         -sMODULARIZE -sEXPORT_ES6 -sSINGLE_FILE -sALLOW_MEMORY_GROWTH
-        -sENVIRONMENT=web -sEXPORTED_FUNCTIONS=_malloc,_free
+        -sENVIRONMENT=web,node -sEXPORTED_FUNCTIONS=_malloc,_free
         -sEXPORTED_RUNTIME_METHODS=HEAPU8 --closure=0
         --extern-pre-js "${CMAKE_CURRENT_SOURCE_DIR}/src/web/notice.js")
     return()
@@ -66,7 +76,6 @@ include(vendor/editor.cmake)
 # Converters between MDP and the other markup formats. App licence, not MIT.
 add_library(mdpp_formats STATIC
     src/convert/bbcode.cpp
-    src/convert/document_tree.cpp
     src/convert/formats.cpp
     src/convert/light_markup.cpp
     src/convert/markdown_variants.cpp
@@ -74,8 +83,7 @@ add_library(mdpp_formats STATIC
     src/convert/native_format.cpp
     src/convert/restructuredtext.cpp
     src/convert/rtf.cpp
-    src/convert/textile.cpp
-    src/convert/write_mdp.cpp)
+    src/convert/textile.cpp)
 
 # Windows-only building blocks, testable without the app window.
 add_library(mdpp_platform STATIC
@@ -129,6 +137,7 @@ add_executable(mdpp WIN32
     src/ui/import_export.cpp
     src/ui/main_window.cpp
     src/ui/main_window_ai.cpp
+    src/ui/main_window_mixed.cpp
     src/ui/main_window_tour.cpp
     src/ui/main_window_update.cpp
     src/ui/tour.cpp

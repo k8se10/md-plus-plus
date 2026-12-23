@@ -235,7 +235,7 @@ void SpecAndFuzz(const char* specPath) {
     for (const auto& example : examples) Equal("Markdown is unchanged", Md(example), example);
 
     const std::vector<std::string> pieces = {
-        "<!--mdp color=red-->", "<!--/mdp-->", "<!--mdp", "-->", "`", "```", "```mdp-svg name=a\n<svg/>\n```\n", "\n", "\r", "\r\n",
+        "<!--mdp color=red-->", "<!--/mdp-->", "<!--mdp", "-->", "`", "```", "```mdp-svg name=a\n<svg/>\n```\n", "```mdp-bbcode\n[b]x[/b][list][*]a\n\n```\n", "```mdp-wiki\n", "> ```mdp-rst\n", "\n", "\r", "\r\n",
         "> ", "- ", "    ", "\t", "](mdp:", "src=\"mdp:a", "mdp:", "|a|b|\n|-|-|\n", "\n<!--mdp-data 1\n", kHello, "end\n", "\\", std::string(1, '\0'), "\xFF"};
     std::size_t assets = 0;
     std::mt19937 random(20261222);
@@ -269,6 +269,40 @@ void SpecAndFuzz(const char* specPath) {
 
 } // namespace
 
+// Blocks in another markup language become part of the document.
+void OtherLanguages() {
+    const auto drop = [](const std::string& text) { return ConvertMdp(text, {"f", StyleMode::Drop}).markdown; };
+    const auto html = [](const std::string& text) { return mdpp::markdown::RenderUnsafeHtml(ConvertMdp(text, {"f", StyleMode::AsHtml}).markdown); };
+    const auto has = [&](const char* name, const std::string& text, const std::string& part) {
+        const std::string made = html(text);
+        if (made.find(part) == std::string::npos) Equal(name, made, part);
+    };
+    const std::string end = "\n```\n";
+    Equal("bbcode", drop("a\n```mdp-bbcode\n[b]x[/b] [i]y[/i]" + end + "b\n"), "a\n\n**x** *y*\n\nb\n");
+    has("bbcode colour and size", "```mdp-bbcode\n[size=5][color=red]Mod[/color][/size]" + end, "color:red");
+    has("bbcode spoiler", "```mdp-bbcode\n[spoiler=Log]Fixed[/spoiler]" + end, "<summary>Log</summary>");
+    has("textile", "```mdp-textile\nh2. T\n\n*b*" + end, "<h2>T</h2>");
+    has("textile bold is bold", "```mdp-textile\nh2. T\n\n*b*" + end, "<strong>b</strong>");
+    for (const char* name : {"mdp-wiki", "mdp-mediawiki"}) has(name, std::string("```") + name + "\n'''b''' [https://x.y l]" + end, "<strong>b</strong> <a href=\"https://x.y\">l</a>");
+    has("rst", "```mdp-rst\nTitle\n=====\n\n*i*" + end, "<h1>Title</h1>");
+    has("words after the name", "```mdp-bbcode title=x\n[b]x[/b]" + end, "<strong>x</strong>");
+    has("tildes", "~~~mdp-bbcode\n[b]x[/b]\n~~~\n", "<strong>x</strong>");
+    has("an unknown language stays readable", "```mdp-klingon\n[b]x[/b]" + end, "[b]x[/b]");
+    has("ordinary bbcode code stays code", "```bbcode\n[b]x[/b]" + end, "[b]x[/b]");
+    has("an example stays an example", "````\n```mdp-bbcode\n[b]x[/b]\n```\n````\n", "[b]x[/b]");
+    has("in a quote", "> a\n>\n> ```mdp-bbcode\n> [b]x[/b]\n>\n> [i]y[/i]\n> ```\n>\n> b\n", "<p><em>y</em></p>\n<p>b</p>\n</blockquote>");
+    has("in a list", "- a\n\n  ```mdp-bbcode\n  [b]x[/b]\n\n  y\n  ```\n- b\n", "<p>y</p>\n</li>\n<li>");
+    has("as a list item", "1. ```mdp-bbcode\n   [b]x[/b]\n\n   y\n   ```\n2. b\n", "<p>y</p>\n</li>\n<li>");
+    has("inside a style", "<!--mdp color=red-->a\n\n```mdp-bbcode\n[b]x[/b]" + end + "\nb<!--/mdp-->\n", "color:red;\"><strong>x</strong>");
+    has("windows lines", "a\r\n\r\n```mdp-bbcode\r\n[b]x[/b]\r\n[*]\r\n```\r\nb\r\n", "<strong>x</strong>");
+    has("markdown in it is only text", "```mdp-bbcode\n**x** # y" + end, "**x** # y");
+    has("a packed picture", "```mdp-bbcode\n[img]mdp:a%20b.txt[/img]" + end + Data(kHello), "src=\"f/a%20b.txt\"");
+    Equal("an empty block", html("a\n\n```mdp-bbcode\n```\n\nb\n"), "<p>a</p>\n<p>b</p>\n");
+    const std::string bad = html("```mdp-textile\n<script>x()</script>\"a\":javascript:x()" + end + "```mdp-bbcode\n[url=javascript:x()]a[/url][color=red;position:fixed]b[/color]" + end);
+    if (bad.find("<script") != std::string::npos || bad.find("href=\"javascript") != std::string::npos || bad.find("position:fixed;") != std::string::npos) Equal("nothing dangerous", bad, "");
+    if (ConvertMdp("```mdp-bbcode\n[color=red]x[/color]" + end, {"f", StyleMode::Drop}).simplified.empty()) Equal("dropped colour is said", "no", "yes");
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     Equal("sha256 empty", mdpp::mdp::Sha256Hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
@@ -277,6 +311,7 @@ int main(int argc, char** argv) {
     HtmlStyles();
     StylesAcrossBlocks();
     LooseEnds();
+    OtherLanguages();
     Drawings();
     Attachments();
     WriteBlock();

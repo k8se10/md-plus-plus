@@ -72,6 +72,25 @@ source-available licence.
     renderer are MIT so other platforms can adopt them. The app, `mdp2md` command
     line tool and other converters stay source-available, no commercial charge.
 
+13. **Languages inside MDP (user, 2026-12-23):** labelled blocks such as
+    `mdp-bbcode` hold text in another markup language. For this the readers of
+    BBCode, Textile, MediaWiki and reStructuredText became MIT (`src/markup`); the
+    writers, RTF and the Markdown variants keep the app's licence.
+14. **MDP library (user, 2026-12-23):** the C++ core makes HTML safe by itself, behind
+    a small C interface (`src/library/mdp.h`), so that servers and programs without a
+    browser can show MDP. In a browser, the renderer still rebuilds the page from the
+    browser's own reading of it, which nothing outside a browser can match. Both use
+    the same lists, and a test compares them.
+15. **The extension stays `.mdp`** (user, 2026-12-23).
+16. **Mixed languages (user, 2026-12-23):** other markup languages work in the middle of
+    MDP text. A conflict goes to the language of the same line if possible, else of what
+    is around it, and the editor draws a jagged yellow line under it, like a spell
+    checker's, which a right-click settles. The choice is kept in the document. Only
+    documents that say they are MDP are read this way, so that Markdown files never
+    change their meaning.
+17. **The format is called "Markdown Plus v1"** wherever a version is shown (user,
+    2026-12-23).
+
 ## Renderer trial, 2026-12-22
 
 Throwaway Release build on the development PC (Windows 11, WebView2 SDK

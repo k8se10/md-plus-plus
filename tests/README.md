@@ -6,7 +6,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Needs Python 3, and takes about three minutes. **`app` opens and drives the real app**, so
+Needs Python 3, and takes about four minutes. **`app` opens and drives the real app**, so
 it needs a signed-in desktop, and it is best to leave the PC alone meanwhile. To run
 only one, add `-R name`.
 
@@ -15,7 +15,9 @@ only one, add `-R name`.
 | `app` | The real app: files, encodings, View, history, formats, the deck, the walkthrough, a 100 MB file |
 | `web_renderer` | The renderer in Microsoft Edge, and documents that try to break out of their frame |
 | `setup`, `update` | Installing, removing and updating, in a scratch folder and without a network |
-| `formats` | The converters, both ways, with random and repeated input |
+| `mixed` | Languages mixed into MDP: what is found, guessed and chosen, with 30,000 random documents |
+| `library`, `npm_package` | The MDP library's safe HTML against thousands of attacks, from C, from many threads, and in Node.js |
+| `formats` | The converters, both ways, with whole documents (`fixtures/import`) and random and repeated input |
 | `markdown_variants` | Telling Obsidian, Pandoc and others apart, and leaving GitHub's alone |
 | `mdp_to_markdown`, `mdp2md_cli` | MDP to Markdown: the whole GitHub spec, mangled files, unsafe paths |
 | `document_type` | Type lines, and files in other languages |
@@ -29,4 +31,5 @@ only one, add `-R name`.
 - Add a test to `CMakeLists.txt` here, and to this list.
 - Test files with real files, not only short strings. `fixtures/` is for samples.
 - `python tests/app_test.py build/Release/mdpp.exe FOLDER` also saves pictures of the app.
+  Add the name of one of its functions to run only that.
 - A passing test doesn't replace looking: after a change to the window, use the app.

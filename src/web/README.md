@@ -1,10 +1,10 @@
 # src/web/
 
-The MDP core compiled to WebAssembly, behind `docs/mdp-renderer.js`.
+The MDP library (`src/library`) compiled to WebAssembly, behind `docs/mdp-renderer.js`.
 
 `docs/mdp-core.js` is **generated** and committed, so the web page and anyone
 using the renderer need no build step. Rebuild it after changing `src/mdp`,
-`src/markdown`, `src/convert` or this directory (Emscripten and Ninja needed):
+`src/markdown`, `src/markup`, `src/library` or `src/convert/mdp_to_markdown` (Emscripten and Ninja needed):
 
 ```
 cmake -G Ninja -B build/web -S . -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_TOOLCHAIN_FILE=<emsdk>/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake
@@ -13,8 +13,8 @@ cp build/web/mdp-core.js docs/
 build/Release/mdp2md docs/showcase.mdp --force
 ```
 
-The core lets raw HTML through. `docs/mdp-renderer.js` is what makes documents
-safe to show; never show the core's HTML directly.
+Two of its functions give HTML. `mdp_html` is safe to show. `mdp_unsafe_html` lets
+everything through, and `docs/mdp-renderer.js` is what makes that safe in a page.
 
 - An ordinary document is rebuilt from an allowlist, in the page.
 - One that uses more of HTML is shown whole in a sandboxed frame with an opaque
@@ -31,6 +31,11 @@ out. The script in both frame files must stay the same, and its hash in
 `mdp-frame.html` must match. Not covered: a script can still use up processor time.
 Pass `frames`, the address of the two frame files on **another site**, to keep an
 endless script from freezing your page too; MD++ does.
+
+## Without a browser
+
+`renderToHtml(text)` gives safe HTML as a string, in Node.js too. Styles, forms and
+scripts are left out there.
 
 ## Using the renderer in another page
 

@@ -1,4 +1,4 @@
-# MDP format, version 1 (draft)
+# Markdown Plus (MDP) v1 (draft)
 
 This specification is under the MIT License. Anyone may implement it.
 
@@ -9,9 +9,9 @@ Markdown, a few additions, and an optional data block at the end. Any Markdown f
 ## Versions
 
 The format has its own version number, separate from any program's. MD++ Version 5
-may still use MDP version 1, and a new MDP version may arrive between two editors.
+may still use Markdown Plus v1, and Markdown Plus v2 may arrive between two editors.
 
-- Versions are whole numbers. The number goes up when documents can say something
+- Versions are whole numbers, written as in "Markdown Plus v1". The number goes up when documents can say something
   new, not when a program or this text improves.
 - A document states the version it is written in, on its first line (below). A
   program that saves an `.mdp` adds it if it is missing, and never lowers it.
@@ -126,6 +126,72 @@ A fenced block whose first word is `mdp-svg` is drawn in place:
 `name`, `alt` and `width` are optional. Conversion writes `banner.svg` and
 links it as an image, adding the SVG namespace if it is missing. CSS and SMIL
 animation inside the SVG is kept.
+
+## Other markup languages
+
+A fenced block can hold text in another markup language, which is shown as if it had
+been written in Markdown:
+
+````
+```mdp-bbcode
+[b]Better Rivers[/b] by [url=https://example.com]Anna[/url]
+```
+````
+
+| First word of the fence | Language |
+|---|---|
+| `mdp-bbcode` | BBCode |
+| `mdp-textile` | Textile |
+| `mdp-wiki`, `mdp-mediawiki` | MediaWiki |
+| `mdp-rst` | reStructuredText |
+
+HTML, CSS and SVG need no block: they work anywhere, as in Markdown.
+
+This is for whole passages. A few words need no block either; see *Mixed languages*.
+
+- The block becomes MDP before anything else is read, so a style around it applies to
+  it, and `mdp:` addresses work in it.
+- It may stand in a list or a quote. Inside, only its own language counts: `**` in
+  BBCode is two stars.
+- Its footnotes are its own; the same number elsewhere is another footnote.
+- The result is as untrusted as the rest of the document.
+- Elsewhere, and in a program that does not know the language, it is a code block that
+  can still be read.
+
+## Mixed languages
+
+In a document that states its version, the other languages also work in the middle of the
+text, even several on one line:
+
+```
+[b]Forum bold[/b], '''wiki bold''', "a Textile link":https://example.com
+```
+
+Marks that belong to one language only are read as that language. What was written
+inside them is still MDP. Nothing counts in code, in raw HTML blocks or after a
+backslash.
+
+**Conflicts.** Some marks mean different things: `*word*` is italic in Markdown and bold in
+Textile, and lines that start with `# ` are titles in Markdown and a numbered list in
+Textile and MediaWiki. The nearest mark that belongs to one language only decides:
+
+1. on the same line,
+2. else in the same paragraph,
+3. else in the paragraph before or after,
+4. else, the language with the most such marks in the document, if it has more than Markdown.
+
+Without any, it is Markdown. A single `# ` line is always a title. An editor should show
+where it guessed, and let the writer settle it.
+
+**Settling it.** A mark says which language its text is in, and then only that language
+counts there:
+
+```
+<!--mdp markup=textile-->*bold*<!--/mdp-->
+```
+
+The languages are `markdown`, `bbcode`, `textile`, `wiki` and `rst`. Around whole lines, such
+as a list, the two marks stand on lines of their own.
 
 ## Attachments
 

@@ -3,7 +3,7 @@
 <title>running</title>
 <pre id="log"></pre>
 <script type="module">
-import { convertMdp, renderMdp } from "../docs/mdp-renderer.js";
+import { convertMdp, renderMdp, renderToHtml } from "../docs/mdp-renderer.js";
 
 const failures = [];
 const check = (name, ok, detail = "") => ok || failures.push(name + " " + detail);
@@ -174,6 +174,10 @@ setTimeout(() => { location = to + "location"; }, 3000);
   check("until they are wanted", ["plain", "html", "sealed", "css"].every((each) => loaded.includes("leak?" + each)), loaded);
 
   // The version of the format.
+  const mixed = await render("<!--mdp-type mdp=1-->\n\n[b]a[/b] '''b''' \"c\":https://e.com *d*\n");
+  check("languages mix in a line", mixed.host.querySelectorAll("strong").length === 3 && mixed.host.querySelector("a[href='https://e.com/']")?.textContent === "c", mixed.host.innerHTML);
+  const unmixed = await render("[b]a[/b]\n");
+  check("but not in plain Markdown", unmixed.host.textContent.trim() === "[b]a[/b]", unmixed.host.innerHTML);
   const newer = await render("<!--mdp-type text mdp=9-->\n\nHi\n");
   check("a newer document says so", newer.version === 9 && newer.type === "text" && newer.warnings.length === 1 && newer.host.textContent.trim() === "Hi", newer.warnings.join());
 
@@ -227,6 +231,44 @@ setTimeout(() => { location = to + "location"; }, 3000);
     const [source, native] = await Promise.all(["source", "result"].map(async (kind) => (await fetch("/native/" + kind + "/" + name)).text()));
     const here = (await convertMdp(source)).markdown;
     check("web and native agree on " + name, here === native, here.slice(0, 200) + " | " + native.slice(0, 200));
+  }
+
+  // The C++ core cleans HTML too, for places without a browser. Both must agree.
+  const base = "https://example.com/d/doc.mdp";
+  const shape = (root) => {
+    const out = [];
+    const add = (text) => { if (typeof out.at(-1) === "string" && out.at(-1)[0] === "'") out[out.length - 1] += text; else out.push("'" + text); };
+    const address = (value) => value.startsWith("#") ? decodeURIComponent(value) : /^(blob|data):/.test(value) ? "packed" : new URL(value, base).href;
+    const walk = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) return add(node.data.replace(/\s+/g, " "));
+      const bare = (node.localName === "span" && !node.attributes.length) || node.className === "mdp-part";
+      if (!bare) out.push("<" + node.localName + [...node.attributes].filter(({ name }) => name !== "rel" && name !== "checked").map(({ name, value }) =>
+        " " + name + "=" + (["href", "src", "srcset"].includes(name) ? address(value) : name === "style" ? node.style.cssText.split(/;\s*/).sort().join(";") : value)).sort().join("") + (node.checked ? " on" : ""));
+      node.childNodes.forEach(walk);
+      if (!bare) out.push(">");
+    };
+    root.childNodes.forEach(walk);
+    return out.map((each) => each[0] === "'" ? each.replace(/ +/g, " ").trim() : each).filter((each) => each !== "'");
+  };
+  const texts = { text, ...Object.fromEntries(hostile.map((each) => [each, each])),
+    "names": "# A b!\n\n# A b!\n\n## \u{c9}t\u{e9} \u{2014} \u{41f}\u{440} \u{4e2d}\u{6587}, \u{1f600} a_b-c\n\n<h2 id=own>x</h2>\n\n[a](#\u{e9}t\u{e9} \"t\")",
+    "alerts": "> [!TIP]\n> hi\n\n> [!nope]\n> hi\n\n> [!WARNING]\n\n> [!NOTE] x\n",
+    "a bit of all": "- [x] t\n- [ ] u\n\na[^1] <!--mdp color=red size=20 font=\"A B\"-->**r**<!--/mdp-->\n\n| a | b |\n|:-|-:|\n| 1 | 2 |\n\n```c++ x\n\na<b>&amp;\n```\n\n[^1]: n\n",
+    "addresses": "[a](x/../y.md?q=1#z) [b](/r) [c](//e.org/x) [d](mailto:a@b.c) [e](ftp://x.y) ![f](z.png) ![g](https://evil.example/x.png) <img src='https:\\\\evil.example\\x.png'> <img src='\\\\evil.example/y'> <a href='  java\nscript:pwned++'>x</a> <a href='JaVaScRiPt:pwned++'>y</a> <a href='vbscript:x'>z</a> <a href='x.html?a=1&amp;b=\"2\"'>q</a>",
+    "html": "<p align=center><kbd>a</kbd><unknown>words</unknown><b id=x class=y title='\"<&'>c</b><br/></p>\n\n<details open><summary>s</summary>t</details>\n\n<div style='color:red;font-size:12px'>x</div><section data-x=1 aria-label=l>y",
+  };
+  for (const name of await (await fetch("/native/")).json()) texts[name] = await (await fetch("/native/source/" + name)).text();
+  for (const [name, source] of Object.entries(texts)) for (const pictures of [false, true]) {
+    const here = await renderMdp(source, { baseUrl: base, pictures }), core = await renderToHtml(source, { baseUrl: base, pictures });
+    const doc = new DOMParser().parseFromString(core.html, "text/html");
+    check("nothing dangerous from the core: " + name, [...doc.querySelectorAll("*")].every((each) => !/^(script|style|iframe|svg|math|form|button|base|meta|link|object|embed)$/.test(each.localName) || each === doc.head) &&
+      [...doc.querySelectorAll("*")].every((each) => [...each.attributes].every((a) => !a.name.startsWith("on") && !/^\s*(javascript|vbscript|data:text)/i.test(a.value))));
+    check("the core knows full HTML: " + name, core.usesFullHtml === Boolean(here.framed), core.usesFullHtml + " " + here.framed);
+    if (here.framed) continue;
+    check("and web pictures: " + name, core.hasWebPictures === here.hasWebPictures);
+    const [a, b] = [shape(doc.body), shape(here.fragment)], at = a.findIndex((each, i) => each !== b[i]);
+    check("both clean alike: " + name, at < 0 && a.length === b.length, at + " " + JSON.stringify(a.slice(Math.max(0, at - 2), at + 3)) + " | " + JSON.stringify(b.slice(Math.max(0, at - 2), at + 3)));
+    here.dispose();
   }
 
   const deep = await render("<div>".repeat(5000) + "x");

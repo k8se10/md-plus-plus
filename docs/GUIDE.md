@@ -64,6 +64,17 @@ file. [What is an .mdp file?](../README.md#what-is-mdp) builds one step by step.
 
 The rules of the format are in [MDP_FORMAT.md](MDP_FORMAT.md).
 
+## Mixing languages
+
+In an MDP document you can mix what you know: `[b]BBCode[/b]`, `'''wiki'''`, Textile and
+reStructuredText work next to Markdown, even on one line.
+
+Some marks mean different things in two languages. MD++ then goes by what is around them,
+and draws a **jagged yellow line** below, as if to ask "is this right?". Right-click it to
+choose the language. For anything else, select it and right-click.
+
+The yellow lines are not drawn in documents over 512 KB.
+
 ## Other formats
 
 | To | Do this |

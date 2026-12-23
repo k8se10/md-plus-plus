@@ -29,6 +29,10 @@ SplitDocument SplitDataBlock(std::string_view source);
 // SplitDataBlock reads it back unchanged.
 std::string WriteDataBlock(const std::vector<Attachment>& attachments);
 
+std::string Base64(std::string_view bytes);
+// Ignores what does not belong.
+std::string FromBase64(std::string_view text);
+
 // True if the path can be created below a chosen folder on Windows without
 // escaping it.
 bool IsSafePath(std::string_view path);

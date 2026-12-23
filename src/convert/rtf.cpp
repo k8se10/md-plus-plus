@@ -1,10 +1,11 @@
-// Rich Text Format: the text, formatting, links, lists and tables that word
-// processors write. Pictures and page layout are skipped.
+// Rich Text Format: the text, formatting, links, lists, tables, footnotes and
+// pictures that word processors write. Page layout is skipped.
 #include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <utility>
 
+#include "../mdp/data_block.h"
 #include "../platform/win32.h"
 #include "formats.h"
 
@@ -18,8 +19,23 @@ struct State {
     int size = 0;  // Half points; 0 is the default.
     int color = 0; // Index in the colour table; 0 is automatic.
     int unicodeSkip = 1;
-    std::string destination; // Special groups: colortbl, fldinst.
+    int font = -1; // Its number in the font table; -1 is the default.
+    bool note = false; // In a footnote.
+    std::string destination; // Special groups: colortbl, fonttbl, fldinst, pict, listtext.
 };
+
+// The code page of a font's letters, by RTF's number for its character set.
+UINT CodePageOf(int charset) {
+    static const std::map<int, UINT> kPages = {{77, 10000}, {128, 932}, {129, 949}, {130, 1361}, {134, 936}, {136, 950}, {161, 1253}, {162, 1254}, {163, 1258}, {177, 1255}, {178, 1256}, {186, 1257}, {204, 1251}, {222, 874}, {238, 1250}};
+    const auto found = kPages.find(charset);
+    return found == kPages.end() || !IsValidCodePage(found->second) ? 0 : found->second;
+}
+
+bool IsTypewriter(const std::string& font) {
+    const std::string name = Lower(font);
+    return std::ranges::any_of(std::initializer_list<const char*>{"courier", "consolas", "mono", "cascadia code", "menlo", "monaco", "lucida console", "fira code", "source code", "fixedsys", "terminal"},
+                               [&](const char* each) { return name.find(each) != std::string::npos; });
+}
 
 class Reader {
 public:
@@ -38,7 +54,11 @@ public:
                 if (ignored_) --ignored_;
                 else if (stack.size() > 1) {
                     const std::string ended = stack.back().destination;
+                    const bool noted = stack.back().note;
                     stack.pop_back();
+                    if (noted && !stack.back().note) EndNote();
+                    if (ended == "pict" && stack.back().destination != "pict") EndPicture();
+                    if (ended == "listtext" && stack.back().destination != "listtext") listed_ = true;
                     if (ended == "fldinst" && stack.back().destination != "fldinst") OpenLink();
                     if (ended == "fldrslt" && stack.back().destination != "fldrslt" && std::exchange(inLink_, false)) paragraph_ += "</a>";
                 }
@@ -49,9 +69,11 @@ public:
             }
         }
         Flush(stack.back());
+        if (stack.back().note) EndNote();
         EndParagraph();
+        CloseLists(0);
         EndTable();
-        return html_;
+        return html_ + notes_;
     }
 
     int UsualSize() const {
@@ -66,7 +88,12 @@ private:
             return;
         }
         if (state.skip) return;
-        if (state.destination == "colortbl") {
+        if (state.destination == "pict") {
+            if (isxdigit(static_cast<unsigned char>(c))) picture_ += c;
+        } else if (state.destination == "fonttbl") {
+            if (c != ';') fontName_ += c;
+            else fonts_[fontNumber_] = {fontPage_, IsTypewriter(std::exchange(fontName_, {}))};
+        } else if (state.destination == "colortbl") {
             if (c == ';') colors_.push_back(std::exchange(color_, {}));
         } else if (state.destination == "fldinst") {
             instruction_ += c;
@@ -75,21 +102,40 @@ private:
         }
     }
 
-    void FlushBytes() {
+    struct Font {
+        UINT codePage = 0; // 0: the document's.
+        bool typewriter = false;
+    };
+    Font FontOf(const State& state) const {
+        const auto found = fonts_.find(state.font < 0 ? defaultFont_ : state.font);
+        return found == fonts_.end() ? Font{} : found->second;
+    }
+
+    void FlushBytes(const State& state) {
         if (bytes_.empty()) return;
-        std::wstring wide(static_cast<std::size_t>(MultiByteToWideChar(codePage_, 0, bytes_.data(), static_cast<int>(bytes_.size()), nullptr, 0)), L'\0');
-        MultiByteToWideChar(codePage_, 0, bytes_.data(), static_cast<int>(bytes_.size()), wide.data(), static_cast<int>(wide.size()));
+        const UINT own = FontOf(state).codePage, page = own ? own : codePage_;
+        std::wstring wide(static_cast<std::size_t>(MultiByteToWideChar(page, 0, bytes_.data(), static_cast<int>(bytes_.size()), nullptr, 0)), L'\0');
+        MultiByteToWideChar(page, 0, bytes_.data(), static_cast<int>(bytes_.size()), wide.data(), static_cast<int>(wide.size()));
         run_ += wide;
         bytes_.clear();
     }
 
     // Ends a run of equally formatted text.
     void Flush(const State& state) {
-        FlushBytes();
+        FlushBytes(state);
         if (run_.empty()) return;
+        if (state.destination == "listtext") {
+            marker_ += platform::ToUtf8(std::exchange(run_, {}));
+            return;
+        }
         sizes_[state.size] += run_.size();
-        std::string text = EscapeHtml(platform::ToUtf8(run_));
+        const std::string plain = platform::ToUtf8(run_);
+        std::string text = EscapeHtml(plain);
         run_.clear();
+        const bool typewriter = FontOf(state).typewriter;
+        code_ += plain;
+        if (!Trim(plain).empty()) (typewriter && !inLink_ ? hasCode_ : hasWords_) = true;
+        if (typewriter && !Trim(plain).empty()) text = "<code>" + text + "</code>";
         const auto wrap = [&](bool on, const char* tag) {
             if (on) text = std::string("<") + tag + ">" + text + "</" + tag + ">";
         };
@@ -124,9 +170,110 @@ private:
 
     void EndParagraph() {
         const std::string text = std::exchange(paragraph_, {}) + (std::exchange(inLink_, false) ? "</a>" : "");
-        if (Trim(text).empty()) return;
+        const std::string code = std::exchange(code_, {});
+        const bool allCode = std::exchange(hasCode_, false) && !std::exchange(hasWords_, false);
+        hasWords_ = false;
+        std::string marker = std::exchange(marker_, {});
+        const bool listed = std::exchange(listed_, false);
+        if (Trim(text).empty()) {
+            ++blankLines_;
+            return;
+        }
+        const int blank = std::exchange(blankLines_, 0);
         EndTable();
+        if (listed || TakeMarker(marker, code)) {
+            // The marker, unless a list wrote it apart, still stands before the words.
+            ListItem(Trim(marker), listed ? level_ : std::clamp(left_ / 360 - 1, 0, 8), listed ? std::string(Trim(text)) : WithoutMarker(text, marker.size()));
+            return;
+        }
+        if (allCode && align_.empty()) { // Lines in a typewriter font are one block of code.
+            CloseLists(0);
+            if (html_.ends_with("</pre>")) {
+                html_.resize(html_.size() - 6);
+                html_ += "\n" + std::string(static_cast<std::size_t>(std::min(blank, 5)), '\n') + EscapeHtml(code) + "</pre>";
+            } else {
+                html_ += "<pre>" + EscapeHtml(code) + "</pre>";
+            }
+            return;
+        }
+        CloseLists(0);
         html_ += (align_.empty() ? "<p>" : "<p align=" + align_ + ">") + text + "</p>";
+    }
+
+    // "1. " or a bullet at the start of a hanging paragraph, as many programs write lists.
+    bool TakeMarker(std::string& marker, const std::string& words) const {
+        if (hanging_ >= 0 || inCell_) return false;
+        const std::size_t digits = std::min(words.find_first_not_of("0123456789"), words.size());
+        std::size_t length = 0;
+        for (const char* bullet : {"\xE2\x80\xA2", "\xC2\xB7", "\xEF\x82\xB7", "\xE2\x97\xA6", "\xE2\x96\xAA"}) {
+            if (words.starts_with(bullet)) length = std::string_view(bullet).size();
+        }
+        if (digits > 0 && digits < 6 && digits < words.size() && (words[digits] == '.' || words[digits] == ')')) length = digits + 1;
+        if (length == 0 || length >= words.size() || (words[length] != ' ' && words[length] != '\t')) return false;
+        marker = words.substr(0, length);
+        return true;
+    }
+
+    // Drops the first characters that are not part of a tag.
+    static std::string WithoutMarker(const std::string& html, std::size_t characters) {
+        std::string out;
+        bool tag = false;
+        for (std::size_t i = 0; i < html.size(); ++i) {
+            if (html[i] == '<') tag = true;
+            if (tag || characters == 0) out += html[i];
+            else --characters;
+            if (html[i] == '>') tag = false;
+        }
+        return std::string(Trim(out));
+    }
+
+    void ListItem(std::string_view marker, int level, const std::string& words) {
+        const bool ordered = !marker.empty() && isalnum(static_cast<unsigned char>(marker[0])) && marker.find_last_of(".)") != std::string_view::npos;
+        const std::size_t depth = std::min(static_cast<std::size_t>(level), lists_.size()) + 1;
+        CloseLists(depth);
+        if (lists_.size() == depth && lists_.back() != ordered) CloseLists(depth - 1);
+        if (lists_.size() == depth) {
+            html_ += "</li>";
+        } else {
+            const int start = ordered ? std::atoi(std::string(marker.substr(0, 9)).c_str()) : 0;
+            html_ += ordered ? start > 1 ? "<ol start=" + std::to_string(start) + ">" : "<ol>" : "<ul>";
+            lists_.push_back(ordered);
+        }
+        html_ += "<li>" + words;
+    }
+
+    void CloseLists(std::size_t depth) {
+        for (; lists_.size() > depth; lists_.pop_back()) html_ += lists_.back() ? "</li></ol>" : "</li></ul>";
+    }
+
+    void BeginNote(State& state) {
+        Flush(state);
+        state.note = true;
+        outside_ = std::exchange(paragraph_, {});
+    }
+
+    void EndNote() {
+        const std::string number = std::to_string(++noteCount_), words = std::exchange(paragraph_, std::exchange(outside_, {}));
+        notes_ += "<fnote name=" + number + "><p>" + words + "</p></fnote>";
+        paragraph_ += "<fnref name=" + number + "></fnref>";
+    }
+
+    void EndPicture() {
+        const std::string hex = std::exchange(picture_, {});
+        const char* type = std::exchange(pictureType_, nullptr);
+        const int width = std::exchange(pictureWidth_, 0);
+        if (hex.empty()) return;
+        hasWords_ = true;
+        if (!type) { // Windows drawings, which no browser reads.
+            paragraph_ += "(a picture that could not be brought over)";
+            unreadable_ = true;
+            return;
+        }
+        std::string bytes;
+        bytes.reserve(hex.size() / 2);
+        const auto value = [](char c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; };
+        for (std::size_t i = 0; i + 1 < hex.size(); i += 2) bytes += static_cast<char>(value(hex[i]) * 16 + value(hex[i + 1]));
+        paragraph_ += "<img alt=\"\" src=\"data:" + std::string(type) + ";base64," + mdp::Base64(bytes) + "\"" + (width ? " width=" + std::to_string(width) : "") + ">";
     }
 
     void Control(State& state) {
@@ -165,42 +312,64 @@ private:
     }
 
     void Unicode(State& state, wchar_t c) {
-        if (state.skip || (!state.destination.empty() && state.destination != "fldrslt")) return;
-        FlushBytes();
+        if (state.skip || (!state.destination.empty() && state.destination != "fldrslt" && state.destination != "listtext")) return;
+        FlushBytes(state);
         run_ += c;
     }
 
     void Word(State& state, std::string_view word, bool has, int value) {
         const bool optional = std::exchange(optional_, false);
         const bool on = !has || value != 0;
-        if (word == "fonttbl" || word == "stylesheet" || word == "info" || word == "pict" || word == "header" || word == "footer" || word == "headerl" ||
-            word == "headerr" || word == "footerl" || word == "footerr" || word == "object" || word == "listtable" || word == "listoverridetable" || word == "footnote") {
+        if (word == "stylesheet" || word == "info" || word == "header" || word == "footer" || word == "headerl" ||
+            word == "headerr" || word == "footerl" || word == "footerr" || word == "object" || word == "listtable" || word == "listoverridetable" || word == "nonshppict") {
             Flush(state);
             state.skip = true;
-        } else if (word == "colortbl" || word == "fldinst" || word == "fldrslt") {
+        } else if (word == "footnote" && !state.skip) {
+            if (!state.note && !inCell_) BeginNote(state);
+        } else if (!state.skip && (word == "colortbl" || word == "fonttbl" || word == "fldinst" || word == "fldrslt" || word == "pict" || word == "listtext" || word == "pntext")) {
             Flush(state);
-            state.destination = word;
+            state.destination = word == "pntext" ? "listtext" : word;
+        } else if (optional && word == "shppict") {
+            return; // The good copy of a picture.
         } else if (optional) {
             Flush(state);
             state.skip = true;
         } else if (word == "red") rgb_[0] = value & 255, SetColor();
         else if (word == "green") rgb_[1] = value & 255, SetColor();
         else if (word == "blue") rgb_[2] = value & 255, SetColor();
-        else if (word == "bin") at_ += static_cast<std::size_t>(std::clamp<long long>(value, 0, static_cast<long long>(text_.size() - at_)));
-        else if (state.skip) return;
+        else if (word == "bin") {
+            const std::size_t length = static_cast<std::size_t>(std::clamp<long long>(value, 0, static_cast<long long>(text_.size() - at_)));
+            if (state.destination == "pict" && !state.skip) {
+                constexpr char kHex[] = "0123456789abcdef";
+                for (const char c : text_.substr(at_, length)) picture_.append(1, kHex[static_cast<unsigned char>(c) >> 4]).append(1, kHex[c & 15]);
+            }
+            at_ += length;
+        } else if (state.skip) return;
+        else if (state.destination == "pict") {
+            if (word == "pngblip") pictureType_ = "image/png";
+            else if (word == "jpegblip") pictureType_ = "image/jpeg";
+            else if (word == "picwgoal") pictureWidth_ = std::clamp(value / 15, 0, 5000); // Twips, 1440 to the inch.
+        } else if (state.destination == "fonttbl") {
+            if (word == "f") fontNumber_ = value, fontPage_ = 0;
+            else if (word == "fcharset") fontPage_ = CodePageOf(value);
+        } else if (word == "deff") defaultFont_ = value;
         else if (word == "ansicpg") codePage_ = value > 0 && IsValidCodePage(static_cast<UINT>(value)) ? static_cast<UINT>(value) : 1252;
         else if (word == "uc") state.unicodeSkip = std::clamp(value, 0, 16);
         else if (word == "u") {
             Unicode(state, static_cast<wchar_t>(value));
             skipCharacters_ = state.unicodeSkip;
+        } else if (state.destination == "listtext" && word != "bullet") {
+            if (word == "tab") Add(state, ' ');
+            else if (word == "f") Flush(state), state.font = value;
         } else if (word == "par" || word == "sect" || word == "page") {
             Flush(state);
-            if (!inCell_) EndParagraph();
+            if (!inCell_ && !state.note) EndParagraph();
             else paragraph_ += "<br>";
         } else if (word == "line") {
             Flush(state);
             paragraph_ += "<br>";
-        } else if (word == "tab") Add(state, ' ');
+            code_ += "\n";
+        } else if (word == "tab") Add(state, FontOf(state).typewriter ? '\t' : ' ');
         else if (word == "bullet") Unicode(state, 0x2022);
         else if (word == "emdash") Unicode(state, 0x2014);
         else if (word == "endash") Unicode(state, 0x2013);
@@ -208,7 +377,11 @@ private:
         else if (word == "rquote") Unicode(state, 0x2019);
         else if (word == "ldblquote") Unicode(state, 0x201C);
         else if (word == "rdblquote") Unicode(state, 0x201D);
-        else if (word == "pard") align_.clear(), inCell_ = false;
+        else if (word == "pard" && state.note) return;
+        else if (word == "pard") align_.clear(), inCell_ = false, level_ = left_ = hanging_ = 0;
+        else if (word == "ilvl") level_ = std::clamp(value, 0, 8);
+        else if (word == "li") left_ = value;
+        else if (word == "fi") hanging_ = value;
         else if (word == "intbl") inCell_ = true;
         else if (word == "qc") align_ = "center";
         else if (word == "qr") align_ = "right";
@@ -224,6 +397,7 @@ private:
             if (word == "plain") {
                 next.bold = next.italic = next.underline = next.strike = next.sub = next.sup = false;
                 next.size = next.color = 0;
+                next.font = -1;
             } else if (word == "b") next.bold = on;
             else if (word == "i") next.italic = on;
             else if (word == "ul") next.underline = on;
@@ -234,6 +408,7 @@ private:
             else if (word == "nosupersub") next.sub = next.sup = false;
             else if (word == "fs") next.size = std::clamp(value, 2, 400);
             else if (word == "cf") next.color = value;
+            else if (word == "f") next.font = value;
             else return;
             Flush(state);
             state = next;
@@ -258,6 +433,16 @@ private:
     std::wstring run_;
     std::vector<std::string> colors_;
     std::map<int, std::size_t> sizes_; // Characters written in each size.
+    std::map<int, Font> fonts_;
+    std::string fontName_, code_, marker_, outside_, notes_, picture_; // code_: the paragraph's plain words.
+    UINT fontPage_ = 0;
+    int fontNumber_ = 0, defaultFont_ = 0, blankLines_ = 0, level_ = 0, left_ = 0, hanging_ = 0, noteCount_ = 0, pictureWidth_ = 0;
+    const char* pictureType_ = nullptr;
+    bool hasCode_ = false, hasWords_ = false, listed_ = false;
+    std::vector<bool> lists_; // The open lists: whether each is numbered.
+
+public:
+    bool unreadable_ = false; // A picture could not be brought over.
 };
 
 class Writer {
@@ -469,10 +654,14 @@ private:
 
 } // namespace
 
-Node ReadRtf(std::string_view source) {
+Node ReadRtf(std::string_view source, Report& report) {
     Reader first(source, 0);
     first.Read();
-    return ParseHtml(Reader(source, first.UsualSize()).Read());
+    Reader second(source, first.UsualSize());
+    Node document = ParseHtml(second.Read());
+    if (second.unreadable_) report.Add("pictures in a format that only Windows programs read were left out");
+    SettleFootnotes(document);
+    return document;
 }
 std::string WriteRtf(const Node& document, Report& report) { return Writer(report).Write(document); }
 

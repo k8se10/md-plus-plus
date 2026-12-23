@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: MIT
 // Writes a document tree as MDP: Markdown where it can, the HTML GitHub accepts
 // where Markdown has no form, and MDP marks for colour, size and font.
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
-#include "formats.h"
+#include "markup.h"
 
 namespace mdpp::convert {
 namespace {
@@ -51,7 +52,7 @@ std::string Mark(const Node& node) {
 
 class Writer {
 public:
-    explicit Writer(Report& report) : report_(report) {}
+    Writer(Report& report, bool keepMarkup) : report_(report), keepMarkup_(keepMarkup) {}
 
     // Blocks separated by one blank line.
     std::string Blocks(const std::vector<Node>& nodes) {
@@ -143,7 +144,8 @@ private:
         }
     }
 
-    static std::string ProtectLineStarts(const std::string& text) {
+    std::string ProtectLineStarts(const std::string& text) const {
+        if (keepMarkup_) return text;
         std::string out;
         for (const std::string& line : Lines(text)) {
             if (!out.empty()) out += '\n';
@@ -173,8 +175,8 @@ private:
                 if ((out.empty() ? before : out.back()) != ' ' && (out.empty() ? before : out.back()) != '\n') out += ' ';
                 continue;
             }
-            const bool special = std::string_view("\\`*[]<~").find(c) != std::string_view::npos || (c == '_' && !(IsAlnum(left) && IsAlnum(right))) ||
-                                 (c == '&' && (isalpha(static_cast<unsigned char>(right)) || right == '#')) || (c == '|' && inTable_) || c == '$' || c == '>';
+            const bool special = !keepMarkup_ && (std::string_view("\\`*[]<~").find(c) != std::string_view::npos || (c == '_' && !(IsAlnum(left) && IsAlnum(right))) ||
+                                 (c == '&' && (isalpha(static_cast<unsigned char>(right)) || right == '#')) || (c == '|' && inTable_) || c == '$' || c == '>');
             if (special) out += '\\';
             out += c;
         }
@@ -202,6 +204,11 @@ private:
             }
             return;
         }
+        if (node.Is("fnref")) {
+            const std::string name = FootnoteName(node);
+            if (!name.empty()) out += "[^" + name + "]";
+            return;
+        }
         if (node.Is("code") || node.Is("tt") || node.Is("samp")) {
             Code(PlainText(node), out);
             return;
@@ -209,6 +216,12 @@ private:
         std::string inner;
         for (const Node& child : node.children) Inline(child, inner);
         out += Wrap(node, inner, out);
+    }
+
+    static std::string FootnoteName(const Node& node) {
+        std::string name(node.Attribute("name"));
+        std::erase_if(name, [](char c) { return !isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_'; });
+        return name;
     }
 
     void Code(std::string text, std::string& out) const {
@@ -372,6 +385,9 @@ private:
                 else body.push_back(child);
             }
             add("<details>\n<summary>" + EscapeHtml(summary) + "</summary>\n\n" + Blocks(body) + "\n\n</details>");
+        } else if (tag == "fnote") {
+            const std::string name = FootnoteName(node), inner = Blocks(node.children);
+            if (!name.empty() && !inner.empty()) add(Indent(inner, "[^" + name + "]: ", "    "));
         } else if (tag == "dl") {
             add(OneLine(node));
         } else {
@@ -492,6 +508,7 @@ private:
     }
 
     Report& report_;
+    bool keepMarkup_;
     std::vector<const Node*> around_; // Inline elements that contain the current blocks.
     bool inTable_ = false;
     bool oneLine_ = false; // Inside a heading or table cell.
@@ -499,8 +516,8 @@ private:
 
 } // namespace
 
-std::string WriteMdp(const Node& document, Report& report) {
-    std::string text = Writer(report).Blocks(document.children);
+std::string WriteMdp(const Node& document, Report& report, bool keepMarkup) {
+    std::string text = Writer(report, keepMarkup).Blocks(document.children);
     return text.empty() ? text : text + "\n";
 }
 

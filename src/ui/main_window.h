@@ -17,6 +17,7 @@
 #include "../editor/file_watcher.h"
 #include "../convert/formats.h"
 #include "../convert/markdown_variants.h"
+#include "../markup/mixed.h"
 #include "../editor/text_file.h"
 #include "../history/recorder.h"
 #include "../mdp/document_type.h"
@@ -153,7 +154,7 @@ private:
 
     void Import();
     void Export();
-    void ImportText(const std::wstring& name, std::string_view source, std::optional<convert::Format> format, bool view); // Into a new MDP tab. No format: Markdown.
+    void OpenAsMdp(const std::wstring& name, const convert::Converted& made, bool view); // In a new tab. Says what was left out.
     void ExpandIntoMdp(bool view); // A new document made from this one, which stays as it is.
     bool MayEdit(); // Before the first change to another format: keep it, or move to MDP? False if the change must not go on here.
 
@@ -182,6 +183,13 @@ private:
     bool HasVariant(const Tab& tab) const; // It is Markdown, but not MDP.
     void UpdateVariant();
     void ChooseVariant();
+    // Languages mixed into MDP, in main_window_mixed.cpp.
+    bool Mixes(const Tab& tab) const; // It is MDP, so other languages count in it.
+    std::optional<std::string> WithVersion(const Tab& tab) const; // The shown text saying that it is MDP; nothing if it does.
+    void ShowMixed(); // Marks where the language is a guess.
+    void OpenEditorMenu(POINT at, bool fromKeyboard);
+    void ReadAs(convert::Markup language); // What the menu was opened on.
+    std::wstring MixedStatus() const;      // For the caret; often empty.
     std::string AsMdp(const Tab& tab, std::vector<std::string>* simplified = nullptr) const; // The shown tab, from whatever it is written in.
     std::optional<convert::Format> FormatOfTab(const Tab& tab) const; // By its name, or else by what is in it.
     void ShowAbout();
@@ -261,6 +269,10 @@ private:
     std::vector<HWND> findControls_;
     std::vector<HWND> aiControls_;
     bool aiVisible_ = false;
+    std::vector<editor::EditorView::Question> questions_; // As shown, in the tab questionsIn_.
+    unsigned questionsIn_ = 0;
+    std::optional<convert::MixedPart> asked_; // What the editor's menu was opened on,
+    std::string askedText_;                   // and its text then.
     std::wstring aiClient_; // The name it gave itself.
     bool aiEditing_ = false;
     ULONGLONG lastKey_ = 0;

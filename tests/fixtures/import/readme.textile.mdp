@@ -1,0 +1,35 @@
+# Rivers
+
+A river is **moving** water, a lake is *not*. [Read more](https://example.com/water) or see `flow()`.
+
+## Kinds
+
+- Streams
+  - Small
+  - Large
+- Rivers
+
+<!-- -->
+
+1. First
+2. Second
+
+> Water finds its way.
+
+```
+def flow(x):
+    return x < 3
+```
+
+| River | km |
+| --- | ---: |
+| Nile | 6650 |
+| Rhine | 1230 |
+
+![The Nile](nile.jpg)
+
+H<sub>2</sub>O, x<sup>2</sup>, ~~old~~ <ins>new</ins>, <!--mdp color=red-->red<!--/mdp--> and *a book*.
+
+A fact[^1] that needs a source.
+
+[^1]: The source.

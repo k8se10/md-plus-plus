@@ -8,7 +8,7 @@ their own licenses, and except the MDP format and renderer, which are under the
 MIT License in `LICENSE-MIT` instead of this one. Those are exactly:
 
 - `docs/` (the format specification, web renderer, viewer page and showcase)
-- `src/mdp/`, `src/markdown/` and `src/web/`
+- `src/mdp/`, `src/markdown/`, `src/markup/`, `src/library/` and `src/web/`
 - `src/convert/mdp_to_markdown.h` and `src/convert/mdp_to_markdown.cpp`
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of

@@ -18,7 +18,7 @@ constexpr int kLineNumberMargin = 0;
 constexpr int kTextGap = 14;
 constexpr int kHiddenMarker = 1; // On the first hidden line, so it moves with the text.
 constexpr LRESULT kBadPattern = -2;
-constexpr int kTextTint = INDICATOR_CONTAINER, kBackTint = INDICATOR_CONTAINER + 1, kAiText = INDICATOR_CONTAINER + 2;
+constexpr int kTextTint = INDICATOR_CONTAINER, kBackTint = INDICATOR_CONTAINER + 1, kAiText = INDICATOR_CONTAINER + 2, kQuestion = INDICATOR_CONTAINER + 3;
 constexpr int kFontPoints = 11;
 constexpr wchar_t kFont[] = L"Cascadia Mono"; // Comes with Windows 11.
 constexpr wchar_t kFallbackFont[] = L"Consolas";
@@ -232,6 +232,30 @@ std::string EditorView::WithLineEndings(std::string_view markdown) const {
         else out += mode == SC_EOL_CRLF ? "\r\n" : mode == SC_EOL_LF ? "\n" : "\r";
     }
     return out;
+}
+
+void EditorView::ShowQuestions(const std::vector<Question>& questions) {
+    Send(SCI_SETINDICATORCURRENT, kQuestion);
+    Send(SCI_INDICATORCLEARRANGE, 0, Send(SCI_GETLENGTH));
+    for (const Question& each : questions) {
+        Send(SCI_SETINDICATORVALUE, each.value);
+        Send(SCI_INDICATORFILLRANGE, each.begin, static_cast<LPARAM>(each.end - each.begin));
+    }
+}
+
+int EditorView::QuestionAt(std::size_t offset) const { return static_cast<int>(Send(SCI_INDICATORVALUEAT, kQuestion, static_cast<LPARAM>(offset))); }
+
+std::optional<std::size_t> EditorView::OffsetAt(POINT screen) const {
+    ScreenToClient(window_, &screen);
+    const LRESULT at = Send(SCI_CHARPOSITIONFROMPOINTCLOSE, screen.x, screen.y);
+    return at < 0 ? std::nullopt : std::optional(static_cast<std::size_t>(at));
+}
+
+std::string_view EditorView::OpenText() const { return Text().substr(0, static_cast<std::size_t>(EditableEnd())); }
+
+std::pair<std::size_t, std::size_t> EditorView::Selection() const {
+    const LRESULT limit = EditableEnd();
+    return {static_cast<std::size_t>(std::min(Send(SCI_GETSELECTIONSTART), limit)), static_cast<std::size_t>(std::min(Send(SCI_GETSELECTIONEND), limit))};
 }
 
 void EditorView::ShowAiText(const std::vector<std::pair<std::size_t, std::size_t>>& ranges, COLORREF color) {
@@ -749,6 +773,10 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
     Send(SCI_INDICSETALPHA, kBackTint, paper_.alpha);
     Send(SCI_INDICSETOUTLINEALPHA, kBackTint, paper_.alpha);
     for (const int indicator : {kTextTint, kBackTint}) Send(SCI_INDICSETFLAGS, indicator, SC_INDICFLAG_VALUEFORE);
+    constexpr int kLineWidth = 125; // In hundredths of a pixel.
+    Send(SCI_INDICSETSTYLE, kQuestion, INDIC_SQUIGGLE);
+    Send(SCI_INDICSETFORE, kQuestion, static_cast<LPARAM>(palette.question));
+    Send(SCI_INDICSETSTROKEWIDTH, kQuestion, MulDiv(kLineWidth, static_cast<int>(dpi), 96));
     element(SC_ELEMENT_CARET, palette.caret);
     element(SC_ELEMENT_CARET_ADDITIONAL, palette.caret);
     element(SC_ELEMENT_CARET_LINE_BACK, palette.currentLine);

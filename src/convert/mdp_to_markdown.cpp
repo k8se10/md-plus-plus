@@ -11,6 +11,8 @@
 #include <utility>
 
 #include "../markdown/gfm.h"
+#include "../markup/markup.h"
+#include "../markup/mixed.h"
 
 namespace mdpp::convert {
 namespace {
@@ -290,7 +292,7 @@ public:
         mdp::SplitDocument split = mdp::SplitDataBlock(source);
         result_.warnings = std::move(split.warnings);
         if (type.version > mdp::kFormatVersion) {
-            result_.warnings.push_back("This document uses MDP version " + std::to_string(type.version) + ", which is newer than this program knows (" + std::to_string(mdp::kFormatVersion) +
+            result_.warnings.push_back("This document is written in Markdown Plus v" + std::to_string(type.version) + ", which is newer than this program knows (v" + std::to_string(mdp::kFormatVersion) +
                                        "). Parts of it may be missing here.");
         }
         result_.assets = std::move(split.attachments);
@@ -301,12 +303,65 @@ public:
             whole = std::string(split.body) + "\n\n" + split.after;
             split.body = whole;
         }
+        // A document that says it is MDP may mix languages; ordinary Markdown is left alone.
+        std::string mixed;
+        if (type.version > 0 && type.language.empty()) {
+            Report report;
+            mixed = ApplyMixed(split.body, report);
+            for (const std::string& each : report.Take()) result_.simplified.push_back(each);
+            if (!mixed.empty()) split.body = mixed;
+        }
+        const std::string foreign = ApplyLanguages(split.body);
+        if (!foreign.empty()) split.body = foreign;
         const std::string text = ApplyStyles(split.body);
         result_.markdown = (bom ? std::string(kBom) : std::string{}) + ApplyDrawingsAndReferences(text);
         return std::move(result_);
     }
 
 private:
+    // Blocks in another language, such as mdp-bbcode, become MDP before anything else
+    // is looked at. Empty if there are none.
+    std::string ApplyLanguages(std::string_view text) {
+        if (text.find("mdp-bbcode") == std::string_view::npos && text.find("mdp-textile") == std::string_view::npos && text.find("mdp-wiki") == std::string_view::npos &&
+            text.find("mdp-mediawiki") == std::string_view::npos && text.find("mdp-rst") == std::string_view::npos) {
+            return {};
+        }
+        std::string out;
+        std::size_t from = 0;
+        for (const auto& fence : MapCode(text).fences) {
+            const auto read = ReaderFor(std::string_view(fence.info).substr(0, fence.info.find_first_of(" \t")));
+            if (!read || fence.range.begin < from) continue;
+            Report report;
+            Node document = read(fence.literal);
+            RenameFootnotes(document, "b" + std::to_string(fence.range.begin) + "-");
+            const std::string mdp = WriteMdp(document, report);
+            for (const std::string& each : report.Take()) result_.simplified.push_back(each);
+            // Inside a quote or list, every line needs what stands before the fence.
+            std::size_t line = fence.range.begin;
+            while (line > 0 && !IsEol(text[line - 1])) --line;
+            const std::string first(text.substr(line, fence.range.begin - line));
+            std::string rest = first;
+            for (char& c : rest) {
+                if (c != '>' && c != '\t') c = ' ';
+            }
+            std::string blank = rest;
+            while (!blank.empty() && IsBlank(blank.back())) blank.pop_back();
+            const bool marker = first.find_first_not_of(" \t>") != std::string::npos; // The fence follows a list's own mark.
+            out.append(text, from, fence.range.begin - from);
+            if (!marker) out += "\n" + rest;
+            std::size_t begin = 0;
+            while (begin < mdp.size()) {
+                const std::size_t end = std::min(mdp.find('\n', begin), mdp.size());
+                if (begin) out += end == begin ? blank : rest;
+                out.append(mdp, begin, end - begin) += '\n';
+                begin = end + 1;
+            }
+            out += blank;
+            from = fence.range.end;
+        }
+        return from == 0 ? std::string{} : out.append(text, from);
+    }
+
     std::string ApplyStyles(std::string_view text) {
         std::vector<Mark> marks = FindMarks(text);
         if (marks.empty()) return std::string(text);

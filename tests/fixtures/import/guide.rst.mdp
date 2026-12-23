@@ -1,0 +1,54 @@
+# Rivers
+
+<strong>Author:</strong> Anna\
+<strong>Version:</strong> 2.1
+
+A river is **moving** water, a lake is *not*. See [water](https://example.com/water), [Lakes](https://example.com/lakes) and `flow()`.
+
+## Kinds
+
+- Streams
+  - Small
+  - Large
+- Rivers
+
+<!-- -->
+
+1. First
+2. Second
+
+> [!NOTE]
+> Water finds its way.
+
+> [!WARNING]
+> Do not swim here.
+
+```python
+def flow(x):
+    return x < 3
+```
+
+An example:
+
+```
+a * b * c
+```
+
+| River | km |
+| --- | --- |
+| Nile | 6650 |
+| Rhine | 1230 |
+
+| River | km |
+| --- | --- |
+| Nile | 6650 |
+
+<img src="nile.jpg" alt="The Nile" width="300">
+
+Near Aswan
+
+<dl><dt>Delta</dt><dd>Where it ends</dd></dl>
+
+A fact[^1] that needs a source.
+
+[^1]: The source.

@@ -1,0 +1,49 @@
+<div align="center">
+
+<!--mdp size=32-->**Better Rivers 2.1**<!--/mdp-->\
+![](https://example.com/banner.png)\
+*Clearer water for every map*
+
+</div>
+
+<!--mdp size=24-->**What it does**<!--/mdp-->\
+This mod changes **all 42 rivers**. It is <!--mdp color=#ff6600-->not<!--/mdp--> compatible with [Old Rivers](https://example.com/old), and ~~needs~~ no longer needs the DLC.
+
+---
+
+- Clearer water
+- New sounds
+  - Rain
+  - Waterfalls
+- <ins>Fewer</ins> draw calls
+
+<!--mdp size=24-->**Installation**<!--/mdp-->
+
+1. Close the game
+2. Copy the files to <!--mdp font="Courier New"-->Data<!--/mdp-->
+3. Start the game
+
+```
+[Rivers]
+bClear=1
+sName=a * b * c
+```
+
+> <strong>Anna wrote:</strong>
+>
+> Works great, thank you!
+
+<details>
+<summary>Changelog</summary>
+
+**2.1** Fixed a crash\
+**2.0** New sounds
+
+</details>
+
+| Setting | Default |
+| --- | --- |
+| Depth | 3 \| 4 |
+
+[https://www.youtube.com/watch?v=dQw4w9WgXcQ](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\
+[help@example.com](mailto:help@example.com) H<sub>2</sub>O x<sup>2</sup>

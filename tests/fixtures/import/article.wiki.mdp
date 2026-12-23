@@ -1,0 +1,45 @@
+```mediawiki
+{{Infobox river|name=Nile|length=6650}}
+```
+
+**Rivers** are *moving* water.[^1] See [lakes](Lake), [Delta](Delta) and [water](https://example.com/water).
+
+## Kinds
+
+- Streams
+  - Small
+  - Large
+- Rivers
+
+<!-- -->
+
+1. First
+2. Second
+
+### Table
+
+**Lengths**
+
+| River | km |
+| --- | --- |
+| Nile | 6650 |
+| Rhine | 1230 |
+
+<img src="Nile.jpg" alt="The Nile near Aswan" width="300">
+
+```python
+def flow(x):
+    return x < 3
+```
+
+<dl><dt>Delta</dt><dd>Where it ends</dd></dl>
+
+> Water finds its way.
+
+H<sub>2</sub>O '''not bold''' ~~old~~
+
+---
+
+[Category:Water](./Category:Water)
+
+[^1]: A book about water.

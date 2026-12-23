@@ -1,6 +1,6 @@
 """Drives the real mdpp.exe: opens, edits and saves real files.
 
-Usage: app_test.py path/to/mdpp.exe [screenshot-folder]
+Usage: app_test.py path/to/mdpp.exe [screenshot-folder [name of one part]]
 """
 import atexit
 import ctypes
@@ -708,6 +708,61 @@ def navigation(exe, data, root):
     check("closes after navigation", app.close() == 0)
 
 
+def everything_into_mdp(exe, data, root, shots):
+    """Whole documents in all six languages: imported, seen, saved as MDP, edited and opened again."""
+    samples = pathlib.Path(__file__).resolve().parent / "fixtures" / "import"
+    app = App(exe, data, [])
+    saved = []
+    for name in ("mod-page.bbcode", "article.html", "readme.textile", "article.wiki", "guide.rst", "notes.rtf"):
+        source, target = root / name, root / (pathlib.Path(name).stem + ".mdp")
+        if target.exists():  # article.html and article.wiki.
+            target = root / (name.replace(".", "-") + ".mdp")
+        source.write_bytes((samples / name).read_bytes())
+        before = source.read_bytes()
+        expected = VERSION + b"\r\n".join((samples / (name + ".mdp")).read_bytes().splitlines()) + b"\r\n"
+        seen = app.send(app.window, VIEW_STATE)
+        user32.PostMessageW(app.window, WM_COMMAND, IMPORT, 0)
+        app.pick_file(source)
+        check(f"{name} is imported: {app.title()}", wait(lambda: pathlib.Path(name).stem + ".mdp" in app.title() and app.sci(SCI_GETLENGTH) == len(expected) - len(VERSION)))
+        check(name + " is shown", app.rendered(seen))
+        time.sleep(0.3)
+        check(name + " asks nothing", wait(lambda: not app.find("#32770"), 2))
+        if shots:
+            time.sleep(0.7)
+            screenshot(app, shots / f"import-{name}.png")
+        user32.PostMessageW(app.window, WM_COMMAND, SAVE, 0)
+        app.pick_file(target)
+        check(f"{name} is saved as MDP", wait(lambda: target.exists() and target.read_bytes() == expected))
+        check(name + " itself is untouched", source.read_bytes() == before)
+
+        # It is a document like any other: write in it, make a word bold, save.
+        app.command(TOGGLE_VIEW)
+        app.sci(SCI_DOCUMENTEND)
+        app.type("New words")
+        app.command(LAYER)
+        app.sci(SCI_SETSEL, len(expected) + 4, len(expected) + 9)
+        app.command(LAYER_KEY + ord("B"))
+        app.command(SAVE)
+        check(f"{name} can be edited: {target.read_bytes()[-20:]}", target.read_bytes() == expected + b"New **words**")
+        saved.append((target, len(expected) + 13))
+    check("closes after importing", app.close() == 0)
+    for target, size in saved:
+        app = App(exe, data, [target])
+        check(f"{target.name} opens again", app.loaded(target.name, size) and app.rendered())
+        check(f"{target.name} closes unchanged", app.close() == 0 and target.stat().st_size == size)
+
+    # What cannot come along is said.
+    drawing = root / "drawing.rtf"
+    drawing.write_bytes(b"{\\rtf1 a {\\pict\\wmetafile8 01000900000355}\\par}")
+    app = App(exe, data, [])
+    user32.PostMessageW(app.window, WM_COMMAND, IMPORT, 0)
+    app.pick_file(drawing)
+    app.answer(IDCANCEL)
+    check("a lost picture is said", wait(lambda: "drawing.mdp" in app.title()))
+    app.ask(106, IDNO)
+    check("closes after the lost picture", app.process.wait(10) == 0)
+
+
 def other_languages(exe, data, root):
     # Each keeps its own language: Bold, a heading, then saved as it is.
     for name, bold, heading in (("a.bbcode", b"[b]word[/b]", b"[size=6][b]word[/b][/size]"), ("a.html", b"<strong>word</strong>", b"<h1>word</h1>"),
@@ -1223,7 +1278,7 @@ def updates(exe, data, root):
         words = ctypes.create_unicode_buffer(500)
         user32.SendMessageW(wintypes.HWND(child), 0x0D, 500, words)
         said += words.value
-    check(f"About gives the editor's version and the format's: {said}", "MD++ Version " in said and "MDP format Version " in said)
+    check(f"About gives the editor's version and the format's: {said}", "MD++ Version " in said and "Markdown Plus v1" in said)
     app.answer(IDCANCEL)
     app.command(206)
     check("checking at start can be turned on", "updates=1" in settings.read_text(encoding="utf-8"))
@@ -1647,7 +1702,7 @@ def markdown_variants(exe, data, root, shots):
     if shots:
         time.sleep(0.7)
         screenshot(app, shots / "app-obsidian.png")
-    app.command(CONVERT)
+    app.ask(CONVERT, IDCANCEL)  # It says what stays behind.
     app.command(TOGGLE_VIEW)
     copied = app.sci(SCI_GETLENGTH)
     check(f"expanding it turns its marks into MDP: {app.title()} {copied}", "vault.mdp" in app.title() and copied > len(original) + 30)
@@ -1682,6 +1737,83 @@ def markdown_variants(exe, data, root, shots):
         check(f"{name} can be viewed if it is markup", bool(wait(lambda: app.send(app.window, VIEW_STATE), 1 if name == "todo.txt" else 10)) == (name != "todo.txt"))
         check(f"{name} closes", app.close() == 0)
         check(f"{name} is unchanged", path.read_bytes() == content)
+
+
+def mixed_languages(exe, data, root, shots):
+    """Other languages in the middle of MDP: shown, marked where they are guesses, and settled from the menu."""
+    INDICATOR_AT, QUESTION, MARKDOWN, TEXTILE = 2507, 11, 1, 3
+    mixed = root / "mixed.mdp"
+    body = b"# Mixed\r\n\r\nA [b]forum[/b] line.\r\n\r\nSee \"the site\":https://example.com and *this* word.\r\n\r\n# One\r\n# Two\r\n\r\nPlain *Markdown* far away.\r\n"
+    mixed.write_bytes(VERSION + body)
+    app = App(exe, data, [mixed])
+    check("a mixed document is shown", app.rendered())
+    if shots:
+        time.sleep(0.7)
+        screenshot(app, shots / "app-mixed-view.png")
+    app.command(TOGGLE_VIEW)
+    whole = VERSION + body
+    at = lambda words: whole.index(words)
+    asked = lambda place: app.sci(INDICATOR_AT, QUESTION, place)
+    check("guesses are marked", wait(lambda: asked(at(b"*this*")) == TEXTILE) and asked(at(b"# One")) == TEXTILE and asked(at(b"# Two") + 4) == TEXTILE)
+    check("clear ones are not", not asked(at(b"[b]")) and not asked(at(b"\"the site")) and not asked(at(b"# Mixed")) and not asked(at(b"*Markdown*")))
+    app.sci(SCI_GOTOPOS, at(b"this* word"))
+    check(f"the status bar says it: {app_status(app, 0)}", wait(lambda: "Textile" in app_status(app, 0)))
+    if shots:
+        time.sleep(0.5)
+        screenshot(app, shots / "app-mixed-edit.png")
+
+    def open_menu(place):
+        point = wintypes.POINT(app.sci(2164, 0, place) + 3, app.sci(2165, 0, place) + 5)  # SCI_POINTXFROMPOSITION, Y
+        user32.ClientToScreen(wintypes.HWND(app.editor), ctypes.byref(point))
+        user32.PostMessageW(app.window, 0x7B, app.editor, (point.y & 0xFFFF) << 16 | point.x & 0xFFFF)
+        return wait(lambda: app.find("#32768"))
+
+    def choose(row):
+        for _ in range(row + 1):  # Below the question, which cannot be chosen.
+            user32.PostMessageW(app.window, 0x100, 0x28, 0)
+        user32.PostMessageW(app.window, 0x100, 0x0D, 0)
+        wait(lambda: not app.find("#32768"))
+
+    menu = open_menu(at(b"*this*") + 1)
+    check("a right-click opens the menu", menu)
+    if shots:
+        time.sleep(0.4)
+        screenshot(app, shots / "app-mixed-menu.png", menu)
+    choose(3)  # Markdown, BBCode, Textile
+    app.sci(SCI_GOTOPOS, 0)
+    check("the menu leaves nothing behind", wait(lambda: app.sci(SCI_GETLENGTH) > len(whole)))
+    app.command(SAVE)
+    chosen = mixed.read_bytes()
+    check("the choice is in the document", b"<!--mdp markup=textile" in chosen and b"-->*this*<!--/mdp--> word" in chosen)
+    app.command(UNDO)
+    check("and is one step to undo", app.sci(SCI_GETLENGTH) == len(whole))
+    check("the mark comes back", wait(lambda: asked(at(b"*this*")) == TEXTILE))
+
+    open_menu(at(b"# Two") + 3)
+    choose(1)
+    app.command(SAVE)
+    check(f"a list is chosen as whole lines: {mixed.read_bytes()}", b"\r\n<!--mdp markup=markdown-->\r\n# One\r\n# Two\r\n<!--/mdp-->\r\n" in mixed.read_bytes())
+    seen = app.send(app.window, VIEW_STATE)
+    app.command(TOGGLE_VIEW)
+    check("and shown", app.rendered(seen))
+    app.command(TOGGLE_VIEW)
+
+    # While typing, too.
+    app.command(NEW)
+    app.type('h2. Title\n\nHello *you*')
+    check("a guess while writing", wait(lambda: asked(len("h2. Title\n\nHello *yo")) == TEXTILE or asked(len("h2. Title\r\n\r\nHello *y")) == TEXTILE))
+    app.ask(106, IDNO)
+    wait(lambda: app.process.poll() is not None)
+
+    # Ordinary Markdown is left alone.
+    plain = root / "plain.md"
+    plain.write_bytes(body)
+    app = App(exe, data, [plain])
+    app.rendered()
+    app.command(TOGGLE_VIEW)
+    time.sleep(0.6)
+    check("no questions in Markdown", not any(asked(place) for place in range(len(body))))
+    check("closes after mixing", app.close() == 0)
 
 
 def app_status(app, part):
@@ -1762,6 +1894,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mdpp-app-", ignore_cleanup_errors=True) as temporary:
         root = pathlib.Path(temporary)
         data = root / "data"
+        if len(sys.argv) > 3:  # Only this part.
+            part = globals()[sys.argv[3]]
+            part(*[{"exe": exe, "data": data, "root": root, "shots": shots}[name] for name in part.__code__.co_varnames[:part.__code__.co_argcount]])
+            print(f"{failures} failure(s)" if failures else "All passed")
+            return 1 if failures else 0
         round_trips(exe, data, root)
         saving_keeps_traits(exe, data, root)
         tabs_and_editing(exe, data, root, shots)
@@ -1770,6 +1907,7 @@ def main():
         formatting(exe, data, root, shots)
         command_deck(exe, data, root)
         navigation(exe, data, root)
+        everything_into_mdp(exe, data, root, shots)
         other_languages(exe, data, root)
         format_choice(exe, data, root)
         session(exe, data, root, shots)
@@ -1784,6 +1922,7 @@ def main():
         line_commands(exe, data, root)
         conversion(exe, data, root, shots)
         markdown_variants(exe, data, root, shots)
+        mixed_languages(exe, data, root, shots)
         packed_files(exe, data, root, shots)
         second_launch(exe, data, root)
         small_commands(exe, data, root)

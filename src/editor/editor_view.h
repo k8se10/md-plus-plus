@@ -24,7 +24,7 @@ namespace mdpp::editor {
 
 struct Palette {
     COLORREF page, text, muted, caret, selection, currentLine, code; // code: behind it.
-    COLORREF heading, link, marker, guide;
+    COLORREF heading, link, marker, guide, question; // question: "is this right?" below words.
 };
 
 struct SearchOptions {
@@ -106,6 +106,17 @@ public:
     std::string WithLineEndings(std::string_view markdown) const; // Written with \n.
     // Marks what an AI wrote in the shown buffer, and nothing else.
     void ShowAiText(const std::vector<std::pair<std::size_t, std::size_t>>& ranges, COLORREF color);
+    // A jagged line below words, as spell checkers draw. The value, from 1, comes back from QuestionAt.
+    struct Question {
+        std::size_t begin = 0, end = 0;
+        int value = 0;
+        bool operator==(const Question&) const = default;
+    };
+    void ShowQuestions(const std::vector<Question>& questions);
+    int QuestionAt(std::size_t offset) const; // 0 if there is none.
+    std::optional<std::size_t> OffsetAt(POINT screen) const; // The character there.
+    std::string_view OpenText() const; // Without the hidden part. Valid until the next change.
+    std::pair<std::size_t, std::size_t> Selection() const;
     void ScrollTo(std::size_t begin, std::size_t end); // Leaves the caret alone.
     void MoveCaret(std::size_t to);
     std::size_t CaretOffset() const;

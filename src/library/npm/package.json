@@ -1,0 +1,45 @@
+{
+  "name": "mdp-renderer",
+  "version": "0.1.0",
+  "description": "Shows MDP (Markdown Plus) and Markdown documents, in browsers and in Node.js",
+  "license": "MIT",
+  "author": "Kye Savage",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/k8se10/md-plus-plus.git",
+    "directory": "src/library/npm"
+  },
+  "homepage": "https://k8se10.github.io/md-plus-plus/",
+  "keywords": [
+    "mdp",
+    "markdown",
+    "gfm",
+    "renderer",
+    "bbcode"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./mdp-renderer.js"
+    },
+    "./viewer.css": "./viewer.css",
+    "./mdp-frame.html": "./mdp-frame.html",
+    "./mdp-frame-run.html": "./mdp-frame-run.html",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.d.ts",
+    "mdp-renderer.js",
+    "mdp-core.js",
+    "mdp-frame.html",
+    "mdp-frame-run.html",
+    "viewer.css",
+    "LICENSES.txt"
+  ]
+}

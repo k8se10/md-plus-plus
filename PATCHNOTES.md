@@ -25,11 +25,15 @@
 - **A guide** (`docs/GUIDE.md`) to every feature and shortcut, an index of all docs, a map of the code, and notes for the folders that had none. Outdated notes corrected.
 - The MDP format and the editor have separate version numbers. Help > About shows both, and `docs/MDP_FORMAT.md` lists the format's.
 - **Every `.mdp` says which version of MDP it is written in**, on its first line. MD++ adds it when saving, formatting leaves it alone, and a document newer than the program knows is shown with a warning.
-- MDP's full name is **Markdown Plus**. The README has a "What is an .mdp file?" section that builds one a click at a time.
+- MDP's full name is **Markdown Plus**. The app shows the format as **Markdown Plus v1**. The README has a "What is an .mdp file?" section that builds one a click at a time.
 - `LICENSE` now lists Isotherm Sans.
 - `docs/DECISIONS.md` added: tracked record of the decisions locked on 2026-12-22 for the core app and MDP. Listing a decision there does not mean it is implemented.
 
 **Added**
+- **Other markup languages inside an `.mdp`**: a block that starts with ``` ```mdp-bbcode ```, `mdp-textile`, `mdp-wiki` or `mdp-rst` is shown like the rest of the document, in lists and quotes too (`docs/MDP_FORMAT.md`).
+- **Mix languages in one line.** BBCode, wiki, Textile and reStructuredText marks work in the middle of an MDP document, without a block. Where a mark means different things in two languages, MD++ goes by the same line, then by what is around it, and draws a **jagged yellow line** below it; right-click to choose the language. Tested in the real app. Ordinary Markdown files are read as before.
+- **Whole documents come into MDP from all six formats.** Tested in the real app with one realistic file each: imported, shown, saved, edited and opened again. New: footnotes from Textile, MediaWiki, reStructuredText and RTF; BBCode lines and videos; Textile pictures with descriptions; wiki definitions and categories; reStructuredText fields, drawn tables and definitions; RTF lists, code and letters of other alphabets. **Pictures inside RTF and HTML files are packed into the `.mdp`.** What cannot come along is said.
+- **MDP as a library**, MIT: safe HTML from the C++ core with a C interface (`src/library`), and an npm package for browsers and Node.js, ready but not published. Tested with thousands of attacks, and against the browser renderer on every document here.
 - MDP format, version 1 draft (`docs/MDP_FORMAT.md`): Markdown plus text styling, in-document SVG drawings and packed attachments.
 - `mdp2md`: converts `.mdp` to ordinary Markdown with a folder for drawings and attachments. Refuses to overwrite without `--force`, reports dropped styling, and still converts the text when attachments are damaged. **Verified live:** converted `docs/showcase.mdp` and rendered the result through GitHub's own Markdown service with no MDP syntax left over.
 - Web renderer (`docs/mdp-renderer.js`), the same C++ core compiled to WebAssembly, with an allowlist sanitiser. **Verified live** in Edge, including hostile documents.
@@ -85,7 +89,7 @@
 **Known limits**
 - In Edit mode, very dark text colours without a highlight look faint in the dark theme when the window is very see-through.
 - Programming languages are not coloured in the editor yet. Maths and Mermaid show as text.
-- Nested tables, RTF pictures and page layout, and wiki templates are not converted; templates are kept as their source.
+- Page layout and Windows drawings in RTF, and wiki templates, are not converted. Templates are kept as their source, and MD++ says when a picture is left out. Tables inside tables are kept as HTML.
 
 **Investigated, not resolved**
 - WebView2 renderer trial: measurements recorded in `docs/DECISIONS.md`. Fast enough for normal files; 10 MB documents use too much memory without chunked loading.

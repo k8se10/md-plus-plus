@@ -11,6 +11,7 @@
 // only if you pass { scripts: true }, and then nothing loads from the network.
 // Pictures from other sites wait for { pictures: true }: loading one tells its site
 // that the document was opened. hasWebPictures in the result says there are some.
+// Without a browser, renderToHtml(text) gives the ordinary part as a string.
 // Needs mdp-core.js, and mdp-frame.html and mdp-frame-run.html for full HTML.
 import loadCore from "./mdp-core.js";
 
@@ -53,36 +54,64 @@ function usesWebPictures(whole, baseUrl) {
   return styles.some((css) => [...css.matchAll(/url\(\s*["']?([^"')]+)/gi)].some((match) => elsewhere(match[1].trim(), baseUrl)));
 }
 
-function open(c, text, styled) {
-  const bytes = new TextEncoder().encode(text);
-  const at = c._malloc(bytes.length + 1);
-  c.HEAPU8.set(bytes, at);
-  c._mdp_open(at, bytes.length, styled ? 1 : 0);
-  c._free(at);
-  const read = (pointer, size) => c.HEAPU8.slice(pointer, pointer + size);
-  const string = (pointer, size) => new TextDecoder().decode(read(pointer, size));
-  const notes = string(c._mdp_notes(), c._mdp_notes_size()).split("\n").filter(Boolean);
-  const assets = new Map();
-  for (let i = 0; i < c._mdp_asset_count(); i++) {
-    assets.set(string(c._mdp_asset_path(i), c._mdp_asset_path_size(i)),
-      read(c._mdp_asset_bytes(i), c._mdp_asset_bytes_size(i)));
-  }
-  return {
-    html: string(c._mdp_html(), c._mdp_html_size()),
-    markdown: string(c._mdp_markdown(), c._mdp_markdown_size()),
-    type: string(c._mdp_type(), c._mdp_type_size()),
-    language: string(c._mdp_language(), c._mdp_language_size()),
-    version: c._mdp_version(),
-    assets,
-    simplified: notes.filter((n) => n[0] === "S").map((n) => n.slice(1)),
-    warnings: notes.filter((n) => n[0] === "W").map((n) => n.slice(1)),
+// Opens the text, lets work(handle, read) take what it wants, and adds what the document says about itself.
+function open(c, text, work) {
+  const bytes = new TextEncoder().encode(text), kept = [];
+  const give = (value) => {
+    if (value === undefined) return 0;
+    const string = typeof value === "string" ? new TextEncoder().encode(value) : value, at = c._malloc(string.length + 1);
+    c.HEAPU8.set(string, at);
+    c.HEAPU8[at + string.length] = 0;
+    kept.push(at);
+    return at;
   };
+  const size = give(new Uint8Array(4)), handle = c._mdp_open(give(bytes), bytes.length);
+  const taken = (at) => c.HEAPU8.slice(at, at + new DataView(c.HEAPU8.buffer).getUint32(size, true));
+  const words = (at) => new TextDecoder().decode(c.HEAPU8.subarray(at, c.HEAPU8.indexOf(0, at)));
+  try {
+    if (!handle) throw new Error("Not enough memory for this document");
+    const result = work(handle, (at) => new TextDecoder().decode(taken(at)), size, give);
+    const notes = Array.from({ length: c._mdp_note_count(handle) }, (_, i) => [c._mdp_note_kind(handle, i), words(c._mdp_note(handle, i))]);
+    return {
+      ...result,
+      type: words(c._mdp_type(handle)),
+      language: words(c._mdp_language(handle)),
+      version: c._mdp_version(handle),
+      assets: new Map(Array.from({ length: c._mdp_asset_count(handle) }, (_, i) => [words(c._mdp_asset_path(handle, i)), taken(c._mdp_asset_bytes(handle, i, size))])),
+      warnings: notes.filter(([kind]) => kind === 1).map(([, note]) => note),
+      simplified: notes.filter(([kind]) => kind === 2).map(([, note]) => note),
+    };
+  } finally {
+    c._mdp_close(handle);
+    kept.forEach((at) => c._free(at));
+  }
 }
 
 /** Converts .mdp text to ordinary Markdown. Assets map paths to bytes. */
 export async function convertMdp(text) {
-  const { markdown, assets, simplified, warnings } = open(await core(), text, false);
+  const c = await core();
+  const { markdown, assets, simplified, warnings } = open(c, text, (handle, read, size, give) => ({ markdown: read(c._mdp_markdown(handle, give("document.assets"), size)) }));
   return { markdown, assets, simplified, warnings };
+}
+
+/**
+ * Renders .mdp or Markdown text to a string of safe HTML. Needs no browser: for
+ * servers, static sites and Node. Add viewer.css for the looks.
+ *   baseUrl      where the document is; relative links and pictures start from it
+ *   assetPrefix  link packed files as this and their path, and serve them yourself
+ *                (assets has them; send all but pictures as downloads). Without it
+ *                they are inside the HTML.
+ *   pictures     load pictures from other sites too
+ * Styles, forms, scripts and the like are left out: usesFullHtml says that there
+ * were some, and renderMdp can show them in a browser.
+ */
+export async function renderToHtml(text, { baseUrl, assetPrefix, pictures = false } = {}) {
+  const c = await core();
+  return open(c, text, (handle, read, size, give) => ({
+    html: read(c._mdp_html(handle, give(baseUrl), give(assetPrefix), pictures ? 1 : 0, size)),
+    usesFullHtml: c._mdp_uses_full_html(handle) === 1,
+    hasWebPictures: c._mdp_has_web_pictures(handle) === 1,
+  }));
 }
 
 /**
@@ -102,7 +131,8 @@ export async function convertMdp(text) {
  */
 export async function renderMdp(text, options = {}) {
   const { baseUrl, pictures = false } = options;
-  const { html, assets, simplified, warnings, language, type, version } = open(await core(), text, true);
+  const c = await core();
+  const { html, assets, simplified, warnings, language, type, version } = open(c, text, (handle, read, size) => ({ html: read(c._mdp_unsafe_html(handle, size)) }));
   if (language === "html") return renderHtml(text, options); // The file is a page itself.
   const whole = new DOMParser().parseFromString(html, "text/html"); // Inert: nothing in it runs or loads.
   if (needsFrame(whole)) {

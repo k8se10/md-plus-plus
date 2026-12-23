@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The tree every format converts through. Element names are HTML's, because HTML
 // can express everything the other formats can.
 #pragma once
@@ -29,8 +30,9 @@ inline constexpr int kMaxDepth = 100;
 bool IsBlock(std::string_view tag);
 bool IsVoid(std::string_view tag); // No content or end tag, such as br.
 
-// Accepts any input, however broken. Scripts, styles and comments are dropped.
-Node ParseHtml(std::string_view html);
+// Accepts any input, however broken. Scripts, styles and comments are dropped;
+// dropped says if anything that would have been seen or run was among them.
+Node ParseHtml(std::string_view html, bool* dropped = nullptr);
 std::string WriteHtml(const Node& node);
 std::string EscapeHtml(std::string_view text);
 std::string DecodeEntities(std::string_view text);

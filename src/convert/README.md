@@ -1,14 +1,14 @@
 # src/convert/
 
 MDP is the hub: a format is read into a tree of HTML-named elements
-(`document_tree`) and written as MDP, or the other way round. Each format has one
-reader and one writer, and nothing here needs a window.
+(`src/markup/document_tree`) and written as MDP, or the other way round. Each format has one
+reader and one writer, and nothing here needs a window. The readers of the languages
+that an `.mdp` can hold are in `src/markup`, under the MIT licence.
 
 - `formats.h`: `ToMdp` and `FromMdp`, which also report what was simplified.
 - `bbcode`, `textile`, `mediawiki`, `restructuredtext` (also plain text), `rtf`.
   HTML is the tree itself.
 - `light_markup`: what the writers of line-based formats share.
-- `write_mdp`: the MDP writer.
 - `markdown_variants`: tells Obsidian, Pandoc, MkDocs, Discord and other Markdown
   apart from GitHub's, in percent, and turns what GitHub lacks into MDP. One table
   says who has what: a construct counts as evidence for its owners, and is only

@@ -1,0 +1,30 @@
+h1. Rivers
+
+A river is *moving* water, a lake is _not_. "Read more":https://example.com/water or see @flow()@.
+
+h2(#kinds). Kinds
+
+* Streams
+** Small
+** Large
+* Rivers
+
+# First
+# Second
+
+bq. Water finds its way.
+
+bc. def flow(x):
+    return x < 3
+
+|_. River |_. km |
+| Nile |>. 6650 |
+| Rhine |>. 1230 |
+
+!nile.jpg(The Nile)!
+
+H~2~O, x^2^, -old- +new+, %{color:red}red% and ??a book??.
+
+A fact[1] that needs a source.
+
+fn1. The source.

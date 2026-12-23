@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "document_tree.h"
 
 #include <algorithm>
@@ -114,7 +115,7 @@ Node& Node::Set(std::string name, std::string value) {
 }
 
 bool IsBlock(std::string_view tag) {
-    return In("address article aside blockquote body center dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 "
+    return In("address article aside blockquote body center dd details dialog div dl dt fieldset figcaption figure fnote footer form h1 h2 h3 h4 h5 h6 "
               "header hr html li main nav ol p pre section summary table tbody td tfoot th thead tr ul", tag);
 }
 
@@ -163,7 +164,7 @@ std::string EscapeHtml(std::string_view text) {
     return out;
 }
 
-Node ParseHtml(std::string_view html) {
+Node ParseHtml(std::string_view html, bool* dropped) {
     // Open elements, innermost last; each joins its parent when it closes.
     std::vector<Node> open;
     open.push_back(Node::Element("body"));
@@ -248,6 +249,7 @@ Node ParseHtml(std::string_view html) {
         }
         if (In("script style textarea title template noscript iframe object svg math select", tag)) {
             // Skip to the end tag without looking inside.
+            if (dropped && !In("title template", tag)) *dropped = true;
             std::size_t end = at;
             while ((end = html.find("</", end)) != std::string_view::npos && Lower(html.substr(end + 2, tag.size())) != tag) end += 2;
             end = end == std::string_view::npos ? end : html.find('>', end);

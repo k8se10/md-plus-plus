@@ -123,6 +123,16 @@ void TextAndRtf() {
          "a **bold** *it* <!--mdp color=#ff0000-->red<!--/mdp-->caf\xC3\xA9 \xE2\x82\xAC\n\nsecond\n");
     Read(f, "rtf link", "{\\rtf1 {\\field{\\*\\fldinst HYPERLINK \"https://a.b\"}{\\fldrslt {\\ul here}}} x\\par}", "[here](https://a.b) x\n");
     Read(f, "rtf table", "{\\rtf1 \\trowd\\cellx1\\cellx2\\pard\\intbl a\\cell b\\cell\\row\\pard z\\par}", "|  |  |\n| --- | --- |\n| a | b |\n\nz\n");
+    Read(f, "rtf footnote", "{\\rtf1 a{\\super\\chftn}{\\footnote\\pard\\plain {\\super\\chftn} The \\b source\\b0 .} b\\par}", "a[^1] b\n\n[^1]: The **source**.\n");
+    Read(f, "rtf word list", "{\\rtf1{\\fonttbl{\\f0 Calibri;}{\\f3\\fcharset2 Symbol;}}\\pard\\li720\\fi-360\\ls1{\\listtext\\pard\\plain\\f3 \\'b7\\tab}one\\par{\\listtext\\f3 \\'b7\\tab}two\\par\\pard\\ilvl1\\ls1{\\listtext 1.\\tab}in\\par\\pard end\\par}",
+         "- one\n- two\n  1. in\n\nend\n");
+    Read(f, "rtf code", "{\\rtf1{\\fonttbl{\\f0 Calibri;}{\\f1 Courier New;}}\\f1 a = 1;\\par\\par b\\par\\f0 use {\\f1 x} here\\par}", "```\na = 1;\n\nb\n```\n\nuse `x` here\n");
+    Read(f, "rtf cyrillic", "{\\rtf1\\ansi\\ansicpg1252{\\fonttbl{\\f0 Arial;}{\\f1\\fcharset204 Arial;}}\\f1 \\'cf\\'f0\\f0  \\'e9\\par}", "\xD0\x9F\xD1\x80 \xC3\xA9\n");
+    const Converted picture = ToMdp("{\\rtf1 a {\\*\\shppict{\\pict\\pngblip\\picwgoal1500 89504e470d0a1a0a\r\n00}}{\\nonshppict{\\pict\\wmetafile8 0100090000}}\\par b {\\pict\\wmetafile8 01000900000355}\\par}", f);
+    True("rtf picture is packed: " + picture.text, picture.text.starts_with("a <img src=\"mdp:images/picture-1.png\" alt=\"\" width=\"100\">\n\nb (a picture that could not be brought over)\n\n<!--mdp-data 1\nfile path=\"images/picture-1.png\" size=9"));
+    True("and what could not be is said", picture.simplified.size() == 1);
+    const Converted inlined = ToMdp("<p><img src='data:image/png;base64,aGVsbG8=' alt=x> <img src='data:image/png;base64,aGVsbG8='></p>", Format::Html);
+    True("html picture is packed once: " + inlined.text, inlined.text.starts_with("![x](mdp:images/picture-1.png) ![](mdp:images/picture-1.png)\n") && inlined.text.find("picture-2") == std::string::npos);
     const std::string source = "a **b** *c* <ins>d</ins> \xE6\x97\xA5 {x} <!--mdp color=#ff0000-->e<!--/mdp--> [l](https://x.y)\n\nsecond\n";
     Equal("rtf there and back", ToMdp(FromMdp(source, f).text, f).text, source);
 }
@@ -205,6 +215,26 @@ void Hostile() {
 }
 } // namespace
 
+// Whole documents as people have them. Each stands beside the MDP it must become.
+void Imports(const char* folder) {
+    const auto read = [](const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        std::string text((std::istreambuf_iterator<char>(file)), {});
+        std::erase(text, '\r'); // Git may have changed the line endings.
+        return text;
+    };
+    const std::string from = MDPP_IMPORTS;
+    for (const auto& [name, format] : {std::pair{"mod-page.bbcode", Format::BBCode}, {"article.html", Format::Html}, {"readme.textile", Format::Textile}, {"article.wiki", Format::MediaWiki},
+                                       {"guide.rst", Format::ReStructuredText}, {"notes.rtf", Format::Rtf}}) {
+        const std::string source = read(from + name);
+        True(std::string(name) + " was read", !source.empty());
+        const Converted made = ToMdp(source, format);
+        if (folder) std::ofstream(std::string(folder) + "/" + name + ".mdp", std::ios::binary) << made.text;
+        for (const std::string& each : made.simplified) if (folder) std::printf("%s: %s\n", name, each.c_str());
+        Equal(std::string("the whole of ") + name, made.text, read(from + name + ".mdp"));
+    }
+}
+
 // The showcase uses every MDP feature. With a folder, writes the results there
 // to look at.
 void Showcase(const char* folder) {
@@ -223,6 +253,7 @@ void Showcase(const char* folder) {
 
 int main(int count, char** arguments) {
     Showcase(count > 1 ? arguments[1] : nullptr);
+    Imports(count > 1 ? arguments[1] : nullptr);
     Html();
     Native();
     BBCode();
