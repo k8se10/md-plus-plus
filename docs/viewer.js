@@ -30,7 +30,7 @@ function status(messages) {
   $("status").hidden = messages.length === 0;
 }
 
-const OWN = ["showcase.mdp", "website.mdp", "settings.mdp"]; // Documents beside this page.
+const OWN = ["showcase.mdp", "experience.mdp", "website.mdp", "settings.mdp"]; // Documents beside this page.
 
 async function show(text, name, baseUrl, id, scripts = false) {
   const rendered = await renderMdp(text, { baseUrl, scripts });

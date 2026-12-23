@@ -136,6 +136,13 @@ setTimeout(() => { location = to + "location"; }, 3000);
   const words = await said(site);
   check("its script runs and its Markdown is rendered", words.includes("A whole website") && !words.includes("**") && !words.includes("###"), words);
 
+  const all = await render(await (await fetch("../docs/experience.mdp")).text(), { scripts: true });
+  check("the big showcase", all.framed && all.hasScripts && all.warnings.length === 0, all.warnings.join());
+  all.host.scrollIntoView(); // Browsers hold back animation that is off screen.
+  await new Promise((done) => setTimeout(done, 1500));
+  const everything = await said(all);
+  check("its chart and game run", everything.includes("577 km/s") && /Coins \d\d/.test(everything), everything);
+
   const page = (await render("# A b!\n\n# A b!\n\n> [!TIP]\n> hi\n\n- [x] t\n\na[^1] <!--mdp color=red size=20-->**r**<!--/mdp--> [j](#a-b)\n\n[^1]: n\n")).host;
   check("heading ids", page.querySelectorAll("h1")[1]?.id === "user-content-a-b-1");
   check("anchor link", page.querySelector("a[href='#user-content-a-b']"));
