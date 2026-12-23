@@ -85,13 +85,14 @@ std::string InlineHtml(std::string_view text, int depth = 0) {
                 continue;
             }
         }
-        if (c == '%' && starts && text.substr(i, 2) == "%{") {
+        if (c == '%' && starts && text.substr(i, 2) == "%{" && hopeless.find('%') == std::string::npos) {
             const std::size_t brace = text.find('}', i), end = brace == std::string_view::npos ? brace : text.find('%', brace);
             if (end != std::string_view::npos && depth < kMaxNesting) {
                 out += "<span style=\"" + EscapeHtml(text.substr(i + 2, brace - i - 2)) + "\">" + InlineHtml(text.substr(brace + 1, end - brace - 1), depth + 1) + "</span>";
                 i = end + 1;
                 continue;
             }
+            if (end == std::string_view::npos) hopeless += '%';
         }
         struct Pair {
             std::string_view mark;
