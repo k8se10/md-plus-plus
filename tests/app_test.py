@@ -1641,6 +1641,10 @@ def packed_files(exe, data, root, shots):
     user32.PostMessageW(app.window, WM_COMMAND, PACKED_FILES, 0)
     box = wait(lambda: app.find("#32770"))
     check("packed file is listed", app.send(user32.GetDlgItem(box, 330), LB_GETCOUNT) == 1)
+    app.send(user32.GetDlgItem(box, 330), LB_SETCURSEL, 0)
+    user32.PostMessageW(box, WM_COMMAND, 332, 0)  # Save a copy.
+    app.pick_file(root / "back out.svg")
+    check("packed file is saved out unchanged", wait(lambda: (root / "back out.svg").exists() and (root / "back out.svg").read_bytes() == picture.read_bytes()))
     app.send(box, WM_COMMAND, 333)  # Remove.
     check("packed file is removed", app.send(user32.GetDlgItem(box, 330), LB_GETCOUNT) == 0)
     app.send(box, WM_COMMAND, IDCANCEL)
@@ -1902,6 +1906,83 @@ def beside_the_window(exe, data, root):
     check("closes with work under way", app.close() == 0)
 
 
+def dropped_and_moved(exe, data, root):
+    """Files dropped on the window open, and it draws the same on every screen."""
+    names = ["dropped one.txt", "gr\xfc\xdfe \N{CJK UNIFIED IDEOGRAPH-65E5}.md", "dropped three.mdp"]
+    for each in names:
+        (root / each).write_bytes(VERSION + b"dropped\n" if each.endswith("mdp") else b"dropped\n")
+    app = App(exe, data, [])
+    paths = ("\0".join(str(root / each) for each in names) + "\0\0").encode("utf-16-le")
+    drop = struct.pack("<IiiII", 20, 5, 5, 0, 1) + paths  # DROPFILES, as Explorer makes it.
+    kernel32 = ctypes.WinDLL("kernel32")
+    for name in ("GlobalAlloc", "GlobalLock"):
+        getattr(kernel32, name).restype = ctypes.c_void_p
+    memory = ctypes.c_void_p(kernel32.GlobalAlloc(0x42, ctypes.c_size_t(len(drop))))
+    ctypes.memmove(ctypes.c_void_p(kernel32.GlobalLock(memory)), drop, len(drop))
+    kernel32.GlobalUnlock(memory)
+    check("the drop is sent", user32.PostMessageW(app.window, 0x233, memory.value, 0))  # WM_DROPFILES
+    check("dropped files open", wait(lambda: names[2] in app.title()))
+    seen = set()
+    for _ in names:
+        seen.update(each for each in names if each in app.title())
+        app.command(NEXT_TAB)
+    check(f"each in a tab: {seen}", seen == set(names))
+
+    tabs, at = child(app, "SysTabControl32"), lambda x: (17 << 16) | x
+    for _ in names:
+        if names[0] in app.title():
+            break
+        app.command(NEXT_TAB)
+    first = next(x for x in range(5, 900, 10) if (click(app, tabs, x, 17), time.sleep(0.05), names[0] in app.title())[2])
+    app.send(tabs, 0x201, 1, at(first))
+    for x in range(first, first + 500, 20):  # To the far end.
+        app.send(tabs, 0x200, 1, at(x))
+    app.send(tabs, 0x202, 0, at(first + 500))
+    order = []
+    for _ in names:
+        app.command(NEXT_TAB)
+        order.append(next(each for each in names if each in app.title()))
+    check(f"a dragged tab moves: {order}", names[0] in order and order[(order.index(names[0]) - 1) % 3] == names[2])
+    app.close()
+
+    text = root / "screens.mdp"
+    text.write_bytes(VERSION + b"# Heading\n\nSome **bold** words.\n\n" * 20)
+    own = root / "screens"
+    own.mkdir()
+    # Not 100: a solid window is not drawn while the PC's screens are off.
+    (own / "settings.ini").write_text("session=0\nupdates=0\ntour=99\ntheme=2\ntint=99\nedit.Markdown=keep\n")
+    app = App(exe, own, [text])
+    app.rendered()
+    app.command(TOGGLE_VIEW)
+    screens = []
+
+    def screen(monitor, _, box, __):
+        at = ctypes.cast(ctypes.c_void_p(box), ctypes.POINTER(wintypes.RECT)).contents
+        screens.append((at.left, at.top))
+        return True
+
+    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+    user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+    before = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # Each screen's own pixels.
+    user32.EnumDisplayMonitors(None, None, kind(screen), 0)
+    like = {}  # A picture for each scaling.
+    for left, top in [*screens, *screens]:
+        for _ in range(2):  # Windows resizes it on the way to a screen with another scaling.
+            user32.SetWindowPos(wintypes.HWND(app.window), None, left + 60, top + 60, 900, 600, 0x14)
+            time.sleep(0.3)
+        dpi = user32.GetDpiForWindow(wintypes.HWND(app.window))
+        size, line = size_of(app.editor), app.sci(2279)  # SCI_TEXTHEIGHT
+        time.sleep(0.3)
+        one, one_size, one_line = like.setdefault(dpi, (pixels(app, size), size, line))
+        far = sum(1 for a, b in zip(one[::7], pixels(app, size)[::7]) if abs(a - b) > 24) / (len(one) / 7)
+        check(f"same on the screen at {left}, {top} ({dpi} dpi): {size} {line}, not {one_size} {one_line}; {far}", (size, line) == (one_size, one_line) and far < 0.002)
+    lines = {round(line * 96 / dpi / 2) for dpi, (_, _, line) in like.items()}
+    check(f"text as large at every scaling: {lines}", max(lines) - min(lines) <= 1)
+    print("scalings tested:", ", ".join(f"{dpi * 100 // 96}%" for dpi in sorted(like)))
+    user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(before))
+    check("closes after moving", app.close() == 0)
+
+
 def pixels(app, size):
     """The editor as it is on screen: its colours, a byte each."""
     gdi32 = ctypes.WinDLL("gdi32")
@@ -2104,6 +2185,7 @@ def main():
         mixed_languages(exe, data, root, shots)
         beside_the_window(exe, data, root)
         graphics(exe, data, root)
+        dropped_and_moved(exe, data, root)
         packed_files(exe, data, root, shots)
         second_launch(exe, data, root)
         small_commands(exe, data, root)

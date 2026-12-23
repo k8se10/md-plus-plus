@@ -309,6 +309,11 @@ private:
 
     Settings settings_;
     platform::UniqueHandle sessionLock_; // One window owns the session.
+    struct PowerNoticeCloser {
+        using pointer = HPOWERNOTIFY;
+        void operator()(HPOWERNOTIFY notice) const { UnregisterPowerSettingNotification(notice); }
+    };
+    std::unique_ptr<HPOWERNOTIFY, PowerNoticeCloser> screensNotice_; // When the PC's screens go on or off.
     bool sessionReady_ = false;
     std::wstring savedSession_;
     editor::FileWatcher watcher_;

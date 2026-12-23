@@ -89,7 +89,7 @@
 - **Packed files.** Insert > Attach file packs a file into an `.mdp` and links it. File > Packed Files lists, saves out and removes them. The packed data is hidden while editing, and searching or formatting never touches it.
 
 **Not tested yet**
-- Dragging files in, high-DPI and multi-monitor use, screen readers, high contrast, dragging tabs, and saving a packed file back out.
+- Screen readers and high contrast.
 
 **Known limits**
 - In Edit mode, very dark text colours without a highlight look faint in the dark theme when the window is very see-through.
@@ -103,6 +103,10 @@
 
 **Fixed**
 - **No more freezes on odd files.** A long line full of marks that are never closed could stop MD++ for many seconds: mixed languages (`[b][`, `'''\`, `"a":/b`), Textile's `%{`, wiki and BBCode links, and other Markdowns (`{+`, `>!`, `](`; 15 seconds for 1 MB, now under half a second). Results are the same as before on 350,000 random documents, except for the fix below.
+- A reStructuredText line that began with a form feed could keep MD++, and the web renderer, busy for ever. Five characters were enough. Found with random input.
+- An unfinished colour mark in front of another one gave the editor a range that ran backwards.
+- With solid glass (100% tint), what an AI wrote while the PC's screens were off could be missing on waking until the next repaint. The editor is now drawn again when the screens change. Not yet seen with real screens waking.
+- Moving the window from a screen with larger scaling to one with smaller left the row of tabs too tall.
 - `Ctrl+P` finds every command of the menus. Find, copy and paste, zoom, switching tabs, Exit, some encodings and turning Markdown variants into MDP were missing. Format > Which Markdown Is This is new in the menus. A test keeps the lists the same.
 - When an AI asked for a document that was not on screen, the question stayed hidden if it could already edit the one that was. Questions now always show first. Found with a real AI.
 - Documents with drawings or other full HTML had a solid background in the dark theme. They are on glass now, like the rest.

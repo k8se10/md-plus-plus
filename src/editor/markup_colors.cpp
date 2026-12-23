@@ -409,12 +409,15 @@ std::vector<Tint> FindTints(Highlight language, std::string_view text) {
         if (opened.colors.text) tints.push_back({opened.begin, begin, Tint::Kind::Text, *opened.colors.text});
         if (opened.colors.background) tints.push_back({opened.begin, begin, Tint::Kind::Background, *opened.colors.background});
     };
+    std::size_t next = 0;
     const auto start = [&](std::string name, std::size_t tag, std::size_t begin, const Colors& colors) {
+        next = begin; // A mark that is still being written can reach into the one after it.
         if (open.size() < kMostOpen) open.push_back({std::move(name), tag, begin, colors});
     };
     const char first = language == Highlight::BBCode ? '[' : language == Highlight::Textile ? '%' : '<';
     if (language == Highlight::None || language == Highlight::ReStructuredText || language == Highlight::Rtf) return tints;
-    for (std::size_t at = text.find(first); at != std::string_view::npos; at = text.find(first, at + 1)) {
+    for (std::size_t at = text.find(first); at != std::string_view::npos; at = text.find(first, next)) {
+        next = at + 1;
         const std::string_view rest = text.substr(at, kLongestTag);
         if (language == Highlight::Markdown) {
             constexpr std::string_view kOpen = "<!--mdp ", kClose = "<!--/mdp-->";

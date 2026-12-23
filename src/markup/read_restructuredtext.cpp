@@ -66,6 +66,8 @@ public:
     explicit Reader(std::string_view source) : lines_(Lines(source)) {
         for (std::string& line : lines_) {
             ReplaceAll(line, "\t", "        ");
+            // docutils does the same. Trim drops them, so a line would not be what it is taken for, forever.
+            std::ranges::replace_if(line, [](char c) { return c == '\f' || c == '\v'; }, ' ');
             const std::string_view trimmed = Trim(line);
             // ".. _name: address" gives a link target used elsewhere.
             if (!trimmed.starts_with(".. _")) continue;

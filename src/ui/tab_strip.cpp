@@ -53,8 +53,8 @@ HWND TabStrip::Create(HWND parent, HINSTANCE instance, int id, Events events) {
 void TabStrip::SetFonts(const Fonts* fonts, UINT dpi) {
     fonts_ = fonts;
     dpi_ = dpi;
+    TabCtrl_SetPadding(window_, Scale(kPadding), Scale(9)); // First: only a new font makes the control measure its tabs again.
     SendMessageW(window_, WM_SETFONT, reinterpret_cast<WPARAM>(fonts->text.get()), TRUE);
-    TabCtrl_SetPadding(window_, Scale(kPadding), Scale(9));
     if (const HWND arrows = FindWindowExW(window_, nullptr, UPDOWN_CLASSW, nullptr)) InvalidateRect(arrows, nullptr, FALSE);
 }
 

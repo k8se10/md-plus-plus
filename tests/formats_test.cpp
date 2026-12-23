@@ -107,6 +107,7 @@ void ReStructuredText() {
     constexpr Format f = Format::ReStructuredText;
     Read(f, "rst", "Title\n=====\n\nSub\n---\n\nA **b** *i* ``c`` `link <https://a.b>`_ and Python_.\n\n.. _Python: https://python.org\n\n- one\n\n  - two\n- three\n",
          "# Title\n\n## Sub\n\nA **b** *i* `c` [link](https://a.b) and [Python](https://python.org).\n\n- one\n  - two\n- three\n");
+    Read(f, "rst odd spaces", " \f:t:\n\n\v:a: b\n", "> <strong>t:</strong>\n\n> <strong>a:</strong> b\n"); // It never ended.
     Read(f, "rst code", "Look::\n\n    x = 1\n      y\n\n.. code-block:: python\n   :linenos:\n\n   def f():\n       pass\n",
          "Look:\n\n```\nx = 1\n  y\n```\n\n```python\ndef f():\n    pass\n```\n");
     Read(f, "rst note", ".. note:: Be\n   careful\n\n.. image:: a.png\n   :alt: A\n\n.. a comment\n", "> [!NOTE]\n> Be careful\n\n![A](a.png)\n");

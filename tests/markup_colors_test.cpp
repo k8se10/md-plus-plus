@@ -96,6 +96,9 @@ int main() {
     Styles(Highlight::Html, "<!-- a", state);
     Equal("a comment goes on", Styles(Highlight::Html, "b --> c", state), "xxxxx..");
 
+    // A mark that is still being written takes the next "-->", which is inside another one.
+    Equal("unfinished mark", Tints(Highlight::Markdown, "<!--mdp color=red <!--mdp color=blue-->b<!--/mdp-->"), "b=ff0000 ");
+    Equal("unfinished mark before an end", Tints(Highlight::Markdown, "<!--mdp background=#fde <!--/mdp--> x"), "");
     Equal("mdp colour", Tints(Highlight::Markdown, "<!--mdp color=red background=#ff0-->a<!--/mdp-->"), "a=ff0000 behind a=ffff00 ");
     Equal("bbcode colour", Tints(Highlight::BBCode, "[color=#0969da]a[/color]"), "a=0969da ");
     Equal("html colour", Tints(Highlight::Html, "<span style='color:rgb(1,2,3); background-color: teal'>a</span>"), "a=010203 behind a=008080 ");

@@ -295,6 +295,7 @@ bool MainWindow::CreateControls() {
         return false;
     }
     StyleStatusBar(status_);
+    screensNotice_.reset(RegisterPowerSettingNotification(window_, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE));
     // Scintilla only accepts dropped text. Without its drop target, files
     // dropped on the text reach this window instead.
     RevokeDragDrop(editor_.Window());
@@ -560,6 +561,10 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         Layout();
         return 0;
     }
+    case WM_POWERBROADCAST:
+        // The screens went on or off. A solid editor drawn while they were off was never shown.
+        if (w == PBT_POWERSETTINGCHANGE) InvalidateRect(editor_.Window(), nullptr, FALSE);
+        return TRUE;
     case WM_SETFOCUS:
         FocusActiveView();
         return 0;

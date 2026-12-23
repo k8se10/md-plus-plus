@@ -43,6 +43,22 @@ cmake --build build/core && ctest --test-dir build/core --output-on-failure
 
 With `-DMDPP_CHECK=fuzz`, run `fuzz_core -max_len=1500 -dict=tests/core/mdp.dict FOLDER`.
 
+## Random input for the app's own parts
+
+`fuzz_app.cpp` does the same on Windows for what only the app has: the converters,
+encodings, the session, comparing versions, AI messages and colours. It uses MSVC's fuzzer
+with address checks, and runs until something breaks.
+
+```
+cmake -B build/fuzz -S . -DBUILD_TESTING=ON -DMDPP_FUZZ=ON
+cmake --build build/fuzz --config Release --target fuzz_app
+build/fuzz/tests/Release/fuzz_app.exe -max_len=2048 -timeout=15 FOLDER
+```
+
+It needs the folder of `cl.exe` in `PATH`. Every suite, `app` included, can also run in a
+build with `-DCMAKE_CXX_FLAGS="/fsanitize=address /EHsc"` and
+`ASAN_OPTIONS=replace_str=0`; one of Lexilla's lexers copies a text onto itself, harmlessly.
+
 ## Adding tests
 
 - Add a test to `CMakeLists.txt` here, and to this list.
