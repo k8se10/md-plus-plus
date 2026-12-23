@@ -26,6 +26,7 @@
 #include "command_search.h"
 #include "commands.h"
 #include "dialog.h"
+#include "field.h"
 #include "file_types_window.h"
 #include "glass.h"
 #include "history_window.h"
@@ -332,7 +333,7 @@ bool MainWindow::CreateControls() {
     for (const HWND control : findControls_) {
         wchar_t type[16] = {};
         GetClassNameW(control, type, ARRAYSIZE(type));
-        if (_wcsicmp(type, WC_EDITW) == 0) KeepSolid(control);
+        if (_wcsicmp(type, WC_EDITW) == 0) KeepSolid(control), DressField(control);
         else if (_wcsicmp(type, WC_STATICW) == 0) DrawLabel(control);
     }
     DrawLabel(aiControls_[0]);
@@ -478,9 +479,7 @@ void MainWindow::Layout() {
     for (std::size_t i = 0; i < findControls_.size(); ++i) {
         if (GetDlgCtrlID(findControls_[i]) == kReplaceText) x = gap, y = top + row + gap;
         const int width = widths[i] ? widths[i] : std::max(0, static_cast<int>(client.right) - x - gap);
-        const bool box = widths[i] == edit && i != 10;
-        const int inset = box ? scale(5) : 0; // The window draws a frame around the text boxes.
-        MoveWindow(findControls_[i], x + inset, y + inset, width - 2 * inset, row - inset - (box ? 1 : 0), TRUE);
+        MoveWindow(findControls_[i], x, y, width, row, TRUE);
         x += width + gap;
     }
 }
@@ -532,15 +531,6 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
             Painter painter(dc, paint.rcPaint);
             painter.Fill(paint.rcPaint, theme.bar);
             if (paint.rcPaint.top < titleBar_.Height()) titleBar_.Paint(painter);
-            for (const int id : {kFindText, kReplaceText}) {
-                const HWND control = GetDlgItem(window_, id);
-                if (!findVisible_ || !control) continue;
-                RECT box;
-                GetWindowRect(control, &box);
-                MapWindowPoints(nullptr, window_, reinterpret_cast<POINT*>(&box), 2);
-                const int inset = MulDiv(5, static_cast<int>(dpi_), 96);
-                painter.Round({box.left - inset, box.top - inset, box.right + inset, box.bottom + 1}, 0, theme.page, GetFocus() == control ? theme.accent : theme.line);
-            }
         }
         EndPaint(window_, &paint);
         return 0;
@@ -893,7 +883,7 @@ void MainWindow::UpdateTabLabel(std::size_t index) {
 void MainWindow::UpdateTitle() {
     const Tab& tab = Current();
     SetWindowTextW(window_, ((tab.Dirty() ? L"* " : L"") + (tab.path.empty() ? tab.name : tab.path) + L" - MD++").c_str());
-    titleBar_.SetDocument((tab.Dirty() ? L"\x25CF " : L"") + tab.name, tab.path.empty() ? L"" : std::filesystem::path(tab.path).parent_path().wstring());
+    titleBar_.SetDocument((tab.Dirty() ? L"\x25CF  " : L"") + tab.name, tab.path.empty() ? L"" : std::filesystem::path(tab.path).parent_path().wstring());
 }
 
 void MainWindow::UpdateStatus() {
@@ -2304,7 +2294,7 @@ void MainWindow::GoToLine() {
         }
         return FALSE;
     };
-    if (Dialog(L"Go to line", 170, 52).Run(instance_, window_, procedure, &state) == IDOK && state.line > 0) editor_.GoToLine(state.line);
+    if (Dialog(L"Go to Line", 170, 52).Run(instance_, window_, procedure, &state) == IDOK && state.line > 0) editor_.GoToLine(state.line);
 }
 
 // --- Commands -------------------------------------------------------------
@@ -2558,10 +2548,8 @@ void MainWindow::OnCommand(int id, int code) {
     case kFindClose:
     case IDCANCEL: ShowFindBar(false); break;
     case kReplaceText:
-        if (code == EN_SETFOCUS || code == EN_KILLFOCUS) InvalidateRect(window_, nullptr, FALSE);
         break;
     case kFindText:
-        if (code == EN_SETFOCUS || code == EN_KILLFOCUS) InvalidateRect(window_, nullptr, FALSE);
         if (code == EN_CHANGE) SetDlgItemTextW(window_, kFindStatus, L"");
         break;
     case kGoToLine: GoToLine(); break;

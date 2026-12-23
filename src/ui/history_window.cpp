@@ -38,7 +38,20 @@ std::wstring When(std::int64_t time) {
     FileTimeToSystemTime(&utc, &universal);
     SystemTimeToTzSpecificLocalTime(nullptr, &universal, &local);
     wchar_t date[64] = {}, clock[64] = {};
-    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, &local, nullptr, date, ARRAYSIZE(date), nullptr);
+    const auto daysAgo = [&](int days) {
+        FILETIME now;
+        GetSystemTimeAsFileTime(&now);
+        ULARGE_INTEGER then{{now.dwLowDateTime, now.dwHighDateTime}};
+        then.QuadPart -= days * 864'000'000'000ull;
+        const FILETIME moved{then.LowPart, then.HighPart};
+        SYSTEMTIME utcDay, day;
+        FileTimeToSystemTime(&moved, &utcDay);
+        SystemTimeToTzSpecificLocalTime(nullptr, &utcDay, &day);
+        return day.wYear == local.wYear && day.wMonth == local.wMonth && day.wDay == local.wDay;
+    };
+    if (daysAgo(0)) wcscpy_s(date, L"Today");
+    else if (daysAgo(1)) wcscpy_s(date, L"Yesterday");
+    else GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, &local, nullptr, date, ARRAYSIZE(date), nullptr);
     GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &local, nullptr, clock, ARRAYSIZE(clock));
     return std::wstring(date) + L"  " + clock;
 }
@@ -98,7 +111,18 @@ void SetPreview(HWND dialog, int id, std::string text, const wchar_t* empty) {
         wide += platform::ToWide(line.substr(0, end == std::string_view::npos ? 0 : end + 1)) + L"\r\n";
     }
     std::ranges::replace(wide, L'\0', L' ');
-    SetDlgItemTextW(dialog, id, wide.empty() ? empty : wide.c_str());
+    const HWND box = GetDlgItem(dialog, id);
+    SetWindowTextW(box, wide.empty() ? empty : wide.c_str());
+    // A scroll bar only where there is something to scroll.
+    RECT inside;
+    SendMessageW(box, EM_GETRECT, 0, reinterpret_cast<LPARAM>(&inside));
+    TEXTMETRICW line{};
+    const HDC dc = GetDC(box);
+    const HGDIOBJ before = SelectObject(dc, reinterpret_cast<HFONT>(SendMessageW(box, WM_GETFONT, 0, 0)));
+    GetTextMetricsW(dc, &line);
+    SelectObject(dc, before);
+    ReleaseDC(box, dc);
+    ShowScrollBar(box, SB_VERT, SendMessageW(box, EM_GETLINECOUNT, 0, 0) * line.tmHeight > inside.bottom - inside.top);
 }
 
 void ShowPart(HWND dialog, State& state) {

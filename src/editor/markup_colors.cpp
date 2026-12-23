@@ -428,6 +428,11 @@ std::vector<Tint> FindTints(Highlight language, std::string_view text) {
                 if (end == std::string_view::npos) continue;
                 const std::string_view tag = rest.substr(0, end);
                 start("mdp", at, at + end + 3, {ParseColor(Setting(tag, "color")), ParseColor(Setting(tag, "background"))});
+            } else if (rest.starts_with("<!--")) { // Any other comment, the line that says it is an MDP too.
+                const std::size_t end = text.find("-->", at + 4);
+                if (end == std::string_view::npos) break; // Nothing after it closes either.
+                tints.push_back({at, end + 3, Tint::Kind::Mark, 0});
+                next = end + 3;
             }
         } else if (language == Highlight::Textile) {
             if (!open.empty()) close("%", at, at + 1);

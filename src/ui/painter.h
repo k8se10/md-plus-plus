@@ -45,7 +45,7 @@ public:
     Painter& operator=(const Painter&) = delete;
 
     void Fill(const RECT& box, COLORREF color);
-    void Round(const RECT& box, int radius, COLORREF fill, COLORREF border);
+    void Round(const RECT& box, int radius, COLORREF fill, COLORREF border, bool flat = false); // Flat: no light on it.
     void Text(std::wstring_view text, RECT box, HFONT font, COLORREF color, UINT format = DT_CENTER | DT_NOPREFIX);
     // Fills a square in the middle of the box. behind: what it is drawn on.
     void Symbol(Icon icon, const RECT& box, int size, COLORREF ink, COLORREF soft, COLORREF behind);

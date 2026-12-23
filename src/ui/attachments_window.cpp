@@ -33,6 +33,7 @@ INT_PTR CALLBACK Procedure(HWND dialog, UINT message, WPARAM w, LPARAM l) {
         AddControl(dialog, WC_BUTTONW, L"&Add...", WS_TABSTOP, {213, 7, 70, 15}, kAttachmentAdd);
         AddControl(dialog, WC_BUTTONW, L"&Save a Copy...", WS_TABSTOP, {213, 26, 70, 15}, kAttachmentSave);
         AddControl(dialog, WC_BUTTONW, L"&Remove", WS_TABSTOP, {213, 45, 70, 15}, kAttachmentRemove);
+        AddControl(dialog, WC_STATICW, L"Pictures and other files saved inside this document.", SS_NOPREFIX, {214, 68, 70, 40}, -1);
         AddControl(dialog, WC_BUTTONW, L"Close", WS_TABSTOP | BS_DEFPUSHBUTTON, {213, 122, 70, 15}, IDCANCEL);
         Refresh(dialog, *reinterpret_cast<State*>(l));
         return TRUE;
@@ -63,7 +64,7 @@ INT_PTR CALLBACK Procedure(HWND dialog, UINT message, WPARAM w, LPARAM l) {
 
 void ShowAttachments(HWND parent, HINSTANCE instance, const AttachmentActions& actions) {
     State state{actions, {}};
-    Dialog(L"Packed files", 290, 144).Run(instance, parent, Procedure, &state);
+    Dialog(L"Packed Files", 290, 144).Run(instance, parent, Procedure, &state);
 }
 
 } // namespace mdpp::ui

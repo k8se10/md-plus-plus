@@ -92,7 +92,7 @@ Painter::Painter(HDC target, const RECT& area, HWND window)
 
 Painter::~Painter() {
     const LONG width = area_.right - area_.left, height = area_.bottom - area_.top;
-    if (pixels_ && width > 0 && height > 0 && HasGlass(window_)) {
+    if (pixels_ && width > 0 && height > 0 && HasGlass(window_) && !IsSolid(window_)) {
         GdiFlush();
         TintPixels(pixels_, static_cast<std::size_t>(width) * static_cast<std::size_t>(height), CurrentTheme().bar, GlassTint());
     }
@@ -103,14 +103,14 @@ Painter::~Painter() {
 
 void Painter::Fill(const RECT& box, COLORREF color) { FillRect(dc_, &box, ThemeBrush(color)); }
 
-void Painter::Round(const RECT& box, int radius, COLORREF fill, COLORREF border) {
+void Painter::Round(const RECT& box, int radius, COLORREF fill, COLORREF border, bool flat) {
     Gdiplus::Graphics graphics(dc_);
     graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     Gdiplus::GraphicsPath path;
     ShapePath(path, box, radius * 8 / 5);
     const Theme& theme = CurrentTheme();
     // Light from above, as on a drop of glass. Not on plain frames or in contrast themes.
-    const bool sheen = radius > 0 && theme.raised != theme.bar && box.bottom - box.top > 6;
+    const bool sheen = !flat && radius > 0 && theme.raised != theme.bar && box.bottom - box.top > 6;
     const COLORREF white = RGB(255, 255, 255), top = sheen ? Mix(white, fill, theme.dark ? 9 : 40) : fill, rim = sheen ? Mix(white, border, theme.dark ? 30 : 45) : border;
     const Gdiplus::Point from(0, box.top - 1), to(0, box.bottom + 1);
     const Gdiplus::LinearGradientBrush brush(from, to, Opaque(top), Opaque(fill)), edge(from, to, Opaque(rim), Opaque(border));

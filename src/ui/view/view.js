@@ -69,7 +69,10 @@ function offerPictures() {
 }
 
 // Called by the app.
-globalThis.mdpTint = (percent) => document.documentElement.style.setProperty("--tint", percent + "%"); // How solid the page is on the window's glass.
+globalThis.mdpTint = (percent) => { // How solid the page is on the window's glass.
+  document.documentElement.style.setProperty("--tint", percent + "%");
+  document.documentElement.classList.toggle("glass", percent < 100);
+};
 globalThis.mdpHidden = () => { // Scripts end with the view: a hidden one could keep the processor busy.
   if (starting) latest = starting = null; // Not shown when it arrives.
   else if (!current?.scripts) return;

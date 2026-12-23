@@ -104,6 +104,8 @@ int main() {
     Equal("html colour", Tints(Highlight::Html, "<span style='color:rgb(1,2,3); background-color: teal'>a</span>"), "a=010203 behind a=008080 ");
     Equal("textile colour", Tints(Highlight::Textile, "%{color:blue;}a%"), "a=0000ff ");
     Equal("inner colour comes last", Tints(Highlight::BBCode, "[color=red]a[color=blue]b[/color][/color]"), "a[color=blue]b[/color]=ff0000 b=0000ff ");
+    Equal("a comment is a mark", std::to_string(FindTints(Highlight::Markdown, "<!--mdp-type mdp=1-->\n\na <!-- b\nc --> d <!-- e").size()), "2");
+    Equal("a colour after a comment", Tints(Highlight::Markdown, "<!-- <!--mdp color=blue--> --><!--mdp color=red-->a<!--/mdp-->"), "a=ff0000 ");
     Equal("not a colour", Tints(Highlight::BBCode, "[color=x;y]a[/color][color=red]b"), "");
     Equal("readable colours stay", Readable(RGB(0, 0, 200), RGB(255, 255, 255), 0) == RGB(0, 0, 200) ? "same" : "changed", "same");
     Equal("black on a dark page is lifted", Readable(0, RGB(13, 17, 23), RGB(240, 246, 252)) != 0 ? "lifted" : "black", "lifted");

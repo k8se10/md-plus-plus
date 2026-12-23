@@ -193,7 +193,7 @@ const documentStyle = () => (stylePromise ??= fetch(new URL("viewer.css", import
 async function sealed(whole, assets, { baseUrl, frames, clear = false, scripts = false, pictures = false, position = 0, onPosition, onLink }, page) {
   const active = hasScripts(whole), run = scripts && active;
   // A page that brings its own looks keeps them.
-  const css = page && whole.querySelector("style,[style],body[bgcolor]") ? "" : await documentStyle() + (clear ? "body{background:none}" : ""); // clear: show what is behind the frame.
+  const css = page && whole.querySelector("style,[style],body[bgcolor]") ? "" : await documentStyle() + (clear ? "body{background:none;--block:light-dark(rgb(129 139 152 / .14),rgb(101 108 118 / .24))}" : ""); // clear: show what is behind the frame.
   // Without pictures from other sites, the document's own site is still fine.
   const site = /^https?:/.test(baseUrl ?? "") ? " " + new URL(baseUrl).origin : "";
   const load = pictures || run ? "" : "data: blob:" + site;

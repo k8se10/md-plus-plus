@@ -53,6 +53,8 @@ void KeepSolid(HWND control) {
     SetLayeredWindowAttributes(control, 0, 255, LWA_ALPHA);
 }
 
+bool IsSolid(HWND control) { return GetWindowLongPtrW(control, GWL_STYLE) & WS_CHILD && GetWindowLongPtrW(control, GWL_EXSTYLE) & WS_EX_LAYERED; }
+
 void TintPixels(std::uint32_t* pixels, std::size_t count, COLORREF drawnOn, int tint) {
     // How far a pixel is from the background says how solid it is: faint surfaces
     // stay glass, text and icons do not. Much more than this gives letters a halo.

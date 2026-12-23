@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "dialog.h"
+#include "field.h"
 #include "painter.h"
 #include "glass.h"
 #include "theme.h"
@@ -150,19 +151,20 @@ std::function<void()> ShowFinder(HWND owner, HINSTANCE instance, POINT top, cons
     const int width = std::min(state.Scale(kWidth), static_cast<int>(parent.right) - state.Scale(24)), height = state.Scale(kTop + 12 + kRows * kRow + kFooter);
     const HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, kClass, L"Do anything", WS_POPUP | WS_CAPTION | WS_CLIPCHILDREN, top.x - width / 2, top.y, width, height, owner, nullptr, instance, &state);
     if (!window) return {};
-    const int line = state.Scale(24);
-    state.text = CreateWindowExW(0, WC_EDITW, L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, state.Scale(52), (state.Scale(kTop) - line) / 2, width - state.Scale(68), line, window,
+    const int line = state.Scale(36);
+    state.text = CreateWindowExW(0, WC_EDITW, L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, state.Scale(46), (state.Scale(kTop) - line) / 2, width - state.Scale(56), line, window,
                                  reinterpret_cast<HMENU>(static_cast<INT_PTR>(kTextId)), instance, nullptr);
     SendMessageW(state.text, WM_SETFONT, reinterpret_cast<WPARAM>(state.fonts.large.get()), 0);
     SendMessageW(state.text, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"What do you want to do?"));
     ThemeControl(state.text);
-    KeepSolid(state.text);
     Refresh(window, state);
     constexpr DWORD kCorners = 33, kSmallRound = 3; // Rounded on Windows 11, ignored before it.
     DwmSetWindowAttribute(window, kCorners, &kSmallRound, sizeof kSmallRound);
     ThemeFrame(window, true);
     ShowWindow(window, SW_SHOW);
     WakeGlass(window);
+    if (HasGlass(window)) KeepSolid(state.text);
+    DressField(state.text);
     SetFocus(state.text);
     SendMessageW(owner, WM_NCACTIVATE, TRUE, 0); // The app still looks active.
     MSG message{};

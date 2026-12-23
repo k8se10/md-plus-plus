@@ -28,6 +28,8 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
   last step in `Painter` (or `EditorView::SetGlass` for the editor) turns that
   colour into tinted glass over Windows' own blur. So draw through `Painter`: plain
   GDI leaves holes in the glass. `KeepSolid` is for standard text boxes.
+- `field`: the look of every standard text box and list, in dialogs, the find bar and Ctrl+P.
+  The room around the text is the control's own border, so Windows still does the rest.
 - `tab_strip`, `status_bar`: standard Windows controls with their painting
   replaced, so they keep their accessibility. `mode_switch` is the View / Edit
   switch.

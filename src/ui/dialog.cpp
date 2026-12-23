@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "field.h"
 #include "painter.h"
 #include "theme.h"
 
@@ -50,20 +51,6 @@ LRESULT CALLBACK Themed(HWND dialog, UINT message, WPARAM w, LPARAM l, UINT_PTR,
     case WM_NOTIFY:
         if (const auto drawn = DrawButton(*reinterpret_cast<const NMHDR*>(l))) return *drawn;
         break;
-    case WM_PAINT: {
-        const LRESULT result = DefSubclassProc(dialog, message, w, l);
-        const HDC dc = GetDC(dialog);
-        for (HWND child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
-            if (!IsBox(child)) continue;
-            RECT box;
-            GetWindowRect(child, &box);
-            MapWindowPoints(nullptr, dialog, reinterpret_cast<POINT*>(&box), 2);
-            InflateRect(&box, 1, 1);
-            FrameRect(dc, &box, ThemeBrush(CurrentTheme().line));
-        }
-        ReleaseDC(dialog, dc);
-        return result;
-    }
     case WM_NCDESTROY: RemoveWindowSubclass(dialog, Themed, 0); break;
     default: break;
     }
@@ -110,16 +97,17 @@ HWND AddControl(HWND dialog, const wchar_t* type, const std::wstring& text, DWOR
     RECT size{units.right, units.bottom, 0, 0}, corner{units.left, units.top, 0, 0};
     MapDialogRect(dialog, &size);
     MapDialogRect(dialog, &corner);
-    // The dialog draws the edges, since Windows has none for dark mode.
+    // DressField draws the edges, since Windows has none for dark mode.
     if (_wcsicmp(type, WC_LISTBOXW) == 0) style |= LBS_OWNERDRAWFIXED | LBS_HASSTRINGS;
     const HWND control = CreateWindowExW(extendedStyle & ~WS_EX_CLIENTEDGE, type, text.c_str(), WS_CHILD | WS_VISIBLE | style, corner.left, corner.top, size.left, size.top,
                                          dialog, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), nullptr, nullptr);
     SendMessageW(control, WM_SETFONT, static_cast<WPARAM>(SendMessageW(dialog, WM_GETFONT, 0, 0)), 0);
     ThemeControl(control);
+    if (IsBox(control)) DressField(control);
     return control;
 }
 
-std::optional<LRESULT> ColorControls(UINT message, WPARAM w, LPARAM) {
+std::optional<LRESULT> ColorControls(UINT message, WPARAM w, LPARAM l) {
     const Theme& theme = CurrentTheme();
     const HDC dc = reinterpret_cast<HDC>(w);
     const auto colors = [&](COLORREF back) {
@@ -129,8 +117,8 @@ std::optional<LRESULT> ColorControls(UINT message, WPARAM w, LPARAM) {
     };
     switch (message) {
     case WM_CTLCOLORDLG:
-    case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORBTN: return colors(theme.bar);
+    case WM_CTLCOLORSTATIC: return colors(IsBox(reinterpret_cast<HWND>(l)) ? theme.page : theme.bar); // A text box that is read-only asks as one of these.
     case WM_CTLCOLOREDIT:
     case WM_CTLCOLORLISTBOX: return colors(theme.page);
     default: return {};

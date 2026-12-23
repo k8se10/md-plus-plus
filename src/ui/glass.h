@@ -24,6 +24,7 @@ bool HasGlass(HWND window);   // Whether the window it is in shows glass.
 void WakeGlass(HWND window);  // Windows shows glass only in windows it thinks are active; say so once shown.
 // A standard control draws without transparency; this shows it solid on the glass.
 void KeepSolid(HWND control);
+bool IsSolid(HWND control); // KeepSolid was called for it.
 
 // Pixels drawn on a solid colour, to be shown on glass instead.
 void TintPixels(std::uint32_t* pixels, std::size_t count, COLORREF drawnOn, int tint);

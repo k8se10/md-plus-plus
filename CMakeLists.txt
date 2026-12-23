@@ -143,6 +143,7 @@ add_executable(mdpp WIN32
     src/ui/command_layers.cpp
     src/ui/command_search.cpp
     src/ui/dialog.cpp
+    src/ui/field.cpp
     src/ui/file_types_window.cpp
     src/ui/glass.cpp
     src/ui/history_window.cpp

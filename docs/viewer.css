@@ -39,10 +39,10 @@ footer { max-width: 980px; margin: 0 auto; padding: 16px 32px 40px; color: var(-
 .document li:has(> input[type=checkbox]) { list-style: none; }
 .document li > input[type=checkbox] { margin: 0 .4em 0 -1.4em; }
 .document img { max-width: 100%; vertical-align: middle; }
-.document :is(code, kbd, samp, tt) { font: 85%/1.45 Consolas, ui-monospace, monospace; background: var(--soft);
-  border-radius: 6px; padding: .2em .4em; }
+.document :is(code, kbd, samp, tt) { font: 85%/1.45 Consolas, ui-monospace, monospace;
+  background: light-dark(rgb(129 139 152 / .12), rgb(101 108 118 / .2)); border-radius: 6px; padding: .2em .4em; }
 .document kbd { border: 1px solid var(--line); }
-.document pre { padding: 16px; overflow: auto; background: var(--soft); border-radius: 6px; }
+.document pre { padding: 16px; overflow: auto; background: var(--block, var(--soft)); border-radius: 6px; }
 .document pre code { padding: 0; background: none; }
 .document table { display: block; width: max-content; max-width: 100%; overflow: auto; border-collapse: collapse; }
 .document :is(th, td) { padding: 6px 13px; border: 1px solid var(--line); }
