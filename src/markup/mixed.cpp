@@ -243,8 +243,8 @@ private:
             }
         }
         // A link's address: [words](address)
-        for (std::size_t at = 0; (at = text_.find("](", at)) != kNone; at += 2) {
-            const std::size_t end = text_.find_first_of(")\r\n", at);
+        for (std::size_t at = 0, end = 0; (at = text_.find("](", at)) != kNone; at += 2) {
+            if (end != kNone && end <= at) end = text_.find_first_of(")\r\n", at);
             if (code_.IsCode(at) || end == kNone || text_[end] != ')') continue;
             closed_.push_back({at + 1, end + 1});
             if (!Has(text_.substr(at + 2, end - at - 2), ' ') || Has(text_.substr(at, end - at), '"')) Sign(Markup::Markdown, at);

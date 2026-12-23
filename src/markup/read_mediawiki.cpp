@@ -54,7 +54,8 @@ std::string InlineHtml(std::string_view text, int depth) {
     for (std::size_t i = 0; i < text.size();) {
         const std::string_view rest = text.substr(i);
         if (rest.starts_with("''")) {
-            const std::size_t count = std::min<std::size_t>(rest.find_first_not_of('\''), rest.size());
+            const std::string_view run = rest.substr(0, 5); // More than five are taken five at a time.
+            const std::size_t count = std::min<std::size_t>(run.find_first_not_of('\''), run.size());
             const auto toggle = [&](bool& on, const char* tag) { out += std::string(on ? "</" : "<") + tag + ">", on = !on; };
             if (count >= 5) {
                 if (bold && italic) toggle(italic, "i"), toggle(bold, "b");

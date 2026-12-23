@@ -29,6 +29,11 @@ set(CMARK_SHARED OFF CACHE BOOL "" FORCE)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 add_subdirectory(${ROOT}/vendor/cmark-gfm cmark EXCLUDE_FROM_ALL)
 unset(CMAKE_POLICY_VERSION_MINIMUM)
+if(MDPP_CHECK STREQUAL "sanitize" OR MDPP_CHECK STREQUAL "fuzz")
+    # autolink.c steps back in a string by adding a negative number as an unsigned one.
+    target_compile_options(libcmark-gfm_static PRIVATE -fno-sanitize=pointer-overflow)
+    target_compile_options(libcmark-gfm-extensions_static PRIVATE -fno-sanitize=pointer-overflow)
+endif()
 
 file(GLOB CORE CONFIGURE_DEPENDS ${ROOT}/src/library/*.cpp ${ROOT}/src/markdown/*.cpp ${ROOT}/src/markup/*.cpp ${ROOT}/src/mdp/*.cpp)
 add_library(mdpp_core STATIC ${CORE} ${ROOT}/src/convert/mdp_to_markdown.cpp)

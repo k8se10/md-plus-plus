@@ -136,7 +136,13 @@ TypeEdit WriteDocumentType(std::string_view source, const DocumentType& type, st
         if (remove && after.next > after.begin && Trim(source.substr(after.begin, after.end - after.begin)).empty()) edit.end = after.next;
     } else {
         edit.begin = source.starts_with(kBom) ? kBom.size() : 0;
-        for (Line line = LineAt(source, edit.begin); line.next > line.begin && MustComeFirst(source.substr(line.begin, line.end - line.begin)); line = LineAt(source, line.next)) edit.begin = line.next;
+        // No further down than Find looks.
+        for (int i = 1; i < kHeadLines; ++i) {
+            const Line line = LineAt(source, edit.begin);
+            if (line.next == line.begin || !MustComeFirst(source.substr(line.begin, line.end - line.begin))) break;
+            edit.begin = line.next;
+            if (line.next == line.end && !remove) edit.text = lineEnding; // The last line of the file, without an ending of its own.
+        }
         edit.end = edit.begin;
     }
     if (remove) return edit;

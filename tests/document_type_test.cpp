@@ -66,6 +66,8 @@ int main() {
     Equal("write", Write("# Hi\n", {"text", ""}), "<!--mdp-type text-->\n\n# Hi\n");
     Equal("write ini", Write("[a]\r\n", {"config", "ini"}, "\r\n"), "; <!--mdp-type config lang=ini-->\r\n[a]\r\n");
     Equal("write after #!", Write("#!/bin/sh\nls\n", {"script", "sh"}), "#!/bin/sh\n# <!--mdp-type script lang=sh-->\nls\n");
+    Equal("stated after a last line without an ending", State("#!/bin/sh"), "#!/bin/sh\n<!--mdp-type mdp=1-->\n");
+    Equal("stated where it is looked for", std::to_string(mdp::ReadDocumentType(State("#!a\n#!b\n#!c\n#!d\n#!e\nx\n")).version), "1");
     Equal("write css", Write("a{}\n", {"code", "css"}), "/* <!--mdp-type code lang=css--> */\na{}\n");
     Equal("change", Write("# <!--mdp-type config lang=toml-->\na=1\n", {"config", "ini"}), "; <!--mdp-type config lang=ini-->\na=1\n");
     Equal("remove", Write("<!--mdp-type text-->\n\n# Hi\n", {}), "# Hi\n");
@@ -82,7 +84,7 @@ int main() {
     Equal("styles work in comments only", html.markdown, "<span data-mdp style=\"color:red;\">Red</span >\n\n```ini\na=<!--mdp color=red-->1\n```\n\n");
 
     std::mt19937 random(7);
-    const std::string parts[] = {"<!--mdp-type ", "-->", "lang=", "ini", "; ", "#", "\n", "\r", "\r\n", "```", "REM", " ", "\"", "\xEF\xBB\xBF", "//", "=", "mdp=", "text", std::string(1, '\0')};
+    const std::string parts[] = {"<!--mdp-type ", "-->", "lang=", "ini", "; ", "#", "\n", "\r", "\r\n", "```", "REM", " ", "\"", "\xEF\xBB\xBF", "//", "=", "mdp=", "text", "#!x", "<?xml", std::string(1, '\0')};
     for (int i = 0; i < 50000; ++i) {
         std::string text;
         for (unsigned n = random() % 14; n-- > 0;) text += parts[random() % std::size(parts)];
@@ -91,6 +93,7 @@ int main() {
         if (Read(Write(text, wanted)) != "config/ini") Equal("written lines are read back", text, "");
         const std::string once = State(text);
         if (State(once) != once) Equal("stated once", text, "");
+        if (once != text && mdp::ReadDocumentType(once).version != 1) Equal("a stated version is read back", text, "");
         if (failures > 3) break;
     }
     std::puts(failures ? "" : "All passed");
