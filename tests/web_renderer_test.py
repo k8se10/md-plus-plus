@@ -70,8 +70,9 @@ threading.Thread(target=hear_packets, daemon=True).start()
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=root))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+    # msImplicitSignin off: Edge would sign the test's profile in with the user's Windows account. --guest does not stop that.
     # In real time: the sealed frames are other processes, which a virtual clock does not wait for.
-    browser = subprocess.Popen([edge, "--headless", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}", "--remote-debugging-port=0",
+    browser = subprocess.Popen([edge, "--headless", "--disable-gpu", "--no-first-run", "--disable-features=msImplicitSignin", "--disable-sync", f"--user-data-dir={profile}", "--remote-debugging-port=0",
                                 f"http://127.0.0.1:{server.server_port}/tests/web_renderer_test.html?{udp.getsockname()[1]}&{tcp.getsockname()[1]}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     finished.wait(60)
     subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

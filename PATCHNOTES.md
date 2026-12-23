@@ -80,7 +80,7 @@
 - Dragging files in, high-DPI and multi-monitor use, screen readers, high contrast, dragging tabs, and saving a packed file back out.
 
 **Known limits**
-- In Edit mode, dark text on a coloured highlight can be hard to read when the window is see-through.
+- In Edit mode, very dark text colours without a highlight look faint in the dark theme when the window is very see-through.
 - Large documents render slowly: a very dense 1 MB test file took 1.8 s from launch and a 10 MB one 12.4 s, mostly page layout. Showing them in chunks is still to do.
 - Programming languages are not coloured in the editor yet. Maths and Mermaid show as text.
 - Nested tables, RTF pictures and page layout, and wiki templates are not converted; templates are kept as their source.
@@ -91,6 +91,7 @@
 - Plain `.mdp` rendering on GitHub: mapping the extension to Markdown in `.gitattributes` does not work. In 19 public files doing this with other extensions, GitHub left the Markdown unconverted.
 
 **Fixed**
+- In Edit mode, words on a coloured highlight could be unreadable, or cut holes in the glass. They now always stand out, and a highlight too dark for the light theme is shown lighter. The file is not changed.
 - Switching to View a second time could show the editor's text through the page.
 - `Ctrl+Z`, `Y`, `X`, `C`, `V` and `A` did nothing in Edit mode. `Ctrl+Shift+Z` now also redoes.
 - `Alt`+letter did not open menus while writing.

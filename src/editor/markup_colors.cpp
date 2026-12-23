@@ -333,6 +333,27 @@ double Light(COLORREF color) { // Relative luminance, as WCAG defines it.
     return 0.2126 * part(GetRValue(color)) + 0.7152 * part(GetGValue(color)) + 0.0722 * part(GetBValue(color));
 }
 
+constexpr double kLeastContrast = 3.0, kTextContrast = 4.5; // WCAG's for large text and signs, and for any text.
+
+double Contrast(COLORREF one, COLORREF other) {
+    const double a = Light(one), b = Light(other);
+    return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
+}
+
+COLORREF Mix(COLORREF from, COLORREF to, int part, int whole) {
+    const auto mix = [&](int a, int b) { return (a * (whole - part) + b * part) / whole; };
+    return RGB(mix(GetRValue(from), GetRValue(to)), mix(GetGValue(from), GetGValue(to)), mix(GetBValue(from), GetBValue(to)));
+}
+
+template <typename Good> COLORREF Moved(COLORREF color, COLORREF towards, Good good) { // As little as is good.
+    constexpr int kSteps = 10;
+    for (int step = 0; step < kSteps; ++step) {
+        const COLORREF tried = Mix(color, towards, step, kSteps);
+        if (good(tried)) return tried;
+    }
+    return towards;
+}
+
 } // namespace
 
 int StyleMarkupLine(Highlight language, std::string_view line, std::string_view next, int state, unsigned char* styles) {
@@ -434,18 +455,33 @@ std::vector<Tint> FindTints(Highlight language, std::string_view text) {
 }
 
 COLORREF Readable(COLORREF color, COLORREF page, COLORREF text) {
-    constexpr double kEnough = 3.0; // WCAG's least for large text and signs.
-    constexpr int kSteps = 10;
-    const auto contrast = [&](COLORREF c) {
-        const double a = Light(c), b = Light(page);
-        return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
+    return Moved(color, text, [&](COLORREF c) { return Contrast(c, page) >= kLeastContrast; });
+}
+
+std::vector<Tint> PaintedOn(const Paper& paper, const std::vector<Tint>& tints) {
+    std::vector<Tint> painted, inks, highlights; // The last two: what the current place lies in, innermost last.
+    const auto on = [&](COLORREF color, COLORREF back) {
+        return Moved(color, paper.text, [&](COLORREF c) { return Contrast(c, back) >= kTextContrast && Contrast(c, paper.page) >= kLeastContrast; });
     };
-    for (int step = 0; step <= kSteps; ++step) {
-        const auto mix = [&](int from, int to) { return (from * (kSteps - step) + to * step) / kSteps; };
-        const COLORREF tried = RGB(mix(GetRValue(color), GetRValue(text)), mix(GetGValue(color), GetGValue(text)), mix(GetBValue(color), GetBValue(text)));
-        if (contrast(tried) >= kEnough) return tried;
+    for (Tint tint : tints) {
+        for (auto* around : {&inks, &highlights}) {
+            while (!around->empty() && around->back().end <= tint.begin) around->pop_back();
+        }
+        if (tint.kind == Tint::Kind::Background) {
+            const auto shown = [&](COLORREF c) { return Mix(paper.page, c, paper.alpha, 255); };
+            tint.color = Moved(tint.color, paper.page, [&](COLORREF c) { return Contrast(shown(c), paper.text) >= kTextContrast; });
+            painted.push_back(tint);
+            highlights.push_back({tint.begin, tint.end, tint.kind, shown(tint.color)});
+            painted.push_back({tint.begin, tint.end, Tint::Kind::Text, on(inks.empty() ? paper.text : inks.back().color, highlights.back().color)});
+            continue;
+        }
+        if (tint.kind == Tint::Kind::Text) inks.push_back(tint);
+        else tint.color = paper.muted;
+        if (!highlights.empty()) tint.color = on(tint.color, highlights.back().color);
+        else if (tint.kind == Tint::Kind::Text) tint.color = Readable(tint.color, paper.page, paper.text);
+        painted.push_back(tint);
     }
-    return text;
+    return painted;
 }
 
 } // namespace mdpp::editor

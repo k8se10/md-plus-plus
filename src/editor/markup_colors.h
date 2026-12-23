@@ -33,4 +33,13 @@ std::optional<COLORREF> ParseColor(std::string_view text); // #rgb, #rrggbb, rgb
 // The color, moved towards "text" until it can be read on the page.
 COLORREF Readable(COLORREF color, COLORREF page, COLORREF text);
 
+// How the tints are painted: words stand out from the page and from the
+// highlight they lie on. On glass, a color close to the page's is a hole, so
+// text never takes one, and a highlight gives way to the text instead.
+struct Paper {
+    COLORREF page, text, muted;
+    int alpha; // How solid highlights are drawn, up to 255.
+};
+std::vector<Tint> PaintedOn(const Paper& paper, const std::vector<Tint>& tints); // In FindTints' order.
+
 } // namespace mdpp::editor

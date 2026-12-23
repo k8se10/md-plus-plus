@@ -194,11 +194,10 @@ void EditorView::ShowTints() {
     std::erase_if(tints, [&](Tint& tint) {
         tint.begin += begin;
         tint.end += begin;
-        if (tint.kind == Tint::Kind::Text) tint.color = Readable(tint.color, page_, text_);
-        else if (tint.kind == Tint::Kind::Mark) tint.color = muted_;
         const LRESULT style = Send(SCI_GETSTYLEAT, tint.begin); // Code shows its marks as they are.
         return shown_->highlight_ == Highlight::Markdown && (style == SCE_MARKDOWN_CODE || style == SCE_MARKDOWN_CODE2 || style == SCE_MARKDOWN_CODEBK);
     });
+    tints = PaintedOn(paper_, tints);
     if (tints == shown_->tints_ && begin == shown_->tintBegin_ && end == shown_->tintEnd_) return;
     for (const int indicator : {kTextTint, kBackTint}) {
         Send(SCI_SETINDICATORCURRENT, indicator);
@@ -730,17 +729,15 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
     Send(SCI_STYLESETBACK, kCode, palette.code);
     style(kComment, palette.muted, false, true);
     // The indicators' own values carry the colours.
-    page_ = palette.page;
-    text_ = palette.text;
-    muted_ = palette.muted;
     constexpr int kSolid = 255, kSoft = 95;
     Send(SCI_INDICSETSTYLE, kTextTint, INDIC_TEXTFORE);
     Send(SCI_INDICSETSTYLE, kBackTint, INDIC_FULLBOX);
     Send(SCI_INDICSETUNDER, kBackTint, TRUE);
-    // Pale highlights would hide light text, so on a dark page they shine through.
+    // Pale highlights would dazzle on a dark page, so there they are drawn thinly.
     const bool dark = GetRValue(palette.page) + GetGValue(palette.page) + GetBValue(palette.page) < 3 * 128;
-    Send(SCI_INDICSETALPHA, kBackTint, dark ? kSoft : kSolid);
-    Send(SCI_INDICSETOUTLINEALPHA, kBackTint, dark ? kSoft : kSolid);
+    paper_ = {palette.page, palette.text, palette.muted, dark ? kSoft : kSolid};
+    Send(SCI_INDICSETALPHA, kBackTint, paper_.alpha);
+    Send(SCI_INDICSETOUTLINEALPHA, kBackTint, paper_.alpha);
     for (const int indicator : {kTextTint, kBackTint}) Send(SCI_INDICSETFLAGS, indicator, SC_INDICFLAG_VALUEFORE);
     element(SC_ELEMENT_CARET, palette.caret);
     element(SC_ELEMENT_CARET_ADDITIONAL, palette.caret);

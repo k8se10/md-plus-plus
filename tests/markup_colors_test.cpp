@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <random>
 #include <string>
+#include <vector>
 
 #include "../src/editor/markup_colors.h"
 
@@ -37,6 +40,47 @@ std::string Tints(Highlight language, const std::string& text) {
 }
 } // namespace
 
+double Contrast(COLORREF one, COLORREF other) {
+    const auto light = [](COLORREF color) {
+        const auto part = [](int value) { return value <= 10 ? value / 255.0 / 12.92 : std::pow((value / 255.0 + 0.055) / 1.055, 2.4); };
+        return 0.2126 * part(GetRValue(color)) + 0.7152 * part(GetGValue(color)) + 0.0722 * part(GetBValue(color));
+    };
+    const double a = light(one), b = light(other);
+    return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
+}
+
+// Any words on any highlight can be read, and are never the page's colour, which is a hole in the glass.
+void Painting() {
+    const Paper papers[] = {{RGB(13, 17, 23), RGB(240, 246, 252), RGB(145, 152, 161), 95}, {RGB(255, 255, 255), RGB(31, 35, 40), RGB(89, 99, 110), 255}};
+    std::vector<COLORREF> colors;
+    for (int r = 0; r <= 255; r += 51) for (int g = 0; g <= 255; g += 51) for (int b = 0; b <= 255; b += 51) colors.push_back(RGB(r, g, b));
+    for (const Paper& paper : papers) {
+        const auto shown = [&](COLORREF color) {
+            const auto mix = [&](int a, int b) { return (a * (255 - paper.alpha) + b * paper.alpha) / 255; };
+            return RGB(mix(GetRValue(paper.page), GetRValue(color)), mix(GetGValue(paper.page), GetGValue(color)), mix(GetBValue(paper.page), GetBValue(color)));
+        };
+        int unread = 0, holes = 0;
+        for (const COLORREF back : colors) {
+            for (const COLORREF text : colors) {
+                const auto tints = PaintedOn(paper, {{0, 9, Tint::Kind::Text, text}, {0, 9, Tint::Kind::Background, back}});
+                if (tints.size() != 3 || tints[1].kind != Tint::Kind::Background || tints[2].kind != Tint::Kind::Text) {
+                    Equal("a highlight, then its words", "other", "");
+                    return;
+                }
+                unread += Contrast(tints[2].color, shown(tints[1].color)) < 4.5;
+                holes += Contrast(tints[2].color, paper.page) < 3;
+            }
+        }
+        Equal("words on highlights are readable", std::to_string(unread), "0");
+        Equal("words are not holes in the glass", std::to_string(holes), "0");
+    }
+    const Paper& light = papers[1];
+    const auto plain = PaintedOn(light, {{0, 9, Tint::Kind::Background, RGB(255, 241, 138)}});
+    Equal("a pale highlight keeps its colour", plain[0].color == RGB(255, 241, 138) && plain[1].color == light.text ? "kept" : "changed", "kept");
+    const auto after = PaintedOn(light, {{0, 4, Tint::Kind::Background, 0}, {4, 9, Tint::Kind::Text, RGB(0, 0, 200)}});
+    Equal("a highlight ends where it ends", after.back().color == RGB(0, 0, 200) ? "same" : "changed", "same");
+}
+
 int main() {
     Equal("bbcode", One(Highlight::BBCode, "a [b]c[i]d[/i][/b] [x"), "..mmmbmmmBmmmmmmmm...");
     Equal("bbcode code is raw", One(Highlight::BBCode, "[code][b][/code]"), "mmmmmmcccmmmmmmm");
@@ -60,6 +104,7 @@ int main() {
     Equal("not a colour", Tints(Highlight::BBCode, "[color=x;y]a[/color][color=red]b"), "");
     Equal("readable colours stay", Readable(RGB(0, 0, 200), RGB(255, 255, 255), 0) == RGB(0, 0, 200) ? "same" : "changed", "same");
     Equal("black on a dark page is lifted", Readable(0, RGB(13, 17, 23), RGB(240, 246, 252)) != 0 ? "lifted" : "black", "lifted");
+    Painting();
 
     // Any text at all, and never outside the line.
     std::mt19937 random(1);

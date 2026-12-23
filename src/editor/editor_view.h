@@ -182,7 +182,7 @@ private:
     LRESULT(__cdecl* direct_)(LRESULT, unsigned, WPARAM, LPARAM) = nullptr;
     LRESULT directPointer_ = 0;
     TextBuffer* shown_ = nullptr;
-    COLORREF page_ = RGB(255, 255, 255), text_ = 0, muted_ = 0;
+    Paper paper_{RGB(255, 255, 255), 0, 0, 255};
     bool changed_ = false;
     std::size_t sameHead_ = 0; // Bytes untouched at each end since the last TakeChange.
     std::size_t sameTail_ = 0;
