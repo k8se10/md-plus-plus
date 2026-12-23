@@ -64,7 +64,7 @@ class App:
         settings = pathlib.Path(data) / "settings.ini"
         if not settings.exists():  # Only format_choice wants the question.
             settings.parent.mkdir(parents=True, exist_ok=True)
-            settings.write_text("session=0\nupdates=0\n" + "".join(f"edit.{name}=keep\n" for name in ("Markdown", "BBCode", "HTML", "Textile", "MediaWiki", "reStructuredText", "Rich Text (RTF)")))
+            settings.write_text("session=0\nupdates=0\ntour=99\n" + "".join(f"edit.{name}=keep\n" for name in ("Markdown", "BBCode", "HTML", "Textile", "MediaWiki", "reStructuredText", "Rich Text (RTF)")))
         start = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=4)
         self.process = subprocess.Popen([exe, "--new-window", *map(str, files)], startupinfo=start,
                                         env={**os.environ, "MDPP_DATA_DIR": str(data)})
@@ -756,7 +756,7 @@ def format_choice(exe, data, root):
     data = root / "choice data"
     data.mkdir()
     settings = data / "settings.ini"
-    settings.write_text("theme=1\nsession=0\n")
+    settings.write_text("theme=1\nsession=0\ntour=99\n")
     post, page, code = root / "base.bbcode", root / "page.md", root / "code.py"
     post.write_bytes(b"[b]word[/b]")
     page.write_bytes(b"**word**")
@@ -818,7 +818,7 @@ def session(exe, data, root, shots):
     folder.mkdir()
     data = root / "session data"
     data.mkdir()
-    (data / "settings.ini").write_text("updates=0\ntheme=2\nedit.Markdown=keep\n")
+    (data / "settings.ini").write_text("updates=0\ntour=99\ntheme=2\nedit.Markdown=keep\n")
     live, notes, closed, gone = (folder / name for name in ("live.ini", "notes.txt", "closed.txt", "gone.txt"))
     live.write_bytes(b"a=1\n")
     notes.write_bytes(b"notes\n")
@@ -1565,6 +1565,123 @@ def large_file(exe, data, root):
     check("100 MB closes", app.close() == 0)
 
 
+def markdown_variants(exe, data, root, shots):
+    status = lambda app: app_status(app, 2)
+    vault = root / "vault.md"
+    original = b"# Notes\r\n\r\nSee [[Other note]], ==this== and %%not this%%.\r\n\r\n> [!danger]- Hot\r\n> Careful\r\n"
+    vault.write_bytes(original)
+    app = App(exe, data, [vault])
+    check("an Obsidian note is rendered", app.rendered())
+    check(f"and recognised: {status(app)}", status(app).startswith("Obsidian 9"))
+    if shots:
+        time.sleep(0.7)
+        screenshot(app, shots / "app-obsidian.png")
+    app.command(CONVERT)
+    app.command(TOGGLE_VIEW)
+    copied = app.sci(SCI_GETLENGTH)
+    check(f"expanding it turns its marks into MDP: {app.title()} {copied}", "vault.mdp" in app.title() and copied > len(original) + 30)
+    app.ask(106, IDNO)
+    wait(lambda: app.process.poll() is not None)
+    check("the note itself is unchanged", vault.read_bytes() == original)
+
+    plain = root / "plain.md"
+    plain.write_bytes(b"# Plain\n\n[[a]] is one link, but the user says GitHub.\n")
+    app = App(exe, data, [plain])
+    check("plain file is rendered", app.rendered())
+    before = app.rendered()
+    user32.PostMessageW(app.window, WM_COMMAND, 208, 0)
+    box = wait(lambda: app.find("MDPlusPlusPicker"))
+    check("the variants can be chosen from", box)
+    if box:
+        for key in (0x28, 0x0D):  # Down to GitHub, Enter.
+            user32.PostMessageW(box, 0x100, key, 0)
+    check(f"the choice is shown: {status(app)}", wait(lambda: status(app) == "GitHub Markdown"))
+    check("and rendered", app.rendered(before))
+    check("closes after choosing", app.close() == 0)
+
+    for name, content, expected in (("README", b"# Title\n\nSome **bold** and a [link](https://example.com).\n", "GitHub"),
+                                    ("post.txt", b"[b]Hi[/b] [url=https://example.com]there[/url]\n", "BBCode 9"),
+                                    ("todo.txt", b"# not markdown\nbuy milk\n", "Plain text")):
+        path = root / name
+        path.write_bytes(content)
+        app = App(exe, data, [path])
+        check(f"{name} loads as text", app.loaded(name, len(content)) and not app.send(app.window, VIEW_STATE))
+        check(f"{name} is seen for what it is: {status(app)}", status(app).startswith(expected))
+        app.command(TOGGLE_VIEW)
+        check(f"{name} can be viewed if it is markup", bool(wait(lambda: app.send(app.window, VIEW_STATE), 1 if name == "todo.txt" else 10)) == (name != "todo.txt"))
+        check(f"{name} closes", app.close() == 0)
+        check(f"{name} is unchanged", path.read_bytes() == content)
+
+
+def app_status(app, part):
+    """The text of one part of the status bar, read in the app's own memory."""
+    bar = user32.GetDlgItem(app.window, 2)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.VirtualAllocEx.restype = ctypes.c_void_p
+    kernel32.VirtualAllocEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_size_t, wintypes.DWORD, wintypes.DWORD]
+    kernel32.VirtualFreeEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_size_t, wintypes.DWORD]
+    kernel32.ReadProcessMemory.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p]
+    process = kernel32.OpenProcess(0x38, False, app.process.pid)
+    place = kernel32.VirtualAllocEx(process, None, 512, 0x3000, 4)
+    try:
+        app.send(bar, 0x400 + 13, part, place)  # SB_GETTEXTW
+        text = ctypes.create_unicode_buffer(256)
+        kernel32.ReadProcessMemory(process, place, text, 510, None)
+        return text.value
+    finally:
+        kernel32.VirtualFreeEx(process, place, 0, 0x8000)
+        kernel32.CloseHandle(wintypes.HANDLE(process))
+
+
+def walkthrough(exe, root):
+    data = root / "tour data"
+    data.mkdir()
+    settings = data / "settings.ini"
+    settings.write_text("updates=0\nsession=0\n")
+    note = root / "tour note.txt"
+    note.write_bytes(b"x")
+    app = App(exe, data, [note])
+    time.sleep(0.5)
+    check("whoever opens a file gets the file, not the walkthrough", not app.find("MDPlusPlusTour"))
+    app.close()
+
+    app = App(exe, data, [])
+    showing = lambda: app.find("MDPlusPlusTour")
+    press = lambda key: user32.PostMessageW(app.window, 0x100, key, 0)
+    text = lambda: app.sci(SCI_GETLENGTH)
+    check("the first start shows the walkthrough", wait(showing) and "Welcome" in app.title())
+    press(13)
+    check("it types by itself", wait(lambda: text() > 20))
+    typed = text()
+    app.send(app.window, 0)
+    user32.PostMessageW(app.editor, 0x100, ord("Q"), 0)
+    press(13)  # Early: the rest of the text is there at once.
+    check("going on early leaves nothing out", wait(lambda: text() > 100) and typed < 100)
+    press(13)
+    time.sleep(0.8)
+    before = text()
+    app.command(LAYER)
+    app.command(LAYER_KEY + ord("I"))
+    check("the user's turn is really theirs", wait(lambda: text() == before + 2))
+    check("and it goes on once done", wait(lambda: app.send(app.window, VIEW_STATE), 8))
+    press(0x1B)
+    check("Esc leaves, with nothing left over", wait(lambda: not showing()) and wait(lambda: "Welcome" not in app.title()) and text() == 0)
+    check("closes without a question", app.close() == 0)
+    app = App(exe, data, [])
+    time.sleep(0.5)
+    check("it comes once", not showing())
+    app.command(207)
+    check("and again when asked for", wait(showing))
+    for _ in range(10):
+        time.sleep(0.2)
+        press(13)
+    check("it can be hurried through", wait(lambda: not showing()) and "Welcome" not in app.title())
+    app.command(207)
+    wait(showing)
+    check("the app closes in the middle of it", app.close() == 0)
+
+
 def main():
     exe = str(pathlib.Path(sys.argv[1]).resolve())
     shots = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -1592,10 +1709,12 @@ def main():
         full_html(exe, data, root, shots)
         line_commands(exe, data, root)
         conversion(exe, data, root, shots)
+        markdown_variants(exe, data, root, shots)
         packed_files(exe, data, root, shots)
         second_launch(exe, data, root)
         small_commands(exe, data, root)
         large_file(exe, data, root)
+        walkthrough(exe, root)
 
         app = App(exe, data, [root / "missing.txt"])
         app.answer(IDCANCEL)

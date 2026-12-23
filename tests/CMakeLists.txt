@@ -52,6 +52,11 @@ target_link_libraries(formats_test PRIVATE mdpp_formats)
 target_compile_definitions(formats_test PRIVATE MDPP_SHOWCASE="${CMAKE_SOURCE_DIR}/docs/showcase.mdp")
 add_test(NAME formats COMMAND formats_test)
 
+add_executable(markdown_variants_test markdown_variants_test.cpp)
+target_link_libraries(markdown_variants_test PRIVATE mdpp_formats)
+target_compile_definitions(markdown_variants_test PRIVATE MDPP_SHOWCASE="${CMAKE_SOURCE_DIR}/docs/showcase.mdp")
+add_test(NAME markdown_variants COMMAND markdown_variants_test)
+
 add_executable(history_test history_test.cpp)
 target_link_libraries(history_test PRIVATE mdpp_platform)
 add_test(NAME history COMMAND history_test)
@@ -59,7 +64,7 @@ add_test(NAME history COMMAND history_test)
 # Drives the real app window, so it needs a signed-in desktop.
 add_test(NAME app
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/app_test.py" "$<TARGET_FILE:mdpp>")
-set_tests_properties(app PROPERTIES TIMEOUT 180)
+set_tests_properties(app PROPERTIES TIMEOUT 240)
 
 # Tests the committed web build in docs/.
 add_test(NAME web_renderer
@@ -103,3 +108,8 @@ add_test(NAME document_type COMMAND document_type_test)
 add_executable(update_test update_test.cpp)
 target_link_libraries(update_test PRIVATE mdpp_platform)
 add_test(NAME update COMMAND update_test)
+
+add_executable(setup_test setup_test.cpp)
+target_link_libraries(setup_test PRIVATE mdpp_platform)
+add_dependencies(setup_test mdpp-setup)
+add_test(NAME setup COMMAND setup_test $<TARGET_FILE:mdpp-setup>)

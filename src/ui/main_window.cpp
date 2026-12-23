@@ -77,8 +77,6 @@ bool SamePath(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
 
-std::size_t ContextIndex(Context context) { return context == Context::Writing ? 0 : context == Context::PlainText ? 1 : 2; }
-
 std::wstring FileName(const std::wstring& path) { return std::filesystem::path(path).filename().wstring(); }
 
 editor::Highlight HighlightOf(convert::Format format) {
@@ -116,6 +114,15 @@ std::wstring DescribeType(const mdp::DocumentType& type) {
     CharUpperBuffW(name.data(), 1);
     CharUpperBuffW(language.data(), language.size() > 4 ? 1 : static_cast<DWORD>(language.size()));
     return language.empty() ? name : name + L" (" + language + L")";
+}
+
+// "Obsidian 97%". Several may be about as likely; then what counts is that it is not GitHub's.
+std::wstring DescribeVariant(const convert::VariantGuess& guess, bool chosen) {
+    const convert::Variant best = guess.Best();
+    const std::wstring name = platform::ToWide(convert::VariantName(best));
+    if (chosen) return name + (best == convert::Variant::GitHub ? L" Markdown" : L"");
+    if (guess.Percent(best) < 60 && best != convert::Variant::GitHub) return L"Extended " + std::to_wstring(100 - guess.Percent(convert::Variant::GitHub)) + L"%";
+    return name + L" " + std::to_wstring(guess.Percent(best)) + L"%";
 }
 
 std::wstring WindowText(HWND window) {
@@ -216,7 +223,7 @@ bool MainWindow::Create(int showCommand) {
     InsertMenuW(GetSubMenu(menu, kViewMenu), 2, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(themes), L"&Theme");
     const HMENU format = popup(L"F&ormat", {{kDocumentType, L"&Document Type..."}, {0, nullptr}, {kEolCrLf, L"Line Endings: &Windows (CRLF)"}, {kEolLf, L"Line Endings: &Unix (LF)"},
         {kEolCr, L"Line Endings: &Mac (CR)"}});
-    popup(L"&Help", {{kCheckUpdates, L"&Check for Updates..."}, {kAutoUpdate, L"Check at Every &Start"}, {0, nullptr}, {kAbout, L"&About MD++"}});
+    popup(L"&Help", {{kTour, L"&Show Me Around"}, {0, nullptr}, {kCheckUpdates, L"&Check for Updates..."}, {kAutoUpdate, L"Check at &Every Start"}, {0, nullptr}, {kAbout, L"&About MD++"}});
     const HMENU reopen = popup(nullptr, {{kReopenUtf8, L"UTF-&8"}, {kReopenUtf16Le, L"UTF-16 &LE"}, {kReopenUtf16Be, L"UTF-16 &BE"},
         {kReopenAnsi, L"&ANSI"}});
     const HMENU encode = popup(nullptr, {{kEncodeUtf8, L"UTF-&8"}, {kEncodeUtf8Bom, L"UTF-8 with BO&M"}, {kEncodeUtf16Le, L"UTF-16 &LE"},
@@ -326,9 +333,11 @@ bool MainWindow::CreateControls() {
     return true;
 }
 
-void MainWindow::UpdateGlass() {
+void MainWindow::UpdateGlass() { ShowTint(settings_.tint); }
+
+void MainWindow::ShowTint(int tint) {
     const Theme& theme = CurrentTheme();
-    SetGlassTint(settings_.tint);
+    SetGlassTint(tint);
     ThemeFrame(window_, true);
     const bool glass = HasGlass(window_);
     if (IsWindowVisible(window_)) WakeGlass(window_);
@@ -571,7 +580,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
             UpdateType();
             SaveSession(false);
             WatchFiles();
-            if ((offered_ || installed_) && IsWindowEnabled(window_) && GetForegroundWindow() == window_ && !UserTyping()) OfferUpdate();
+            if ((offered_ || installed_) && !tour_.Running() && IsWindowEnabled(window_) && GetForegroundWindow() == window_ && !UserTyping()) OfferUpdate();
         }
         return 0;
     case WM_NOTIFY:
@@ -628,6 +637,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         return 0;
     case WM_CLOSE:
         RecordChanges();
+        tour_.Stop();
         SaveSession(true);
         for (std::size_t i = 0; i < tabs_.size(); ++i) {
             if (!KeptForNextTime(*tabs_[i]) && !ConfirmClose(i)) return 0;
@@ -643,6 +653,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         DestroyWindow(window_);
         return 0;
     case WM_QUERYENDSESSION:
+        tour_.Stop();
         RecordChanges();
         SaveSession(true);
         for (std::size_t i = 0; i < tabs_.size(); ++i) {
@@ -681,6 +692,7 @@ bool StartsChange(const MSG& message) {
 int MainWindow::Run() {
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+        if (tour_.Handle(message)) continue;
         ServeAi(); // On every message: one posted while a question was open is gone.
         if (message.message == WM_KEYDOWN && message.hwnd == editor_.Window()) lastKey_ = GetTickCount64();
         // Deleting the line break above packed files would damage them.
@@ -804,6 +816,7 @@ void MainWindow::OpenStatusMenu(int part) {
     if (part == kFormatPart) {
         add(kToggleView, L"&Rendered View");
         add(kDocumentType, L"&Document Type...");
+        if (HasVariant(Current())) add(kVariant, L"&Which Markdown...");
         add(kConvert, L"Conver&t This File to MDP");
         add(kExport, L"&Export a Copy...");
     } else if (part == kEndingPart) {
@@ -850,7 +863,7 @@ void MainWindow::UpdateStatus() {
         !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_.ReadOnly() ? L"Read-only"
             : LanguageOf(tab) ? L"Ctrl+P, mdp: turn into MDP" : L"",
         tab.viewing ? L"" : position,
-        !tab.type.type.empty() ? DescribeType(tab.type) : IsMarkdown(tab) ? L"Markdown" : FormatOf(NameOf(tab)) ? FormatName(*FormatOf(NameOf(tab))) : L"Plain text",
+        !tab.type.type.empty() ? DescribeType(tab.type) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
         editor::DescribeLineEnding(tab.format),
         editor::DescribeEncoding(tab.format)};
     for (int i = 0; i < kStatusParts; ++i) SendMessageW(status_, SB_SETTEXTW, i, reinterpret_cast<LPARAM>(texts[i].c_str()));
@@ -1011,8 +1024,19 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
     tab.modified = false;
     if (!restore) settings_.AddRecentFile(tab.path);
     tab.type = {};
+    tab.language = {};
+    if (const std::filesystem::path name(tab.path); !tab.large && (!name.has_extension() || PathMatchSpecW(tab.path.c_str(), L"*.txt"))) {
+        constexpr int kSure = 90;
+        const convert::LanguageGuess guess = convert::GuessLanguage(editor_.Text());
+        if (guess.percent >= kSure && (guess.markdown || guess.format)) {
+            tab.language = guess;
+            editor_.SetHighlight(guess.markdown ? editor::Highlight::Markdown : HighlightOf(*guess.format));
+        }
+    }
     UpdateType();
-    if (!tab.opened) tab.viewing = (IsMarkdown(tab) || InComments(tab)) && CanView(tab);
+    UpdateVariant();
+    // A file that only looks like Markdown is still a text file first.
+    if (!tab.opened) tab.viewing = !tab.language.markdown && (IsMarkdown(tab) || InComments(tab)) && CanView(tab);
     if (restore) {
         tab.viewing = restore->viewing && CanView(tab);
         tab.viewPosition = restore->viewPosition;
@@ -1073,17 +1097,19 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
     Tab target;
     target.path = path;
     const auto from = LanguageOf(tab), to = LanguageOf(target);
-    const bool changesLanguage = !sameFile && !tab.large && (from || IsMarkdown(tab)) && (to || IsMarkdown(target)) && from != to;
+    if (!sameFile) UpdateVariant();
+    const bool variant = HasVariant(tab) && tab.variant.Best() != convert::Variant::GitHub; // Has marks that MDP does not.
+    const bool changesLanguage = !sameFile && !tab.large && (from || IsMarkdown(tab)) && (to || IsMarkdown(target)) && (from != to || (variant && !HasVariant(target)));
     bool converted = false;
     if (changesLanguage) {
-        convert::Converted text{std::string(editor_.Text()), {}};
-        if (from) text = convert::ToMdp(text.text, *from);
+        convert::Converted text;
+        text.text = AsMdp(tab, &text.simplified);
         if (to) {
             convert::Converted written = convert::FromMdp(text.text, *to);
             written.simplified.insert(written.simplified.begin(), text.simplified.begin(), text.simplified.end());
             text = std::move(written);
         }
-        const std::wstring now = from ? FormatName(*from) : L"MDP", next = to ? FormatName(*to) : L"MDP";
+        const std::wstring now = from ? FormatName(*from) : variant ? platform::ToWide(convert::VariantName(tab.variant.Best())) + L" Markdown" : L"MDP", next = to ? FormatName(*to) : L"MDP";
         std::wstring question = L"This document is written in " + now + L". Convert it to " + next + L"?\n\nNo saves the text exactly as it is.";
         if (!text.simplified.empty()) {
             question += L"\n\n" + next + L" cannot hold everything:\n";
@@ -1137,6 +1163,9 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
         tab.path = path;
         tab.name = FileName(path);
         tab.formatChosen = true; // By the name just given.
+        tab.language = {};
+        tab.variantChosen = false;
+        UpdateVariant();
         editor_.SetHighlight(HighlightFor(path, tab.large));
         UpdateDeck();
     }
@@ -1187,14 +1216,8 @@ void MainWindow::Export() {
     if (tab.loading || tab.large) return;
     const auto target = PickExport(window_, tab.name);
     if (!target) return;
-    const auto own = IsMarkdown(tab) ? std::nullopt : FormatOf(NameOf(tab));
     std::vector<std::string> simplified;
-    std::string source(editor_.Text());
-    if (own) {
-        convert::Converted hub = convert::ToMdp(source, *own);
-        source = std::move(hub.text);
-        simplified = std::move(hub.simplified);
-    }
+    const std::string source = AsMdp(tab, &simplified);
     const convert::Converted result = convert::FromMdp(source, target->format);
     simplified.insert(simplified.end(), result.simplified.begin(), result.simplified.end());
     if (!simplified.empty()) {
@@ -1228,7 +1251,7 @@ bool MainWindow::CanRun(const LayerAction& action) const {
     switch (action.command) {
     case kHistory: return tab.history.History() != nullptr;
     case kAttachments: return settled && IsMarkdown(tab);
-    case kConvert: return settled && !IsMarkdown(tab) && FormatOf(NameOf(tab)).has_value();
+    case kConvert: return settled && (HasVariant(tab) || (!IsMarkdown(tab) && FormatOfTab(tab)));
     case kExport: return settled;
     default: return true;
     }
@@ -1321,6 +1344,8 @@ std::vector<Findable> MainWindow::Findables() {
         {kDocumentType, L"Document type", L"kind config configuration ini toml yaml settings script python code webpage website text mixed metadata file language", L"", Icon::Document, false},
         {kCheckUpdates, L"Check for updates", L"new version upgrade install download", L"", Icon::Import, false},
         {kAutoUpdate, L"Check for updates at every start", L"automatic version on off", L"", Icon::Import, false},
+        {kVariant, L"Which Markdown is this", L"variant flavor flavour dialect obsidian pandoc multimarkdown kramdown quarto mdx mkdocs gitlab discord reddit slack github", L"", Icon::Document, true},
+        {kTour, L"Show me around", L"tour walkthrough tutorial help learn how start guide demo introduction", L"", Icon::Document, false},
         {kAbout, L"About MD++", L"version number help", L"", Icon::Document, false},
         {kGlass, L"Glass tint", L"transparency transparent opacity blur liquid see through solid slider appearance white stain", L"", Icon::Theme, false},
         {kThemeDark, L"Dark theme", L"mode night black colours appearance", L"", Icon::Theme, false},
@@ -1844,7 +1869,7 @@ void MainWindow::ClearHistory() {
 // --- View mode -------------------------------------------------------------
 
 bool MainWindow::CanView(const Tab& tab) const {
-    const auto format = FormatOf(NameOf(tab));
+    const auto format = FormatOfTab(tab);
     return !webFailed_ && !tab.loading && !tab.large && (IsMarkdown(tab) || InComments(tab) || (format && *format != convert::Format::PlainText));
 }
 
@@ -1885,7 +1910,7 @@ void MainWindow::ExpandIntoMdp(bool view) {
     if (tab.loading || tab.large) return;
     const std::wstring folder = tab.path.empty() ? tab.folder : std::filesystem::path(tab.path).parent_path().wstring();
     const double position = tab.viewing ? tab.viewPosition : editor_.ScrollPosition();
-    ImportText(tab.name, std::string(editor_.Text()), LanguageOf(tab) ? LanguageOf(tab) : FormatOf(NameOf(tab)), view);
+    ImportText(tab.name, AsMdp(tab), {}, view);
     Current().folder = folder;
     if (!view) editor_.SetScrollPosition(position);
     else if (Current().viewing) ShowActiveView(); // Now it can find the pictures.
@@ -1893,7 +1918,46 @@ void MainWindow::ExpandIntoMdp(bool view) {
 }
 
 bool MainWindow::IsMarkdown(const Tab& tab) const {
-    return !InComments(tab) && (tab.path.empty() ? !FormatOf(tab.name) : HighlightFor(tab.path, false) == editor::Highlight::Markdown);
+    return !InComments(tab) && (tab.path.empty() ? !FormatOf(tab.name) : HighlightFor(tab.path, false) == editor::Highlight::Markdown || tab.language.markdown);
+}
+
+std::optional<convert::Format> MainWindow::FormatOfTab(const Tab& tab) const { return tab.language.format ? tab.language.format : FormatOf(NameOf(tab)); }
+
+bool MainWindow::HasVariant(const Tab& tab) const { return IsMarkdown(tab) && !tab.path.empty() && !tab.large && !PathMatchSpecW(tab.path.c_str(), L"*.mdp"); }
+
+std::string MainWindow::AsMdp(const Tab& tab, std::vector<std::string>* simplified) const {
+    std::string text(editor_.Text());
+    if (InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab))) return text;
+    convert::Converted made = HasVariant(tab) ? convert::VariantToMdp(text, tab.variant) : convert::ToMdp(text, FormatOfTab(tab).value_or(convert::Format::PlainText));
+    if (simplified) *simplified = std::move(made.simplified);
+    return std::move(made.text);
+}
+
+// When a file is loaded and each time it is shown rendered, so not while typing.
+void MainWindow::UpdateVariant() {
+    Tab& tab = Current();
+    if (!tab.variantChosen) tab.variant = HasVariant(tab) ? convert::GuessVariant(editor_.Text()) : convert::VariantGuess{};
+}
+
+void MainWindow::ChooseVariant() {
+    if (!HasVariant(Current()) || Current().loading) return;
+    static constexpr const wchar_t* kAbout[convert::kVariants] = {
+        L"As github.com shows it.", L"[[Notes]], ==highlights==, %%comments%% and callouts.", L"Footnotes, H~2~O, x^2^, {#names}, [@sources] and ::: boxes.",
+        L"Title: and Author: at the top, definitions, raised text.", L"Definitions, abbreviations and {#names}.", L"{: .classes} below a paragraph, definitions. Used by Jekyll.",
+        L"Pandoc's, with ```{r} code and ::: {.callout-note}.", L"Markdown with components and import lines.", L"!!! notes, === tabs and ==highlights==.",
+        L"[[_TOC_]], >>> quotes, {+added+} and {-removed-}.", L"||Spoilers||, __underline__ and -# small text. Every line break shows.", L">!Spoilers!< and raised^text.",
+        L"*Bold* with one star, ~struck~ and <links|with names>. Every line break shows."};
+    const convert::VariantGuess found = convert::GuessVariant(editor_.Text());
+    std::vector<Choice> choices{{L"Work it out from the text", {}, {}, 0, platform::ToWide(convert::VariantName(found.Best())) + L", " + std::to_wstring(found.Percent(found.Best())) + L"% sure."}};
+    for (std::size_t i = 0; i < convert::kVariants; ++i) choices.push_back({platform::ToWide(convert::VariantName(static_cast<convert::Variant>(i))), {}, {}, 0, kAbout[i]});
+    const unsigned id = Current().id;
+    const auto chosen = Choose(L"Which Markdown is this?", choices);
+    if (!chosen || current_ >= tabs_.size() || Current().id != id) return;
+    Tab& tab = Current();
+    tab.variantChosen = *chosen > 0;
+    tab.variant = tab.variantChosen ? convert::Certainly(static_cast<convert::Variant>(*chosen - 1)) : found;
+    if (tab.viewing) ShowActiveView();
+    UpdateStatus();
 }
 
 void MainWindow::UpdateType() {
@@ -1951,7 +2015,7 @@ void MainWindow::ChooseType() {
 
 
 std::optional<convert::Format> MainWindow::LanguageOf(const Tab& tab) const {
-    const auto format = IsMarkdown(tab) ? std::nullopt : FormatOf(NameOf(tab));
+    const auto format = IsMarkdown(tab) ? std::nullopt : FormatOfTab(tab);
     return format == convert::Format::PlainText ? std::nullopt : format;
 }
 
@@ -1996,12 +2060,20 @@ void MainWindow::ShowActiveView() {
     events.shortcut = [this](UINT key) { return HandleShortcut(key); };
     events.alt = [this](bool down) { HoldAlt(down); };
     const std::wstring folder = tab.path.empty() ? tab.folder : std::filesystem::path(tab.path).parent_path().wstring();
-    std::string converted;
     const bool html = LanguageOf(tab) == convert::Format::Html; // Shown as it is.
-    const bool mdp = IsMarkdown(tab) || InComments(tab);
-    if (!mdp && !html) converted = convert::ToMdp(editor_.Text(), *FormatOf(NameOf(tab))).text;
-    web_.Show(window_, std::move(events), mdp || html ? editor_.Text() : converted, folder, tab.viewPosition, html);
-    if (Current().viewing) ShowWindow(editor_.Window(), SW_HIDE);
+    UpdateVariant();
+    const bool asItIs = html || InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab));
+    const std::string converted = asItIs ? std::string() : AsMdp(tab);
+    // Away and painted over first: the page is see-through, and once it is there
+    // Windows no longer paints below it.
+    if (IsWindowVisible(editor_.Window())) {
+        RECT area;
+        GetWindowRect(editor_.Window(), &area);
+        MapWindowPoints(nullptr, window_, reinterpret_cast<POINT*>(&area), 2);
+        ShowWindow(editor_.Window(), SW_HIDE);
+        RedrawWindow(window_, &area, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+    }
+    web_.Show(window_, std::move(events), asItIs ? editor_.Text() : converted, folder, tab.viewPosition, html);
 }
 
 void MainWindow::FocusActiveView() {
@@ -2113,7 +2185,7 @@ void MainWindow::UpdateMenu(HMENU menu) {
     check(kToggleView, tab.viewing);
     enable(kPaste, writable);
     enable(kRunScripts, tab.viewing);
-    enable(kConvert, !tab.loading && !tab.large && !IsMarkdown(tab) && FormatOf(NameOf(tab)).has_value());
+    enable(kConvert, !tab.loading && !tab.large && (HasVariant(tab) || (!IsMarkdown(tab) && FormatOfTab(tab))));
     enable(kAttachments, !tab.loading && !tab.large && IsMarkdown(tab));
     enable(kExport, !tab.loading && !tab.large);
     check(kGuide, settings_.guide);
@@ -2233,7 +2305,7 @@ void MainWindow::OnCommand(int id, int code) {
         if (IsMarkdown(Current()) && !Current().large && !Current().loading) OpenAttachments();
         break;
     case kConvert:
-        if (FormatOf(NameOf(Current())) && !IsMarkdown(Current())) ExpandIntoMdp(true);
+        if (HasVariant(Current()) || (!IsMarkdown(Current()) && FormatOfTab(Current()))) ExpandIntoMdp(true);
         break;
     case kGuide:
         settings_.guide = !settings_.guide;
@@ -2244,6 +2316,8 @@ void MainWindow::OnCommand(int id, int code) {
     case kDocumentType:
         if (!Current().loading && !Current().large && !Current().inexact) ChooseType();
         break;
+    case kVariant: ChooseVariant(); break;
+    case kTour: StartTour(TourSteps()); break;
     case kAbout: ShowAbout(); break;
     case kCheckUpdates: CheckForUpdates(true); break;
     case kAutoUpdate:

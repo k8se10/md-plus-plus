@@ -6,6 +6,7 @@
 #define MDPP_TEXT(text) MDPP_QUOTE(text)
 
 IDI_APP ICON "ui/app.ico"
+IDI_DOCUMENT ICON "ui/document.ico"
 
 // 10 is RT_RCDATA.
 IDR_VIEW_HTML 10 "ui/view/view.html"

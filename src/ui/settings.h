@@ -24,6 +24,7 @@ public:
     bool guide = true; // The command deck.
     bool ai = false;   // AI applications may connect. Each document still needs its own yes.
     bool updates = true;       // Look for a new version at each start.
+    int tour = 0;              // The version whose walkthrough was shown.
     int skippedVersion = 0;    // The user does not want this one.
     std::wstring versionStatus; // Of this version when last checked, "1 LTS" for example.
     int tint = 55;     // Of the glass: 0 is clear, 100 solid.

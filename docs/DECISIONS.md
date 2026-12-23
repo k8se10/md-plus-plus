@@ -122,3 +122,24 @@ comments, so programs read it with no conversion (`docs/MDP_FORMAT.md`).
 
 **Updates (user, 2026-12-22):** the mechanism of MW32011NCP, with a signing key of
 MD++'s own (`src/update/README.md`). Nothing unsigned is ever installed.
+
+**Installer (user, 2026-12-22):** releases are one installer, not a zip:
+`mdpp-vN-setup.exe`, with a portable option, and it brings every prerequisite
+(`src/setup/README.md`). The C++ runtime is linked in.
+
+**Markdown variants (user, 2026-12-22):** GitHub's Markdown stays the target, but other
+variants are recognised with a confidence and shown and converted correctly. A
+construct is only converted when the variants that have it are together at least 80%
+likely. `.mdp` is always MDP.
+
+**Font (user, 2026-12-22):** Isotherm Sans, the author's own (SIL OFL 1.1), is the
+interface font and ships with the app for users to use.
+
+**Walkthrough (user, 2026-12-22):** at the first start and after each update with new
+features. It shows the real app, can always be skipped, and must be clear to someone
+who knows no markup language.
+
+**Linux (user, 2026-12-23):** a native Linux app comes in Version 2. Version 1 is
+Windows only. It shares the format, converters and history with the Windows app,
+which stays native Win32, and gets a front end of its own using Scintilla's GTK
+version and WebKitGTK. Nothing of it is built yet.

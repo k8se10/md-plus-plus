@@ -69,6 +69,7 @@ add_library(mdpp_formats STATIC
     src/convert/document_tree.cpp
     src/convert/formats.cpp
     src/convert/light_markup.cpp
+    src/convert/markdown_variants.cpp
     src/convert/mediawiki.cpp
     src/convert/native_format.cpp
     src/convert/restructuredtext.cpp
@@ -90,9 +91,10 @@ add_library(mdpp_platform STATIC
     src/mcp/pipe.cpp
     src/mcp/protocol.cpp
     src/platform/win32.cpp
+    src/setup/install.cpp
     src/update/update.cpp)
 target_compile_definitions(mdpp_platform PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(mdpp_platform PUBLIC mdpp_core advapi32 shell32 ole32 bcrypt version winhttp)
+target_link_libraries(mdpp_platform PUBLIC mdpp_core advapi32 shell32 ole32 bcrypt version winhttp crypt32 wintrust)
 if(MSVC)
     target_compile_options(mdpp_platform PUBLIC /W4 /utf-8 /permissive-)
 endif()
@@ -127,7 +129,9 @@ add_executable(mdpp WIN32
     src/ui/import_export.cpp
     src/ui/main_window.cpp
     src/ui/main_window_ai.cpp
+    src/ui/main_window_tour.cpp
     src/ui/main_window_update.cpp
+    src/ui/tour.cpp
     src/ui/menu_style.cpp
     src/ui/mode_switch.cpp
     src/ui/painter.cpp
@@ -148,6 +152,30 @@ set_source_files_properties(src/mdpp.rc PROPERTIES OBJECT_DEPENDS
 add_dependencies(mdpp mdpp-mcp) # It is started from the same folder.
 add_custom_command(TARGET mdpp POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/vendor/webview2/WebView2Loader.dll" "$<TARGET_FILE_DIR:mdpp>")
+
+# The installer, mdpp-setup.exe, and the uninstaller inside it: one program, with
+# and without the app's files.
+foreach(program mdpp-uninstall mdpp-setup)
+    add_executable(${program} WIN32
+        src/setup/main.cpp
+        src/setup/setup.rc
+        src/mdpp.manifest
+        src/ui/glass.cpp
+        src/ui/icons.cpp
+        src/ui/painter.cpp
+        src/ui/theme.cpp)
+    target_link_libraries(${program} PRIVATE mdpp_platform comctl32 dwmapi gdiplus user32 uxtheme)
+endforeach()
+set(MDPP_PAYLOAD "${CMAKE_CURRENT_BINARY_DIR}/setup/payload.zip")
+file(GLOB MDPP_FONT_FILES vendor/isotherm-sans/*)
+add_custom_command(OUTPUT "${MDPP_PAYLOAD}"
+    COMMAND ${CMAKE_COMMAND} "-DBIN=$<TARGET_FILE_DIR:mdpp>" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/setup"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_payload.cmake"
+    DEPENDS mdpp mdpp-mcp mdp2md mdpp-uninstall tools/make_payload.cmake ${MDPP_FONT_FILES} LICENSE LICENSE-MIT VERBATIM)
+add_custom_target(mdpp_payload DEPENDS "${MDPP_PAYLOAD}")
+add_dependencies(mdpp-setup mdpp_payload)
+target_compile_definitions(mdpp-setup PRIVATE MDPP_PAYLOAD)
+target_include_directories(mdpp-setup PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/setup")
 
 include(CTest)
 if(BUILD_TESTING)

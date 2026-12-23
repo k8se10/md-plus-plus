@@ -7,6 +7,7 @@
 
 #include "commands.h"
 #include "main_window.h"
+#include "../setup/install.h"
 
 namespace mdpp::ui {
 namespace {
@@ -62,6 +63,7 @@ void MainWindow::OnUpdateNews(int kind, int value) {
     SetUpdateText({});
     if (kind == kInstalled) {
         installed_ = value;
+        setup::NoteVersion(AppFolder(), value, setup::UsualPlaces()); // For the list in Windows' settings.
         SetUpdateText(Named(value) + L" is installed and starts next time");
         return; // Asks at a quiet moment.
     }

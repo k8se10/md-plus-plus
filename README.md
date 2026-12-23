@@ -1,11 +1,15 @@
+<img src="assets/icon.png" width="128" alt="MD++">
+
 # MD++
 
 > [!NOTE]
-> **Early development.** The MDP format, web viewer and a first desktop editor work. There is no release to download yet; build it from source.
+> **Early development.** The MDP format, web viewer and a first desktop editor work. There is no release to download yet; build it, or its installer, from source.
 
 A native Windows Markdown editor and viewer, in the spirit of Notepad++ —
 built specifically around Markdown instead of treating it as one more
 syntax-highlighted language among many.
+
+Version 1 is for Windows. A native Linux app is planned for Version 2.
 
 **Status: early.** The editor opens, renders, edits, converts and saves real
 files, but it is new, and parts are missing or untested
@@ -44,6 +48,8 @@ for adoption too. Every public `.mdp` file helps.
 The MD++ editor imports BBCode, HTML, Textile, MediaWiki, reStructuredText, RTF and
 plain text into MDP, and exports back to each of them. If you ever need plain
 Markdown, the `mdp2md` tool exports a copy without the features Markdown lacks.
+
+**See it all at once:** [`experience.mdp`](https://k8se10.github.io/md-plus-plus/?src=experience.mdp) is one text file with a page, a small website, a game that plays itself, moving drawings, data and packed files.
 
 ## Why
 
@@ -153,8 +159,9 @@ git submodule. If you already cloned without it:
 git submodule update --init --recursive
 ```
 
-This builds `build/Debug/mdp2md.exe`, the MDP converter, and
-`build/Debug/mdpp.exe`, the editor. The rendered view needs the Microsoft Edge
+This builds `build/Debug/mdp2md.exe`, the MDP converter,
+`build/Debug/mdpp.exe`, the editor, and `build/Debug/mdpp-setup.exe`, a one-click
+installer that needs no administrator and can also make a portable copy. The rendered view needs the Microsoft Edge
 WebView2 Runtime, which Windows 11 includes. Tests need Python 3; run them with
 `ctest --test-dir build -C Debug`, and `python tests/app_test.py build/Debug/mdpp.exe`
 to drive the real app.
@@ -170,6 +177,8 @@ right now:
 - ✅ Rendered view for Markdown, MDP and the convertible formats.
 - ✅ History, crash recovery, and restoring one part of an older version.
 - ✅ Converters for six markup formats and plain text, both ways.
+- ✅ Recognises twelve other Markdown variants, such as Obsidian and Pandoc, and shows them properly.
+- ✅ One-click installer with a portable option, and a walkthrough at the first start.
 - ✅ Formatting layers and packed files.
 - ✅ MDP to Markdown converter (`mdp2md`) and web renderer.
 - ⏳ Not built: colouring for programming languages, maths and

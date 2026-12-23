@@ -1,6 +1,7 @@
 #pragma once
 
 #define IDI_APP 1
+#define IDI_DOCUMENT 2
 #define IDR_VIEW_HTML 101
 #define IDR_VIEW_JS 102
 #define IDR_VIEWER_CSS 103

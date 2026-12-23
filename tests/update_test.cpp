@@ -34,7 +34,7 @@ const std::string kList = R"({"schema":1,"latest":"v5","versions":[
     {"version":"v4","label":"LTS"},{"version":"v3","label":"Archived - please update"},{"version":"v1","label":"Archived"}]})";
 
 std::string Release(const std::string& tag, const std::string& digest, const std::string& host = "github.com", bool sign = true) {
-    const std::string base = "https://" + host + "/k8se10/md-plus-plus/releases/download/" + tag + "/", name = "mdpp-" + tag + "-win64.zip";
+    const std::string base = "https://" + host + "/k8se10/md-plus-plus/releases/download/" + tag + "/", name = "mdpp-" + tag + "-setup.exe";
     std::string text = R"({"tag_name":")" + tag + R"(","draft":false,"assets":[{"name":")" + name + R"(","size":100,"digest":")" + digest + R"(","browser_download_url":")" + base + name + R"("})";
     if (sign) text += R"(,{"name":")" + name + R"(.sig","size":64,"browser_download_url":")" + base + name + R"(.sig"})";
     return text + "]}";

@@ -81,6 +81,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
             window.RestoreSession();
             window.RecoverUnsaved();
             window.OpenFiles(paths);
+            if (paths.empty()) window.ShowTourIfNew(); // Whoever opened a file wants that file.
             result = window.Run();
             again = window.WantsRestart();
         }

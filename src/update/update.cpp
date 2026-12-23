@@ -13,6 +13,7 @@
 
 #include "../mcp/json.h"
 #include "../platform/win32.h"
+#include "../setup/payload.h"
 #include "signing_key.h"
 
 namespace mdpp::update {
@@ -145,6 +146,25 @@ bool RunHidden(std::wstring command) {
     return code == 0;
 }
 
+fs::path ReadyMark(const fs::path& folder) { return folder / kFolder / L"ready"; }
+
+// Relative paths; empty if there is anything but plain files and folders.
+std::vector<fs::path> FilesIn(const fs::path& folder) {
+    std::vector<fs::path> files;
+    std::error_code error;
+    for (fs::recursive_directory_iterator at(folder, error), end; !error && at != end; at.increment(error)) {
+        const DWORD attributes = GetFileAttributesW(at->path().c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES || attributes & FILE_ATTRIBUTE_REPARSE_POINT) return {};
+        if (!(attributes & FILE_ATTRIBUTE_DIRECTORY)) files.push_back(at->path().lexically_relative(folder));
+    }
+    if (error) return {};
+    // The app last: until then an interrupted installation still has one that starts.
+    std::ranges::stable_partition(files, [](const fs::path& file) { return file != kApp; });
+    return files;
+}
+
+} // namespace
+
 bool Unpack(const fs::path& zip, const fs::path& to) {
     wchar_t system[MAX_PATH] = {};
     if (!GetSystemDirectoryW(system, ARRAYSIZE(system))) return false;
@@ -164,24 +184,38 @@ bool IsApp(const fs::path& file, int version) {
            VerQueryValueW(data.data(), L"\\", reinterpret_cast<void**>(&info), &size) && info && HIWORD(info->dwFileVersionMS) == version;
 }
 
-fs::path ReadyMark(const fs::path& folder) { return folder / kFolder / L"ready"; }
-
-// Relative paths; empty if there is anything but plain files and folders.
-std::vector<fs::path> FilesIn(const fs::path& folder) {
-    std::vector<fs::path> files;
+bool UnpackSetup(const fs::path& setup, const fs::path& to) {
+    // Read as data: nothing in it runs.
+    struct Closer {
+        using pointer = HMODULE;
+        void operator()(HMODULE module) const { FreeLibrary(module); }
+    };
+    const std::unique_ptr<void, Closer> file(LoadLibraryExW(setup.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE));
+    const HRSRC found = file ? FindResourceW(file.get(), MAKEINTRESOURCEW(IDR_PAYLOAD), RT_RCDATA) : nullptr;
+    const HGLOBAL loaded = found ? LoadResource(file.get(), found) : nullptr;
+    if (!loaded) return false;
+    const fs::path zip = to.wstring() + L".zip";
+    std::ofstream out(zip, std::ios::binary | std::ios::trunc);
+    out.write(static_cast<const char*>(LockResource(loaded)), static_cast<std::streamsize>(SizeofResource(file.get(), found)));
+    out.close();
+    const bool good = out && Unpack(zip, to);
     std::error_code error;
-    for (fs::recursive_directory_iterator at(folder, error), end; !error && at != end; at.increment(error)) {
-        const DWORD attributes = GetFileAttributesW(at->path().c_str());
-        if (attributes == INVALID_FILE_ATTRIBUTES || attributes & FILE_ATTRIBUTE_REPARSE_POINT) return {};
-        if (!(attributes & FILE_ATTRIBUTE_DIRECTORY)) files.push_back(at->path().lexically_relative(folder));
-    }
-    if (error) return {};
-    // The app last: until then an interrupted installation still has one that starts.
-    std::ranges::stable_partition(files, [](const fs::path& file) { return file != kApp; });
-    return files;
+    fs::remove(zip, error);
+    return good;
 }
 
-} // namespace
+bool Save(const std::wstring& url, const fs::path& to, std::uint64_t most, const std::function<void(std::uint64_t)>& progress) {
+    std::ofstream out(to, std::ios::binary | std::ios::trunc);
+    std::uint64_t total = 0;
+    const bool whole = out && Fetch(url, [&](std::string_view bytes) {
+        total += bytes.size();
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        if (progress) progress(total);
+        return total <= most && out.good();
+    });
+    out.close();
+    return whole && out;
+}
 
 std::optional<Versions> ReadVersions(std::string_view text, int current) {
     const auto json = Json::Parse(text);
@@ -205,7 +239,7 @@ std::optional<Versions> ReadVersions(std::string_view text, int current) {
 std::optional<Package> ReadRelease(std::string_view text, int version) {
     const auto json = Json::Parse(text);
     if (!json || !json->IsObject() || (*json)["draft"].AsBool()) return {};
-    const std::string tag = "v" + std::to_string(version), name = "mdpp-" + tag + "-win64.zip";
+    const std::string tag = "v" + std::to_string(version), name = "mdpp-" + tag + "-setup.exe";
     if ((*json)["tag_name"].AsText() != tag) return {};
     Package package;
     for (const Json& asset : (*json)["assets"].Items()) {
@@ -258,19 +292,19 @@ std::wstring Install(int version, const fs::path& folder, const std::function<vo
     const auto signature = FetchText(platform::ToWide(package->signatureUrl));
     if (!signature) return L"Its signature could not be downloaded.";
 
-    const fs::path work = folder / kFolder, staged = StagedFolder(folder), zip = work / L"download.zip";
+    const fs::path work = folder / kFolder, staged = StagedFolder(folder), setup = work / L"setup.exe";
     std::error_code error;
     fs::remove_all(staged, error);
     fs::create_directories(staged, error);
     if (error) return L"MD++ may not write to its own folder. Download the new version from github.com/k8se10/md-plus-plus/releases instead.";
-    const std::string digest = Download(*package, zip, progress);
+    const std::string digest = Download(*package, setup, progress);
     std::wstring problem;
     if (digest.empty()) problem = L"The download did not finish.";
     else if (Hex(digest) != package->sha256) problem = L"The download is damaged.";
     else if (!SignatureFits(digest, *signature, kSigningKey)) problem = L"The download is not signed by MD++, so it was thrown away.";
-    else if (!Unpack(zip, staged)) problem = L"The download could not be unpacked.";
+    else if (!UnpackSetup(setup, staged)) problem = L"The download could not be unpacked.";
     else if (!IsApp(staged / kApp, version)) problem = L"The download is not the promised version, so it was thrown away.";
-    fs::remove(zip, error);
+    fs::remove(setup, error);
     if (problem.empty()) {
         MarkReady(folder);
         if (!PutInPlace(folder)) problem = L"Its files could not be put in place. Nothing was changed.";
@@ -326,8 +360,9 @@ void FinishEarlier(const fs::path& folder) {
     if (!one || WaitForSingleObject(one.get(), 0) == WAIT_TIMEOUT) return; // Another MD++ is at it.
     if (fs::exists(ReadyMark(folder), error)) PutInPlace(folder);
     bool left = false;
-    for (fs::directory_iterator at(folder, error), end; !error && at != end; at.increment(error)) {
+    for (fs::recursive_directory_iterator at(folder, error), end; !error && at != end; at.increment(error)) {
         std::error_code busy;
+        if (at.depth() == 0 && at->path().filename() == platform::kPortableData) at.disable_recursion_pending(); // The user's.
         if (at->path().extension() == kAside && !fs::remove(at->path(), busy)) left = true; // Still running. Next time.
     }
     if (!left) fs::remove_all(folder / kFolder, error);

@@ -39,6 +39,7 @@ struct Layer {
     bool OfferedIn(Context context) const { return (contexts & static_cast<int>(context)) != 0; }
 };
 
+inline std::size_t ContextIndex(Context context) { return context == Context::Writing ? 0 : context == Context::PlainText ? 1 : 2; }
 std::span<const Layer> Layers();
 std::optional<std::size_t> LayerNumbered(int number, Context context);
 

@@ -36,8 +36,10 @@ std::wstring ErrorText(DWORD error = GetLastError());
 
 void CopyText(HWND owner, const std::wstring& text); // To the clipboard.
 
-// %APPDATA%\MD++ and %LOCALAPPDATA%\MD++, created on first use. Tests and
-// portable installs can redirect both with the MDPP_DATA_DIR variable.
+// %APPDATA%\MD++ and %LOCALAPPDATA%\MD++, created on first use. A portable copy has
+// this folder beside the app and keeps everything there instead. Tests redirect
+// both with the MDPP_DATA_DIR variable.
+inline constexpr wchar_t kPortableData[] = L"data";
 std::wstring RoamingFolder();
 std::wstring LocalFolder();
 

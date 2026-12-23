@@ -7,7 +7,7 @@ Updates the app, the way MW32011NCP does.
    GitHub releases and `release_policy.json`. Nothing about the user is sent.
 2. If there is a newer version, it asks: install, not now, or skip this one. A
    version marked `required` for the running one installs without asking.
-3. It downloads `mdpp-vN-win64.zip` from the GitHub release and checks its size,
+3. It downloads `mdpp-vN-setup.exe`, the installer, from the GitHub release and checks its size,
    GitHub's SHA-256, our own signature (`.sig`), and that the `mdpp.exe` inside is
    really version N. Anything that does not fit is thrown away.
 4. The old files are renamed and the new ones put in their place, all or none.

@@ -16,6 +16,7 @@
 #include "../editor/editor_view.h"
 #include "../editor/file_watcher.h"
 #include "../convert/formats.h"
+#include "../convert/markdown_variants.h"
 #include "../editor/text_file.h"
 #include "../history/recorder.h"
 #include "../mdp/document_type.h"
@@ -33,6 +34,7 @@
 #include "../update/update.h"
 #include "tab_strip.h"
 #include "title_bar.h"
+#include "tour.h"
 #include "web_view.h"
 
 namespace mdpp::ui {
@@ -59,6 +61,7 @@ public:
     void RestoreSession(); // What was open last time. Before the others.
     // Reopens work that a crash or power cut left unsaved.
     void RecoverUnsaved();
+    void ShowTourIfNew(); // What is new here, for someone who has not seen it.
     int Run();
     bool WantsRestart() const { return restart_; } // Into the version just installed.
 
@@ -73,6 +76,9 @@ private:
         editor::TextBuffer buffer;
         editor::TextFormat format;
         mdp::DocumentType type; // What the document says it is.
+        convert::VariantGuess variant;    // Which Markdown it is written in.
+        bool variantChosen = false;       // By the user.
+        convert::LanguageGuess language;  // What is in it, if its name does not say.
         editor::FileStamp stamp;    // The version on disk this text came from.
         editor::FileStamp declined; // A newer version the user chose not to load.
         std::optional<SessionTab> restore; // While loading: how it was before.
@@ -104,6 +110,7 @@ private:
     bool CreateControls();
     void Layout();
     void UpdateGlass(); // After the tint or theme changed.
+    void ShowTint(int tint);
     void ChooseTint();
     void UpdateLook(); // Fonts and colours, after a theme or DPI change.
     void OnCommand(int id, int code);
@@ -171,7 +178,18 @@ private:
     bool InComments(const Tab& tab) const { return !tab.type.language.empty(); } // MDP in the comments of another language.
     void UpdateType(); // Reads it again from the current text.
     void ChooseType();
+    bool HasVariant(const Tab& tab) const; // It is Markdown, but not MDP.
+    void UpdateVariant();
+    void ChooseVariant();
+    std::string AsMdp(const Tab& tab, std::vector<std::string>* simplified = nullptr) const; // The shown tab, from whatever it is written in.
+    std::optional<convert::Format> FormatOfTab(const Tab& tab) const; // By its name, or else by what is in it.
     void ShowAbout();
+
+    // The walkthrough, in main_window_tour.cpp.
+    void StartTour(std::vector<Tour::Step> steps);
+    void EndTour();
+    std::vector<Tour::Step> TourSteps();
+    std::vector<Tour::Step> NewsSteps(int seen);
 
     void CheckForUpdates(bool asked); // asked: by the user, who then also hears that there is none.
     void OnUpdateNews(int kind, int value);
@@ -224,6 +242,10 @@ private:
     ULONGLONG altSince_ = 0;
     void HoldAlt(bool down);
     RECT WritingPlace() const; // Where the eye is: the caret, or the middle of the page.
+    Tour tour_;
+    unsigned tourTab_ = 0, tourFrom_ = 0; // Its own tab, and the one to go back to.
+    std::size_t tourLayer_ = 0;
+    bool tourGuide_ = true;
     ModeSwitch switch_;
     TitleBar titleBar_;
     TabStrip tabStrip_;

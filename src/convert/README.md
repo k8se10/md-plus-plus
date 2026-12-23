@@ -9,6 +9,11 @@ reader and one writer, and nothing here needs a window.
   HTML is the tree itself.
 - `light_markup`: what the writers of line-based formats share.
 - `write_mdp`: the MDP writer.
+- `markdown_variants`: tells Obsidian, Pandoc, MkDocs, Discord and other Markdown
+  apart from GitHub's, in percent, and turns what GitHub lacks into MDP. One table
+  says who has what: a construct counts as evidence for its owners, and is only
+  converted if they are together at least 80% likely, so GitHub Markdown is never
+  touched. It also guesses the language of files whose name does not say it.
 - `native_format`: formatting commands inside another format. It asks the writers
   what they would write, so there is no second list of marks.
 - `mdp_to_markdown`: MDP to ordinary Markdown, for `mdp2md` and the renderers.

@@ -3,6 +3,12 @@
 The Win32 app: windows, menus, dialogs and View mode. No parsing here.
 
 - `key_bubble`: the glass bubble that flies to the deck while Alt is held.
+- `tour`: a walkthrough that lights up one real control at a time, with a card and a
+  timed script. `main_window_tour` is what it shows, in a tab of its own that goes
+  when it ends. A new version adds its steps to `MainWindow::NewsSteps`; they come
+  once, at the first start after the update.
+- `app.ico` and `document.ico` are made from `assets/icon-source.png` by
+  `tools/make_icons.py`.
 - `menu_style`: draws pop-up menus in the app's font and colours.
 - `title_bar`: icon, menus, document name and window buttons in one row of our
   own. Windows still handles moving, snapping and resizing. The window has no

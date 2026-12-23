@@ -7,12 +7,24 @@
 namespace mdpp::platform {
 namespace {
 
+std::filesystem::path PortableFolder() {
+    std::wstring own(MAX_PATH, L'\0');
+    DWORD length = 0;
+    while ((length = GetModuleFileNameW(nullptr, own.data(), static_cast<DWORD>(own.size()))) == own.size()) own.resize(own.size() * 2);
+    own.resize(length);
+    const auto folder = std::filesystem::path(own).parent_path() / kPortableData;
+    std::error_code error;
+    return std::filesystem::is_directory(folder, error) ? folder : std::filesystem::path();
+}
+
 std::wstring DataFolder(const KNOWNFOLDERID& id) {
     std::filesystem::path folder;
     wchar_t redirected[MAX_PATH] = {};
     const DWORD length = GetEnvironmentVariableW(L"MDPP_DATA_DIR", redirected, MAX_PATH);
     if (length > 0 && length < MAX_PATH) {
         folder = redirected;
+    } else if (const auto portable = PortableFolder(); !portable.empty()) {
+        folder = portable;
     } else {
         PWSTR known = nullptr;
         if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_CREATE, nullptr, &known))) folder = known;
