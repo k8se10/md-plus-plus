@@ -33,7 +33,7 @@
 
 **Added**
 - **Long work no longer holds up the window.** Import, export, turning a file into MDP and saving in another format now run beside it. After a moment a small box says what is happening and can cancel it. Exporting a 15 MB `.mdp` to HTML used to freeze MD++ for 9 seconds; now the longest pause is about 0.2 s. The View of long documents in other formats is made the same way. The yellow lines under mixed languages now work up to 20 MB; the limit was 512 KB. Tested in the real app, cancelling and closing halfway included. `tests/freeze_test.py` measures it.
-- **The graphics card draws the editor's glass.** A full redraw on a 2560 x 1600 screen takes 1.1 ms instead of 8.3 ms, a scroll step 2 ms instead of 15 ms, and a key press 9 ms instead of 20 ms. The picture is the same to the last pixel, tested in the real app while resizing and after a lost graphics card. Without a usable card MD++ draws as before; `gpu=0` in `settings.ini` forces that. View mode was already drawn by the card.
+- **The graphics card draws the editor's glass.** A full redraw on a 2560 x 1600 screen takes 1.1 ms instead of 8.3 ms, a scroll step 2 ms instead of 15 ms, and a key press 12 ms instead of 20 ms. The picture is the same to the last pixel, tested in the real app while resizing and after a lost graphics card. Without a usable card MD++ draws as before; `gpu=0` in `settings.ini` forces that. View mode was already drawn by the card.
 - **The core's tests also run on Linux** (`tests/core`), with address checks, coverage and a fuzzer. They found the freezes under Fixed. A new test keeps the guide true to the app's menus, keys and command deck; four things were missing from it.
 - **Other markup languages inside an `.mdp`**: a block that starts with ``` ```mdp-bbcode ```, `mdp-textile`, `mdp-wiki` or `mdp-rst` is shown like the rest of the document, in lists and quotes too (`docs/MDP_FORMAT.md`).
 - **Mix languages in one line.** BBCode, wiki, Textile and reStructuredText marks work in the middle of an MDP document, without a block. Where a mark means different things in two languages, MD++ goes by the same line, then by what is around it, and draws a **jagged yellow line** below it; right-click to choose the language. Tested in the real app. Ordinary Markdown files are read as before.
@@ -103,6 +103,10 @@
 
 **Fixed**
 - **No more freezes on odd files.** A long line full of marks that are never closed could stop MD++ for many seconds: mixed languages (`[b][`, `'''\`, `"a":/b`), Textile's `%{`, wiki and BBCode links, and other Markdowns (`{+`, `>!`, `](`; 15 seconds for 1 MB, now under half a second). Results are the same as before on 350,000 random documents, except for the fix below.
+- `Ctrl+P` finds every command of the menus. Find, copy and paste, zoom, switching tabs, Exit, some encodings and turning Markdown variants into MDP were missing. Format > Which Markdown Is This is new in the menus. A test keeps the lists the same.
+- When an AI asked for a document that was not on screen, the question stayed hidden if it could already edit the one that was. Questions now always show first. Found with a real AI.
+- Documents with drawings or other full HTML had a solid background in the dark theme. They are on glass now, like the rest.
+- "Show next" could stay in the AI bar in View mode, where it does nothing.
 - A file in which you typed and then undid everything was opened again at the next start, as if it had unsaved work.
 - MD++ crashed if another program closed it while one of its questions was open. It now stays until you have answered.
 - Several BBCode blocks after each other on one line stay blocks. From the fifth on, they turned into a code block.

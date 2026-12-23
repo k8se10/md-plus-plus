@@ -267,7 +267,7 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 | Session, history and crash recovery | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Command deck, `Ctrl+P` and the walkthrough | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Installer | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> The portable copy, yes. A normal installation and fetching WebView2, not yet |
-| Editing with an AI | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> Through our own test program, not yet with a real AI app |
+| Editing with an AI | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> With Claude Code |
 | Updates | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> Every step but a real download. They start with the first release |
 | High-DPI and several screens, screen readers, high contrast, dragging files in | <img src="https://img.shields.io/badge/Not_tested-ff8fb8?style=flat-square" alt="Not tested"> |
 | Colours for programming languages, maths, Mermaid diagrams, live data in drawings | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> |

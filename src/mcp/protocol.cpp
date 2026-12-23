@@ -17,7 +17,7 @@ constexpr char kServerKey[] = "io.modelcontextprotocol/serverInfo";
 constexpr std::string_view kInstructions =
     "You and the user edit the same open MD++ documents live. Rules:\n"
     "- Change only what was asked. If unsure, ask in chat; never guess.\n"
-    "- MDP (.mdp) is the main format: Markdown plus formatting and packed files. Do not suggest converting it to .md.\n"
+    "- MDP (.mdp) is the main format: Markdown plus packed files, inline HTML and SVG, and styles such as <!--mdp color=red size=20-->words<!--/mdp-->. Do not suggest converting it to .md.\n"
     "- Write finished text, no placeholders or TODOs.\n"
     "- Send a paragraph or so per edit, so the user can follow and step in. They may pause you, undo you or type at the same time; keep their changes.\n"
     "- Save tokens: read the outline, then only the lines you need. Replies already include what the user changed, so do not read again to check.\n"

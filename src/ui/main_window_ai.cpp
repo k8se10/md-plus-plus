@@ -412,13 +412,12 @@ void MainWindow::AiChanged(Tab& tab) {
 }
 
 std::size_t MainWindow::AiSubject() const {
-    if (current_ < tabs_.size()) {
-        const Tab& tab = *tabs_[current_];
-        if (tab.aiAccess == AiAccess::Asked || tab.aiAccess == AiAccess::Allowed || !tab.aiChanges.All().empty()) return current_;
-    }
-    // A question about another document must be seen too.
+    // A question goes first, about another document too: the AI is waiting for it.
+    const bool shown = current_ < tabs_.size() && tabs_[current_];
+    if (shown && tabs_[current_]->aiAccess == AiAccess::Asked) return current_;
     const auto asking = std::ranges::find_if(tabs_, [](const auto& tab) { return tab && tab->aiAccess == AiAccess::Asked; });
-    return static_cast<std::size_t>(asking - tabs_.begin());
+    if (asking != tabs_.end()) return static_cast<std::size_t>(asking - tabs_.begin());
+    return shown && (tabs_[current_]->aiAccess == AiAccess::Allowed || !tabs_[current_]->aiChanges.All().empty()) ? current_ : tabs_.size();
 }
 
 void MainWindow::UpdateAiBar() {

@@ -35,6 +35,17 @@ for parent, text in re.findall(r'InsertMenuW\((\w+|GetSubMenu\([^)]*\)), \d+, MF
     menus["File" if "file" in parent else "View" if "Sub" in parent else "Format"].append(name(text))
 check(len(items) > 60 and {"File", "Edit", "View", "AI", "Format", "Help"} <= menus.keys(), "the menus were not found in the code; this test needs an update")
 
+# Ctrl+P has everything that the menus have, and an AI is told of the commands it can run.
+finder = window.split("kExtras[] = {")[1].split("};")[0]
+found = set(re.findall(r"\{(k\w+), L", finder)) | set(re.findall(r"Does\('.', L\"[^\"]+\", (k\w+)", layers.split("kRead[]")[0])) | {"kToggleView", "kConvert", "kFindAnything"}
+for command, (title, keys) in items.items():
+    check(command in found, f"Ctrl+P does not find {title}")
+for command in found - items.keys():
+    check(command.startswith("kLine"), f"{command} is not in a menu")
+runs = set(re.findall(r'\{"(\w+)", k\w+, (?:true|false)\}', read("src/ui/main_window_ai.cpp")))
+told_ai = re.search(r'"command":\{"type":"string","enum":\[([^\]]+)\]', read("src/mcp/protocol.cpp"))[1]
+check(runs == set(re.findall(r'"(\w+)"', told_ai)), "the AI is told of other commands than it can run")
+
 # The keys that work.
 KEYS = {"VK_TAB": "Tab", "VK_OEM_PLUS": "+", "VK_OEM_MINUS": "-", "VK_F3": "F3", "VK_F5": "F5"}
 works = {}

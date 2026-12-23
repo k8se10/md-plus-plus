@@ -232,7 +232,7 @@ bool MainWindow::Create(int showCommand) {
     const HMENU themes = popup(nullptr, {{kThemeSystem, L"Same as &Windows"}, {kThemeLight, L"&Light"}, {kThemeDark, L"&Dark"}, {0, nullptr}, {kGlass, L"&Glass Tint..."}});
     constexpr int kViewMenu = 2;
     InsertMenuW(GetSubMenu(menu, kViewMenu), 2, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(themes), L"&Theme");
-    const HMENU format = popup(L"F&ormat", {{kDocumentType, L"&Document Type..."}, {0, nullptr}, {kEolCrLf, L"Line Endings: &Windows (CRLF)"}, {kEolLf, L"Line Endings: &Unix (LF)"},
+    const HMENU format = popup(L"F&ormat", {{kDocumentType, L"&Document Type..."}, {kVariant, L"Which Mar&kdown Is This..."}, {0, nullptr}, {kEolCrLf, L"Line Endings: &Windows (CRLF)"}, {kEolLf, L"Line Endings: &Unix (LF)"},
         {kEolCr, L"Line Endings: &Mac (CR)"}});
     popup(L"&Help", {{kTour, L"&Show Me Around"}, {0, nullptr}, {kCheckUpdates, L"&Check for Updates..."}, {kAutoUpdate, L"Check at &Every Start"}, {0, nullptr}, {kAbout, L"&About MD++"}});
     const HMENU reopen = popup(nullptr, {{kReopenUtf8, L"UTF-&8"}, {kReopenUtf16Le, L"UTF-16 &LE"}, {kReopenUtf16Be, L"UTF-16 &BE"},
@@ -1399,8 +1399,22 @@ std::vector<Findable> MainWindow::Findables() {
         Icon icon;
         bool editing; // Not in View mode.
     };
-    // What the layers do not have.
+    // What the layers do not have, or only have while reading. tests/guide_test.py checks
+    // that nothing in the menus is missing here.
     static constexpr Extra kExtras[] = {
+        {kFind, L"Find", L"search text", L"Ctrl+F", Icon::Find, true},
+        {kFindNext, L"Find next", L"search again", L"F3", Icon::Find, true},
+        {kFindPrevious, L"Find previous", L"search back again", L"Shift+F3", Icon::Find, true},
+        {kCut, L"Cut", L"clipboard move", L"Ctrl+X", Icon::Copy, true},
+        {kCopy, L"Copy", L"clipboard", L"Ctrl+C", Icon::Copy, true},
+        {kPaste, L"Paste", L"clipboard insert", L"Ctrl+V", Icon::Copy, true},
+        {kSelectAll, L"Select all", L"everything", L"Ctrl+A", Icon::SelectAll, true},
+        {kZoomIn, L"Zoom in", L"bigger larger text", L"Ctrl++", Icon::ZoomIn, true},
+        {kZoomOut, L"Zoom out", L"smaller text", L"Ctrl+-", Icon::ZoomOut, true},
+        {kZoomReset, L"Actual size", L"zoom reset normal 100", L"Ctrl+0", Icon::ActualSize, true},
+        {kNextTab, L"Next tab", L"switch document", L"Ctrl+Tab", Icon::Document, false},
+        {kPreviousTab, L"Previous tab", L"switch document back", L"Ctrl+Shift+Tab", Icon::Document, false},
+        {kExit, L"Exit MD++", L"quit close window leave", L"Alt+F4", Icon::Close, false},
         {kReplace, L"Find and replace", L"search change text", L"Ctrl+H", Icon::Find, true},
         {kGoToLine, L"Go to line", L"jump number", L"Ctrl+G", Icon::Lines, true},
         {kUndo, L"Undo", L"back mistake revert", L"Ctrl+Z", Icon::History, true},
@@ -1440,9 +1454,16 @@ std::vector<Findable> MainWindow::Findables() {
         {kClearHistory, L"Clear history of this file", L"delete versions forget", L"", Icon::Delete, false},
         {kEolCrLf, L"Windows line endings", L"crlf eol", L"", Icon::Settings, true},
         {kEolLf, L"Unix line endings", L"lf eol linux", L"", Icon::Settings, true},
+        {kEolCr, L"Old Mac line endings", L"cr eol", L"", Icon::Settings, true},
         {kEncodeUtf8, L"Save as UTF-8", L"encoding unicode", L"", Icon::Settings, true},
         {kEncodeUtf8Bom, L"Save as UTF-8 with BOM", L"encoding unicode", L"", Icon::Settings, true},
+        {kEncodeUtf16Le, L"Save as UTF-16 LE", L"encoding unicode", L"", Icon::Settings, true},
+        {kEncodeUtf16Be, L"Save as UTF-16 BE", L"encoding unicode", L"", Icon::Settings, true},
         {kEncodeAnsi, L"Save as ANSI", L"encoding codepage", L"", Icon::Settings, true},
+        {kReopenUtf8, L"Reopen as UTF-8", L"encoding wrong letters strange characters", L"", Icon::Settings, false},
+        {kReopenUtf16Le, L"Reopen as UTF-16 LE", L"encoding wrong letters strange characters", L"", Icon::Settings, false},
+        {kReopenUtf16Be, L"Reopen as UTF-16 BE", L"encoding wrong letters strange characters", L"", Icon::Settings, false},
+        {kReopenAnsi, L"Reopen as ANSI", L"encoding wrong letters strange characters codepage", L"", Icon::Settings, false},
     };
     constexpr int kBeforeFiles = 100'000; // "mdp" also fits every .mdp file.
     constexpr int kSwitchUsual = 90, kTabUsual = 80, kRecentUsual = 60, kLayerUsual = 40;
@@ -1468,15 +1489,16 @@ std::vector<Findable> MainWindow::Findables() {
                            i == layers_[ContextIndex(context)] ? kLayerUsual : 0, 2});
         }
     }
-    if (LanguageOf(Current()) && !Current().loading && !Current().large) {
+    if (const Tab& tab = Current(); !tab.loading && !tab.large && (HasVariant(tab) || (!IsMarkdown(tab) && FormatOfTab(tab)))) { // As in the menu.
         all.push_back({{L"Turn this into MDP", L"Everything in one format; this file stays as it is", L"", Icon::Convert, theme.accent, command(kConvert)},
-                       L"convert to change format markdown", kSwitchUsual + 5, kBeforeFiles});
+                       L"convert to change format markdown", LanguageOf(Current()) ? kSwitchUsual + 5 : 0, kBeforeFiles});
     }
     for (const convert::Format each : kLanguages) {
         all.push_back({{L"New " + FormatName(each) + L" document", L"", L"", Icon::Page, theme.Of(Tint::File), command(kNewFormat + static_cast<int>(each))}, L"create blank file", 0, 0});
     }
     for (const Extra& extra : kExtras) {
-        if ((extra.editing && viewing) || (extra.id == kRunScripts && !viewing)) continue;
+        if ((extra.editing && viewing) || (extra.id == kRunScripts && !viewing) || (extra.id == kVariant && !HasVariant(Current())) ||
+            (extra.id >= kReopenUtf8 && extra.id <= kReopenAnsi && Current().path.empty())) continue;
         all.push_back({{extra.name, L"", extra.keys, extra.icon, theme.muted, command(extra.id)}, extra.words, 0, 2});
     }
     for (std::size_t i = 0; i < tabs_.size(); ++i) {
@@ -2114,6 +2136,7 @@ void MainWindow::ToggleView() {
     if (!tab.viewing) editor_.SetScrollPosition(tab.viewPosition);
     FocusActiveView();
     UpdateStatus();
+    if (aiVisible_) UpdateAiBar(); // Some of its buttons are only for one of the two.
 }
 
 void MainWindow::ShowActiveView() {
@@ -2300,6 +2323,7 @@ void MainWindow::UpdateMenu(HMENU menu) {
     enable(kRunScripts, tab.viewing);
     enable(kConvert, !tab.loading && !tab.large && (HasVariant(tab) || (!IsMarkdown(tab) && FormatOfTab(tab))));
     enable(kAttachments, !tab.loading && !tab.large && IsMarkdown(tab));
+    enable(kVariant, !tab.loading && HasVariant(tab));
     enable(kExport, !tab.loading && !tab.large);
     check(kGuide, settings_.guide);
     check(kSession, settings_.session);

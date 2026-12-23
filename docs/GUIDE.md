@@ -87,7 +87,7 @@ In long documents the yellow lines come a moment after you stop typing.
 MD++ lists what the other format can't hold before it saves.
 
 **Which Markdown is this?** The status bar says, with how sure MD++ is, such as
-"Obsidian 97%". Click it to choose another. A file that looks like GitHub's is shown
+"Obsidian 97%". Click it, or use Format > Which Markdown Is This, to choose another. A file that looks like GitHub's is shown
 exactly as GitHub shows it.
 
 ## History

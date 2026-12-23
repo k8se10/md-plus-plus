@@ -1498,6 +1498,17 @@ def live_ai(exe, data, root, shots):
     time.sleep(3.1)  # Not while the user is typing.
     text, error = ai.call("open", name="Plan.md")
     check(f"starts an MDP document: {text}", not error and "Plan.mdp" in text and "Plan.mdp" in app.title())
+    plan = int(text.split()[2])
+    third = root / "third.mdp"
+    third.write_bytes(VERSION + b"Third.\n")
+    text, error = ai.call("open", path=str(third))
+    third_doc = int(text.split()[2])
+    ai.call("show", doc=plan)
+    check("back in the AI's own document", "Plan.mdp" in app.title())
+    ai.start("read", doc=third_doc)  # Asked while the AI may already edit what is on screen.
+    check("a question about another document is seen", wait(lambda: "wants to read and change third.mdp" in app.text_of(270)))
+    app.command(stop)  # Not now.
+    check("and can be refused there", ai.result()[1] and "Plan.mdp" in app.title() and "can edit this" in app.text_of(270))
     long = "".join(f"# Part {i}\n\n" + "Words here. " * 40 + "\n\n" for i in range(60))
     check("writes there without asking", not ai.call("edit", new=long)[1])
     text, _ = ai.call("read")
