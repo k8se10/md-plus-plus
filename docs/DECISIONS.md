@@ -139,6 +139,9 @@ likely. `.mdp` is always MDP.
 **Font (user, 2026-12-22):** Isotherm Sans, the author's own (SIL OFL 1.1), is the
 interface font and ships with the app for users to use.
 
+**Name (user, 2026-12-23):** MDP is short for Markdown Plus. The walkthrough and the
+README both explain what an `.mdp` file is.
+
 **Walkthrough (user, 2026-12-22):** at the first start and after each update with new
 features. It shows the real app, can always be skipped, and must be clear to someone
 who knows no markup language.

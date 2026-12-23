@@ -26,6 +26,14 @@ RECT BoxOf(HWND window) {
 constexpr std::string_view kPage = "# Hello!\n\nThis is my first page. It can be bold and colourful.\n\n- [x] Write something\n- [ ] Show it to a friend\n";
 constexpr std::string_view kForum = "[size=150]My old forum post[/size]\n\n[b]Still here[/b] after all these years, in [color=#8250df]BBCode[/color].\n";
 
+constexpr std::string_view kPlain = "# Night walk\n\nThe sky was green, and one star kept circling.\n";
+// What Markdown Plus adds, a line at a time.
+constexpr std::string_view kDrawing[] = {
+    "\n```mdp-svg name=star alt=\"A star circling a planet\" width=360\n", "<svg viewBox=\"0 0 360 120\">\n",
+    "<style>.star { animation: circle 5s linear infinite; transform-origin: 180px 60px }\n@keyframes circle { to { transform: rotate(360deg) } }</style>\n",
+    "<rect width=\"360\" height=\"120\" rx=\"16\" fill=\"#10233f\"/>\n", "<circle cx=\"180\" cy=\"60\" r=\"22\" fill=\"#64b5ff\"/>\n",
+    "<circle class=\"star\" cx=\"226\" cy=\"60\" r=\"7\" fill=\"#ffb067\"/>\n", "</svg>\n```\n"};
+
 } // namespace
 
 // Once ever, and after an update that brought something new. seen: the version
@@ -97,7 +105,7 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     };
     std::vector<Step> steps;
 
-    steps.push_back({L"Welcome to MD++", L"Write something simple. Get something beautiful.\n\nThis is the real app, and it takes about a minute."});
+    steps.push_back({L"Welcome to MD++", L"Write something simple. Get something beautiful.\n\nThis is the real app, and it takes a minute or two."});
     steps.back().next = L"Show me";
 
     Step type{L"Just type", L"A # makes a title, a - makes a list. That is all you need to start."};
@@ -142,6 +150,22 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
         {1300, act([=] { view(true); })},
     };
     steps.push_back(std::move(see));
+
+    Step what{L"What is an .mdp file?", L"MDP is short for Markdown Plus. It is a text file like the one you just wrote, but it can also hold colours, moving drawings, whole web pages and other files."};
+    what.target = page;
+    what.beats = {
+        {200, act([=, this] { view(false); editor_.ReplaceAllText(editor_.WithLineEndings(kPlain)); editor_.MoveCaret(0); })},
+        {1800, act([=] { select("green"); })},
+        {500, act([this] { editor_.ToggleMarks("<!--mdp color=#2da44e-->", "<!--/mdp-->"); })},
+        {900, act([this] { editor_.MoveCaret(editor_.Text().size()); })},
+    };
+    for (const std::string_view line : kDrawing) what.beats.push_back({220, act([this, line] { editor_.InsertText(line, {}); })});
+    steps.push_back(std::move(what));
+
+    Step plus{L"One file, all of it", L"There is nothing else to send along. Every Markdown file already works as an .mdp, and any other text editor can still open it and read the words."};
+    plus.target = page;
+    plus.beats = {{500, act([=] { view(true); })}};
+    steps.push_back(std::move(plus));
 
     Step say{L"Or just say it", L"Looking for something? Press these and type what you want: \"table\", \"dark\", \"save\". Everyday words work."};
     say.keys = {L"Ctrl", L"P"};

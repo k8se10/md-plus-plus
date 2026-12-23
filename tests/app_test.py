@@ -1673,9 +1673,12 @@ def walkthrough(exe, root):
     check("it comes once", not showing())
     app.command(207)
     check("and again when asked for", wait(showing))
-    for _ in range(10):
+    heard = []
+    for _ in range(12):
         time.sleep(0.2)
+        heard.append(app.editor and text())
         press(13)
+    check(f"it shows what an .mdp file is: {heard}", len(heard) == 12 and max(heard[6:8]) > 500)
     check("it can be hurried through", wait(lambda: not showing()) and "Welcome" not in app.title())
     app.command(207)
     wait(showing)

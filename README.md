@@ -14,6 +14,7 @@
 <p align="center">
 <a href="https://k8se10.github.io/md-plus-plus/?src=experience.mdp"><img src="https://img.shields.io/badge/See_it_live-64b5ff?style=for-the-badge" alt="See it live"></a>
 <a href="#install"><img src="https://img.shields.io/badge/Get_started-16233a?style=for-the-badge" alt="Get started"></a>
+<a href="#what-is-mdp"><img src="https://img.shields.io/badge/What_is_an_.mdp%3F-16233a?style=for-the-badge" alt="What is an .mdp?"></a>
 <a href="docs/GUIDE.md"><img src="https://img.shields.io/badge/Guide-16233a?style=for-the-badge" alt="Guide"></a>
 <a href="docs/MDP_FORMAT.md"><img src="https://img.shields.io/badge/MDP_format-16233a?style=for-the-badge" alt="MDP format"></a>
 <a href="src/web/README.md"><img src="https://img.shields.io/badge/Use_the_renderer-16233a?style=for-the-badge" alt="Use the renderer"></a>
@@ -22,7 +23,7 @@
 <a href="docs/README.md"><img src="https://img.shields.io/badge/All_docs-16233a?style=for-the-badge" alt="All docs"></a>
 </p>
 
-**MD++ opens Markdown as the page it is meant to be, and turns into a fast text editor when you want to write.** It is a native Windows app in the spirit of Notepad++, for every kind of text file. Its own format, **MDP**, is Markdown plus what Markdown leaves out: colour, moving drawings, whole web pages and packed files, all in one readable text file.
+**MD++ opens Markdown as the page it is meant to be, and turns into a fast text editor when you want to write.** It is a native Windows app in the spirit of Notepad++, for every kind of text file. Its own format, **Markdown Plus (MDP)**, is Markdown plus what Markdown leaves out: colour, moving drawings, whole web pages and packed files, all in one readable text file.
 
 <p align="center">
 <img src="assets/readme/app-view.png" width="49%" alt="MD++ showing a document as a page, in the dark theme">
@@ -43,6 +44,79 @@
 <img src="assets/readme/numbers.svg" width="100%" alt="6 markup formats, both ways. 12 other Markdowns recognised. 0.25 seconds to open a 100 MB file. 22 test suites, one of which drives the app. 1 installer. 0 administrator prompts.">
 </p>
 <p align="center"><sub>* Measured on the development PC.</sub></p>
+
+<a id="what-is-mdp"></a>
+
+## What is an .mdp file?
+
+<p align="center">
+<img src="assets/readme/what.svg" width="100%" alt="An .mdp file is Markdown plus colour, motion, web pages and files, in one text file. Your .md files already work, any text editor can open it, and there is nothing else to send along.">
+</p>
+
+**MDP is short for Markdown Plus.** Markdown is plain text with a few simple marks: `#` makes a title, `**` makes bold. An `.mdp` file starts there and can also hold what Markdown leaves out. Build one yourself, one click at a time:
+
+<details>
+<summary><b>1. Start with Markdown</b></summary>
+
+```markdown
+# Night walk
+
+The sky was green, and one star kept circling.
+```
+
+Save that as `night-walk.mdp` and you're done: every Markdown file is already a valid `.mdp`.
+
+</details>
+
+<details>
+<summary><b>2. Add colour</b></summary>
+
+```markdown
+The sky was <!--mdp color=#2da44e-->green<!--/mdp-->, and one star kept circling.
+```
+
+The marks are comments, so an app that only knows Markdown skips them and still shows the words. In MD++ you select the word and press `Alt+T`; you never type this by hand.
+
+</details>
+
+<details>
+<summary><b>3. Add something that moves</b></summary>
+
+````markdown
+```mdp-svg name=star alt="A star circling a planet" width=360
+<svg viewBox="0 0 360 120">
+<style>.star { animation: circle 5s linear infinite; transform-origin: 180px 60px }
+@keyframes circle { to { transform: rotate(360deg) } }</style>
+<rect width="360" height="120" rx="16" fill="#10233f"/>
+<circle cx="180" cy="60" r="22" fill="#64b5ff"/>
+<circle class="star" cx="226" cy="60" r="7" fill="#ffb067"/>
+</svg>
+```
+````
+
+The drawing is part of the text, so there is no picture to lose.
+
+</details>
+
+<details>
+<summary><b>4. Pack a file inside</b></summary>
+
+```markdown
+![Star map](mdp:images/star-map.svg)
+```
+
+**Attach file** in MD++ puts the file's contents at the end of the document and writes this line for you. Each packed file is checked when it is opened.
+
+</details>
+
+<details>
+<summary><b>5. See one for real</b></summary>
+
+This is [one `.mdp` file with everything in it](https://k8se10.github.io/md-plus-plus/?src=experience.mdp), open in your browser. Press **MDP source** at the top to see the text behind it.
+
+</details>
+
+The walkthrough in the app does steps 1 to 3 in front of you.
 
 <a id="install"></a>
 
@@ -82,12 +156,6 @@ You never have to remember a shortcut. The deck shows a few commands at a time w
 ## MDP: one format for everything
 
 Every markup language is good at something, and each one makes you give up the rest. **MDP puts them together.** Every `.md` file is already a valid `.mdp`, and any Markdown app can still read the words in one.
-
-```markdown
-The light was <!--mdp color=#7bd88f-->green<!--/mdp-->, then **everything at once**.
-
-![Star map](mdp:images/star-map.svg)
-```
 
 | In one `.mdp` file | |
 |---|---|

@@ -26,7 +26,7 @@ FORMATS = [("BBCode", PINK), ("HTML", ORANGE), ("Textile", "#ffd479"), ("MediaWi
 
 def font(weight, characters):
     options = subset.Options(flavor="woff2", layout_features=["kern"], name_IDs=[], notdef_outline=True, hinting=False)
-    face = TTFont(ROOT / f"vendor/isotherm-sans/IsothermSans-{FONTS[weight]}.ttf")
+    face = TTFont(ROOT / f"vendor/isotherm-sans/IsothermSans-{FONTS[weight]}.ttf", recalcTimestamp=False)  # The same panel every time.
     cutter = subset.Subsetter(options)
     cutter.populate(text=characters)
     cutter.subset(face)
@@ -149,6 +149,30 @@ def view():
           BLUE, "One document, two ways to see it", "Files open as a page, so nothing changes by accident. Ctrl+E switches.")
 
 
+def what():
+    parts = [("Markdown", "words, lists, tables", BLUE, '<path d="M8 82V14L36 48L64 14V82"/><path d="M92 14V78M74 60L92 80L110 60"/>'),
+             ("Colour", "size and font too", PINK, '<path d="M60 6C82 34 92 46 92 62a32 32 0 0 1-64 0C28 46 38 34 60 6Z"/>'),
+             ("Motion", "live drawings", GREEN, '<circle cx="60" cy="48" r="20" fill="#7bd88f"/><g transform="translate(60 48) rotate(-28)"><path d="M-21 -10C-70 8 -50 24 0 24S70 8 21 -10"/><circle class="orbit" r="7" fill="#eef3fa" stroke="none"/></g>'),
+             ("Web pages", "forms, scripts", ORANGE, '<rect x="10" y="10" width="100" height="76" rx="10"/><path d="M10 34H110M26 22H28M42 22H44"/>'),
+             ("Files", "packed inside", VIOLET, '<path d="M84 34L48 70a13 13 0 0 1-19-19L69 12a21 21 0 0 1 30 30L56 85"/>')]
+    body = ""
+    for i, (name, words, color, icon) in enumerate(parts):
+        x = 48 + i * 176
+        body += (f'<g class="part" style="animation-delay:{i * 1.2:.1f}s">{box(x, 128, 148, 190, 16, color + "1c", color + "88")}</g>'
+                 + f'<g transform="translate({x + 38} 150) scale(.6)" fill="none" stroke="{color}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">{icon}</g>'
+                 + text(x + 74, 256, name, 23, bold=True, anchor="middle") + text(x + 74, 288, words, 14.5, SOFT, anchor="middle")
+                 + text(x + 162, 236, "=" if i == 4 else "+", 32, SOFT, True, "middle"))
+    body += (f'<g class="all">{box(928, 128, 224, 190, 20, "#3ddcc833", TEAL, "stroke-width=%s2%s" % (chr(34), chr(34)))}' + text(1040, 222, ".mdp", 58, bold=True, anchor="middle") + text(1040, 262, "one text file", 20, SOFT, anchor="middle") + "</g>")
+    for i, words in enumerate(("Your .md files already work", "Any text editor can open it", "Nothing else to send along")):
+        x = 48 + i * 376
+        body += box(x, 342, 352, 52, 14) + f'<path d="M{x + 24} 368L{x + 32} 376L{x + 46} 360" fill="none" stroke="{TEAL}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' + text(x + 62, 375, words, 20)
+    panel("what", 1200, 420, "An .mdp file is Markdown plus colour, motion, web pages and files", body,
+          ".part rect{animation:q 7.2s infinite;animation-delay:inherit}@keyframes q{0%,22%,100%{stroke-width:1;fill-opacity:1}9%{stroke-width:4;fill-opacity:2.4}}"
+          ".all{animation:e 7.2s ease-in-out infinite;transform-origin:1040px 223px}@keyframes e{0%,82%,100%{transform:none}91%{transform:scale(1.05)}}"
+          ".orbit{animation:u 4s linear infinite;offset-path:path('M-21 -10C-70 8 -50 24 0 24S70 8 21 -10');animation-direction:alternate}@keyframes u{from{offset-distance:12%}to{offset-distance:88%}}",
+          TEAL, "What is an .mdp file?", "MDP is short for Markdown Plus: Markdown, and everything it leaves out.")
+
+
 def formats():
     body = ""
     for i, (name, color) in enumerate(FORMATS):
@@ -247,5 +271,5 @@ def install():
 
 
 OUT.mkdir(parents=True, exist_ok=True)
-for draw in (hero, tiles, numbers, view, formats, history, deck, ai, sealed, install):
+for draw in (hero, tiles, numbers, what, view, formats, history, deck, ai, sealed, install):
     draw()

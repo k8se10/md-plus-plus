@@ -46,6 +46,9 @@ the usual ones back. `Alt` with F, E, V, O and H opens the menus.
 
 ## MDP extras
 
+MDP is short for Markdown Plus: Markdown, and everything it leaves out, in one text
+file. [What is an .mdp file?](../README.md#what-is-mdp) builds one step by step.
+
 - **Colour, highlight, size, font:** select words, then use set 1.
 - **Pack a file inside:** set 3, Attach file. **File > Packed Files** lists, saves
   out and removes them.
