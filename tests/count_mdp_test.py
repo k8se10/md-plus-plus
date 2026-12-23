@@ -95,7 +95,9 @@ equal("a new day", tool.result({}, now, "2026-12-24")["history"], [*history, {"d
 equal("twice in a day", tool.result({}, now, "2026-12-23")["history"], [{"date": "2026-12-23", "total": 0}])
 
 equal("places", tool.read_places("# github:x/y\n\ngithub:a/b\nhttps://e.com/#x\ngithub:a/b\n"), ["github:a/b", "https://e.com/#x"])
-for bad in ("http://e.com/", "file:///etc/passwd", "https://127.0.0.1/a.mdp", "https://[::1]/", "https://10.0.0.1/", "https://[bad"):
+tool.socket.getaddrinfo = lambda host, port: [(0, 0, 0, "", ("10.0.0.1", port))]  # As on GitHub's machines.
+tool.check_address("https://api.github.com/x")
+for bad in ("http://api.github.com/", "https://api.github.com:444/", "https://x@api.github.com/", "https://e.com/", "http://e.com/", "file:///etc/passwd", "https://127.0.0.1/a.mdp", "https://[::1]/", "https://10.0.0.1/", "https://[bad"):
     try:
         tool.check_address(bad)
         equal("refused", bad, None)

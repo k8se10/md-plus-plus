@@ -40,6 +40,9 @@ MOST_LINKS = 500
 PAGE = 100
 MOST_RESULTS = 1000  # GitHub gives no more than this for one search.
 SEARCH_PAUSE = 7  # Seconds. Ten searches a minute are allowed.
+BUSY_PAUSE = 65  # Seconds, when GitHub says that it was asked too often.
+# GitHub's own machines, where this runs, may reach these at an internal address.
+GITHUB = {"api.github.com", "raw.githubusercontent.com"}
 
 
 class Unavailable(Exception):
@@ -56,6 +59,8 @@ def check_address(url):
         parts = urllib.parse.urlsplit(url)
         if parts.scheme != "https" or not parts.hostname:
             raise ValueError("not an https address")
+        if parts.netloc in GITHUB:
+            return
         found = socket.getaddrinfo(parts.hostname, parts.port or 443)
         if not all(ipaddress.ip_address(entry[4][0]).is_global for entry in found):
             raise ValueError("not a public address")
@@ -69,7 +74,7 @@ class Redirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, file, code, message, headers, url)
 
 
-def fetch(url, token, most):
+def fetch(url, token, most, again=True):
     check_address(url)
     request = urllib.request.Request(url, headers={"User-Agent": "mdp-count"})
     if token and url.startswith("https://api.github.com/"):
@@ -78,6 +83,9 @@ def fetch(url, token, most):
         with urllib.request.build_opener(Redirects).open(request, timeout=30) as response:
             return response.read(most)
     except urllib.error.HTTPError as error:
+        if error.code == 429 and again and url.startswith("https://api.github.com/"):
+            time.sleep(BUSY_PAUSE)
+            return fetch(url, token, most, again=False)
         raise (Gone if error.code in (404, 410) else Unavailable)(f"{url}: {error}") from None
     except (OSError, ValueError) as error:
         raise Unavailable(f"{url}: {error}") from None
