@@ -34,6 +34,8 @@ void Html() {
     Read(f, "html font", "<font color=blue size=5>x</font>", "<!--mdp color=blue size=24-->x<!--/mdp-->\n");
     Read(f, "html unclosed", "<ul><li>a<li>b<ul><li>c</ul></ul><p>x<p>y", "- a\n- b\n  - c\n\nx\n\ny\n");
     Read(f, "html table", "<table><tr><th>a<th align=right>b<tr><td>1|2<td><b>3</b></table>", "| a | b |\n| --- | ---: |\n| 1\\|2 | **3** |\n");
+    Read(f, "html break in italics", "<p><em>One</em><em><br></em><span style='color:#5d4037'><em><br>Two<br></em></span>Three</p>", "*One*\\\n<!--mdp color=#5d4037-->\\\n*Two*\\\n<!--/mdp-->Three\n");
+    Read(f, "html coloured cells", "<table><tr><th style='background-color:#123456'><span style='color:#fff'>a</span></th><td>b</td></tr></table>", "| <!--mdp color=#fff background=#123456-->a<!--/mdp--> | b |\n| --- | --- |\n");
     True("html merged cells stay html", ToMdp("<table><tr><td colspan=2>a</td></tr></table>", f).text.starts_with("<table>"));
     Read(f, "html code", "<pre><code class='language-js'>a\n```\nb</code></pre>", "````js\na\n```\nb\n````\n");
     Read(f, "html bad link", "<a href='java&#10;script:x'>k</a>", "k\n");

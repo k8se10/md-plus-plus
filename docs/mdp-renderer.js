@@ -174,18 +174,72 @@ export async function renderHtml(html, options = {}) {
   return { ...await sealed(whole, new Map(), options, true), simplified: [], warnings: [] };
 }
 
-// A highlight says nothing about its text, and most are pale: white words of a dark page
-// would vanish on them. A colour that the document does state is left alone.
+// Keeps words readable on what is behind them, in the light and the dark theme. Only the
+// page shown changes, never the document.
+// - A highlight says nothing about its text, and most are pale: white words of a dark page
+//   would vanish on them, so they become dark or white.
+// - A colour that the document states stays, unless it can hardly be seen: near-black words
+//   of a Word file on a dark page. Then it moves towards the usual colour of text.
+// - A highlight around all of a table cell is the colour of the cell.
+const PAGES = [{ page: [255, 255, 255], text: [31, 35, 40] }, { page: [13, 17, 23], text: [230, 237, 243] }]; // As in viewer.css: light, dark.
+const LEAST_CONTRAST = 3, GOOD_CONTRAST = 4.5; // WCAG's for large text, and for any text.
+
+function luminance(color) {
+  const [red, green, blue] = color.map((part) => (part /= 255) <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4);
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+}
+function contrast(one, other) {
+  const a = luminance(one), b = luminance(other);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+function readableOn(back, color, text) {
+  if (contrast(color, back) >= LEAST_CONTRAST) return color;
+  const steps = 10;
+  for (let step = 1; step < steps; step++) {
+    const tried = color.map((part, i) => Math.round(part + (text[i] - part) * step / steps));
+    if (contrast(tried, back) >= GOOD_CONTRAST) return tried;
+  }
+  return text;
+}
+
 function keepReadable(body) {
   let paint;
-  for (const element of body.querySelectorAll("[data-mdp][style*=background-color]")) {
-    if (element.closest('[style^="color:"],[style*=";color:"]')) continue;
-    paint ??= document.createElement("canvas").getContext("2d");
-    paint.fillStyle = element.style.backgroundColor;
-    const parts = /^#(..)(..)(..)$/.exec(paint.fillStyle); // Not if it is see-through.
-    if (!parts) continue;
-    const [red, green, blue] = parts.slice(1).map((part) => parseInt(part, 16));
-    element.style.color = red * 0.299 + green * 0.587 + blue * 0.114 > 140 ? "#1f2328" : "#ffffff";
+  const known = new Map();
+  const parse = (color) => { // Null if it is see-through.
+    if (!known.has(color)) {
+      paint ??= document.createElement("canvas").getContext("2d");
+      paint.fillStyle = color;
+      const parts = /^#(..)(..)(..)$/.exec(paint.fillStyle);
+      known.set(color, parts && parts.slice(1).map((part) => parseInt(part, 16)));
+    }
+    return known.get(color);
+  };
+  for (const mark of body.querySelectorAll(":is(td, th) > [data-mdp][style*=background-color]:only-child")) {
+    const cell = mark.parentElement;
+    if (cell.textContent.trim() !== mark.textContent.trim() || cell.style.backgroundColor) continue;
+    cell.style.backgroundColor = mark.style.backgroundColor;
+    mark.style.removeProperty("background-color");
+  }
+  const css = (color) => "rgb(" + color.join(" ") + ")";
+  const stated = new Map(), behind = new Map(); // Of the elements so far; outer ones come first.
+  for (const element of body.querySelectorAll("[data-mdp][style], :is(td, th)[style*=background-color]")) {
+    let color, back;
+    for (let at = element.parentElement; at && at !== body && !(color && back); at = at.parentElement) {
+      color ??= stated.get(at);
+      back ??= behind.get(at);
+    }
+    const ownColor = element.style.color && parse(element.style.color), ownBack = element.style.backgroundColor && parse(element.style.backgroundColor);
+    if (ownColor) stated.set(element, color = ownColor);
+    if (ownBack) behind.set(element, back = ownBack);
+    if (!ownColor && !ownBack) continue;
+    if (back) {
+      const text = luminance(back) > 0.26 ? PAGES[0].text : [255, 255, 255];
+      const shown = color ? readableOn(back, color, text) : text;
+      if (shown !== color) element.style.color = css(shown);
+    } else {
+      const shown = PAGES.map(({ page, text }) => readableOn(page, color, text));
+      if (shown.some((each) => each !== color)) element.style.color = "light-dark(" + shown.map(css).join(", ") + ")";
+    }
   }
 }
 

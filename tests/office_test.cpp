@@ -150,6 +150,43 @@ void ThereAndBack() {
         Equal(kind.name + ": tables and code stay apart", trip(apart), apart);
         const std::string merged = "<table><tr><td colspan=\"2\">wide</td><td>x</td></tr><tr><td rowspan=\"2\">tall</td><td>a</td><td>y</td></tr><tr><td>b</td><td>z</td></tr></table>\n";
         Equal(kind.name + ": merged cells", trip(merged), merged);
+        const std::string shaded = "| <!--mdp color=#ffffff background=#2e4057-->Name<!--/mdp--> | <!--mdp background=#e8f5e9-->Sum<!--/mdp--> |\n| --- | --- |\n| <!--mdp background=#fff3e0-->a *b*<!--/mdp--> | <!--mdp background=#ffff00-->c<!--/mdp--> d |\n";
+        Equal(kind.name + ": colours of cells", trip(shaded), shaded);
+        const std::string cells = Parts(FromMdp(shaded, kind.format).text)[kind.text];
+        True(kind.name + ": they are the cells' own", cells.find(kind.format == Format::Docx ? "w:fill=\"2e4057\"/></w:tcPr>" : "fo:border=\"0.5pt solid #d0d7de\" fo:background-color=\"#2e4057\"/>") != std::string::npos);
+        const std::string mergedColour = "<table><tr><td colspan=\"2\" style=\"background-color:#2e4057\">wide</td></tr><tr><td>a</td><td>b</td></tr></table>\n";
+        Equal(kind.name + ": colour of a merged cell", trip(mergedColour), mergedColour);
+        // Most text in one soft black is ordinary text. What is new gets that colour too.
+        const std::string ink = FromMdp("<!--mdp color=#1a1a1a-->\n\nOne long line\n\nTwo\n\n<!--/mdp-->\n\n<!--mdp color=#2e4057-->Blue<!--/mdp-->\n", kind.format).text;
+        const std::string plain = "One long line\n\nTwo\n\n<!--mdp color=#2e4057-->Blue<!--/mdp-->\n";
+        Equal(kind.name + ": a usual colour needs no mark", ToMdp(ink, kind.format).text, plain);
+        std::string longer = plain;
+        Change(longer, "Two\n", "Two\n\nThree\n");
+        const std::string added = SaveInto(ink, longer, kind.format).text;
+        Equal(kind.name + ": nor afterwards", ToMdp(added, kind.format).text, longer);
+        const auto inks = [&](const std::string& file) {
+            const std::string part = Parts(file)[kind.text];
+            const std::string mark = kind.format == Format::Docx ? "<w:color w:val=\"1a1a1a\"/>" : "<text:span ";
+            std::size_t count = 0;
+            for (std::size_t at = 0; (at = part.find(mark, at)) != std::string::npos; ++at) ++count;
+            return count;
+        };
+        Equal(kind.name + ": the new line has it", std::to_string(inks(added)), std::to_string(inks(ink) + 1));
+        // So has a table its own size, which body text in another does not follow.
+        const std::string sizes = FromMdp("<!--mdp size=13-->Body text<!--/mdp-->\n\n| <!--mdp size=12-->Many more words in the cells<!--/mdp--> |\n| --- |\n| <!--mdp size=12-->than below<!--/mdp--> <!--mdp size=24-->big<!--/mdp--> |\n", kind.format).text;
+        const std::string even = "Body text\n\n| Many more words in the cells |\n| --- |\n| than below <!--mdp size=24-->big<!--/mdp--> |\n";
+        Equal(kind.name + ": usual sizes need no mark", ToMdp(sizes, kind.format).text, even);
+        std::string wider = even;
+        Change(wider, "than below", "than there are below");
+        const std::string grown = SaveInto(sizes, wider, kind.format).text;
+        Equal(kind.name + ": nor after a change", ToMdp(grown, kind.format).text, wider);
+        if (kind.format == Format::Docx) {
+            const std::string part = Parts(grown)[kind.text];
+            const std::size_t at = part.rfind("<w:rPr>", part.find("than there are below"));
+            True("docx: the cell keeps its size", at != std::string::npos && part.substr(at, part.find("</w:rPr>", at) - at).find("<w:sz w:val=\"18\"/>") != std::string::npos);
+        }
+        const std::string blue = "<!--mdp color=#0000ff-->All of it<!--/mdp-->\n";
+        Equal(kind.name + ": another colour is said", trip(blue), blue);
         True(kind.name + ": a picture that is not there is said", !FromMdp("![Zebra](zebra.png)\n", kind.format).simplified.empty());
     }
 }

@@ -42,15 +42,31 @@ std::string HexColor(std::string_view css) {
     return {};
 }
 
-void Tally::Add(const Look& look, std::size_t letters) {
-    sizes_[look.size] += letters;
+// The colour of ordinary text in many documents: a soft black.
+bool IsInk(std::string_view color) {
+    if (color.size() != 6) return false;
+    constexpr int kDarkest = 0x50, kGrey = 0x10; // No part above the first, nor further from the others than the second.
+    int least = 255, most = 0;
+    for (std::size_t i = 0; i < color.size(); i += 2) {
+        const int part = static_cast<int>(std::strtol(std::string(color.substr(i, 2)).c_str(), nullptr, 16));
+        least = std::min(least, part), most = std::max(most, part);
+    }
+    return most <= kDarkest && most - least <= kGrey;
+}
+
+void Tally::Add(const Look& look, std::size_t letters, bool inCell) {
+    colors_[look.color] += letters;
+    (inCell ? cellSizes_ : sizes_)[look.size] += letters;
     fonts_[look.font] += letters;
 }
 
 Usual Tally::Most() const {
     const auto most = [](const auto& counts) { return std::ranges::max_element(counts, {}, [](const auto& each) { return each.second; }); };
-    if (sizes_.empty()) return {};
-    return {most(sizes_)->first, most(fonts_)->first};
+    if (fonts_.empty()) return {};
+    const auto& sizes = sizes_.empty() ? cellSizes_ : sizes_;
+    const int size = most(sizes)->first;
+    const std::string& color = most(colors_)->first;
+    return {size, cellSizes_.empty() ? size : most(cellSizes_)->first, most(fonts_)->first, IsInk(color) ? color : std::string()};
 }
 
 std::vector<Node> Words(std::vector<Run> runs, const Usual& usual) {
@@ -64,11 +80,12 @@ std::vector<Node> Words(std::vector<Run> runs, const Usual& usual) {
         }
         if (look.size == usual.size) look.size = 0;
         if (look.font == usual.font) look.font.clear();
+        if (look.color == usual.color) look.color.clear();
         if (!run.link.empty()) look.underline = false, look.color.clear(); // A link looks like one anyway.
     }
-    // A space between two words of one look belongs to them; elsewhere its look shows nothing.
+    // A space or line break between two words of one look belongs to them; elsewhere its look shows nothing.
     for (std::size_t i = 0; i < runs.size(); ++i) {
-        if (!IsBlank(runs[i].content)) continue;
+        if (!IsBlank(runs[i].content) && !runs[i].content.Is("br")) continue;
         const bool inside = i > 0 && i + 1 < runs.size() && runs[i - 1].look == runs[i + 1].look && runs[i - 1].link == runs[i + 1].link;
         runs[i].look = inside ? runs[i - 1].look : Look{};
         if (inside) runs[i].link = runs[i - 1].link;
@@ -269,7 +286,7 @@ void RichReader::EndParagraph(const Shape& shape) {
             TakeCheckbox(block.children);
             runs = std::exchange(runs_, {});
         }
-        std::ranges::move(Words(std::move(runs), usual_), std::back_inserter(block.children));
+        std::ranges::move(Words(std::move(runs), Here()), std::back_inserter(block.children));
         if (shape.inList) {
             flow_->Item(shape.depth, shape.ordered, shape.number, shape.list, std::move(block.children));
         } else if (shape.kind != "item" || !flow_->Continue(block)) {
@@ -311,12 +328,12 @@ void RichReader::Put(const Look& look, Node content, const std::string& link) {
     if (content.tag.empty() && content.text.empty()) return;
     Run run{look, std::move(content), link};
     Look& own = run.look;
-    if (run.content.tag.empty() && !named_) tally_.Add(look, run.content.text.size());
+    if (run.content.tag.empty() && !named_) tally_.Add(look, run.content.text.size(), inCell_);
     if (named_) { // Only what differs from the style, which MDP says with a mark of its own.
         own.bold = own.bold && !paragraph_.bold;
         own.italic = own.italic && !paragraph_.italic;
         own.underline = own.underline && !paragraph_.underline;
-        if (own.size == paragraph_.size) own.size = usual_.size;
+        if (own.size == paragraph_.size) own.size = Here().size;
         if (own.font == paragraph_.font) own.font = usual_.font;
         if (own.color == paragraph_.color) own.color.clear();
         if (own.background == paragraph_.background) own.background.clear();
@@ -328,7 +345,7 @@ void RichReader::Put(const Look& look, Node content, const std::string& link) {
 
 void RichReader::PutPlain(Node content, const std::string& link) {
     Look plain;
-    plain.size = usual_.size;
+    plain.size = Here().size;
     plain.font = usual_.font;
     runs_.push_back({plain, std::move(content), link});
 }
@@ -351,13 +368,17 @@ void RichReader::PutPicture(const std::string& path, const std::string* bytes, i
     PutPlain(std::move(image), link);
 }
 
-Node RichReader::Cell(bool head, std::vector<Node> blocks, int columns) {
+Node RichReader::Cell(bool head, std::vector<Node> blocks, int columns, const std::string& fill) {
     Node cell = Node::Element(head ? "th" : "td", std::move(blocks));
     if (columns > 1) cell.Set("colspan", std::to_string(columns));
     if (cell.children.size() == 1 && cell.children[0].Is("p")) {
         Node paragraph = std::move(cell.children[0]);
         if (!paragraph.Attribute("align").empty()) cell.Set("align", std::string(paragraph.Attribute("align")));
         cell.children = std::move(paragraph.children);
+    }
+    if (!fill.empty() && fill != "ffffff") { // White is the page.
+        if (Trim(PlainText(cell)).empty()) Lose("colours of empty table cells");
+        else cell.Set("style", "background-color:#" + fill);
     }
     return cell;
 }
@@ -627,6 +648,15 @@ std::string RichWriter::List(const Node& node) {
     return out;
 }
 
+void RichWriter::Follow(const RichDocument& document) {
+    if (document.units.empty()) return;
+    const auto other = [](const auto& usual, const auto& standard) { return usual == standard ? std::decay_t<decltype(usual)>{} : usual; };
+    base.size = other(document.usual.size, document.standard.size);
+    cellSize_ = other(document.usual.cellSize, document.standard.size);
+    base.font = other(document.usual.font, document.standard.font);
+    base.color = other(document.usual.color, document.standard.color);
+}
+
 std::string RichWriter::Table(const Node& node) {
     std::vector<const Node*> lines;
     std::string caption;
@@ -645,6 +675,7 @@ std::string RichWriter::Table(const Node& node) {
     const int depth = std::exchange(depth_, -1);
     const bool first = std::exchange(first_, false);
     const Look outer = look_;
+    const int size = std::exchange(base.size, cellSize_);
     for (const Node* line : lines) {
         std::vector<Cell> row;
         std::size_t wide = 0;
@@ -654,12 +685,30 @@ std::string RichWriter::Table(const Node& node) {
             now_ = {};
             now_.align = Lower(cell.Attribute("align"));
             if (now_.align == "left") now_.align.clear();
-            look_ = With(cell, outer);
+            // The colour behind the whole cell stands at the cell, or at a mark around all that is in it.
+            Node inside = cell;
+            std::string fill;
+            const auto take = [&](Node& from) {
+                const std::string color = HexColor(StyleValue(from, "background-color"));
+                if (color.empty()) return;
+                fill = color;
+                std::string style;
+                for (const char* key : {"color", "font-size", "font-family"}) {
+                    if (const std::string value = StyleValue(from, key); !value.empty()) style += std::string(key) + ":" + value + ";";
+                }
+                std::erase_if(from.attributes, [](const auto& each) { return each.first == "style"; });
+                from.Set("style", style);
+            };
+            take(inside);
+            std::erase_if(inside.children, IsBlank);
+            if (inside.children.size() == 1 && inside.children[0].Is("span")) take(inside.children[0]);
+            else inside.children = cell.children;
+            look_ = With(inside, outer);
             if (wide >= kWidest) {
                 report_.Add("tables with more than 60 columns were cut off");
                 break;
             }
-            row.push_back({Blocks(cell.children), span("colspan", kWidest - static_cast<int>(wide)), span("rowspan", 1000), cell.Is("th")});
+            row.push_back({Blocks(inside.children), span("colspan", kWidest - static_cast<int>(wide)), span("rowspan", 1000), cell.Is("th"), fill});
             if (row.back().content.empty()) row.back().content = WriteParagraph(now_, {});
             wide += static_cast<std::size_t>(row.back().columns);
         }
@@ -668,6 +717,7 @@ std::string RichWriter::Table(const Node& node) {
         rows.push_back(std::move(row));
     }
     look_ = outer;
+    base.size = size;
     now_ = before;
     depth_ = depth;
     first_ = first;

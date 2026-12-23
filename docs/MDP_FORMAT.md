@@ -101,6 +101,8 @@ Other Markdown tools leave most of this out, GitHub included.
 Normal, <!--mdp color=red size=20-->large red<!--/mdp--> and normal again.
 ```
 
+- A `background` around everything in a table cell is the colour of the cell.
+- A viewer may show a colour lighter or darker where it could hardly be seen on its page.
 - An opening mark is `<!--mdp key=value key="two words"-->` on one line. The
   closing mark is `<!--/mdp-->`. Marks nest.
 - A style covers everything between its marks: the rest of the paragraph, and any

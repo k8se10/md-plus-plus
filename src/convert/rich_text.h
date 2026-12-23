@@ -26,19 +26,20 @@ bool IsTypewriter(std::string_view font);
 std::string HexColor(std::string_view css); // "rrggbb", or empty if it is not known.
 inline constexpr std::string_view kPageFont = "Segoe UI"; // What View mode shows text in, so it needs no mark.
 
-// Most of a document has one size and font. Those are stated once or not at all.
+// Most of a document has one size and font. Those are stated once or not at all. So has most
+// text a colour, which counts only if it is a black or near it: any other says something.
 struct Usual {
-    int size = 0;
-    std::string font;
+    int size = 0, cellSize = 0; // Tables are often in a size of their own.
+    std::string font, color;
 };
 class Tally {
 public:
-    void Add(const Look& look, std::size_t letters);
+    void Add(const Look& look, std::size_t letters, bool inCell = false);
     Usual Most() const;
 
 private:
-    std::map<int, std::size_t> sizes_;
-    std::map<std::string, std::size_t> fonts_;
+    std::map<int, std::size_t> sizes_, cellSizes_;
+    std::map<std::string, std::size_t> fonts_, colors_;
 };
 
 struct Run {
@@ -166,7 +167,7 @@ protected:
         for (Node& each : text) beside_.push_back(std::move(each));
     }
     void PutPicture(const std::string& path, const std::string* bytes, int width, const std::string& description, const std::string& link); // bytes: null for an address.
-    static Node Cell(bool head, std::vector<Node> blocks, int columns);
+    Node Cell(bool head, std::vector<Node> blocks, int columns, const std::string& fill); // fill: "rrggbb" or empty.
     void AddTable(std::vector<Node> rows);
 
     Usual usual_;
@@ -174,9 +175,14 @@ protected:
     std::size_t at_ = 0;
     Look paragraph_;
     std::map<std::string, Look> looks_; // Of the paragraph styles that were used.
-    bool code_ = false, inNote_ = false, inHead_ = false;
+    bool code_ = false, inNote_ = false, inHead_ = false, inCell_ = false;
 
 private:
+    Usual Here() const { // What is usual where the reader is.
+        Usual here = usual_;
+        if (inCell_) here.size = usual_.cellSize;
+        return here;
+    }
     void TakeCheckbox(std::vector<Node>& into);
 
     Tally tally_;
@@ -216,7 +222,9 @@ public:
     explicit RichWriter(Report& report) : report_(report) {}
     virtual ~RichWriter() = default;
     std::string Blocks(const std::vector<Node>& nodes);
-    Look base; // Of ordinary text, where the file's own default differs.
+    // Most of a file's text, where it differs from the file's own default.
+    void Follow(const RichDocument& document);
+    Look base;
 
 protected:
     enum class Kind { Body, Heading, Quote, Code, Rule, Item, ItemMore, Note };
@@ -230,6 +238,7 @@ protected:
         std::string content;
         int columns = 1, rows = 1;
         bool head = false;
+        std::string fill; // Colour behind it, as "rrggbb", or empty.
     };
     virtual std::string WriteParagraph(const Paragraph& paragraph, const std::string& words) = 0;
     virtual std::string WriteWords(const Look& look, std::string_view words) = 0; // Tabs and line breaks are meant.
@@ -250,6 +259,7 @@ private:
     std::string Table(const Node& node);
     static Look With(const Node& node, Look look);
 
+    int cellSize_ = 0; // As base.size, in tables.
     Paragraph now_;
     Look look_;
     int depth_ = -1;    // Of lists.

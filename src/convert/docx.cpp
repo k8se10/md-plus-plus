@@ -530,7 +530,7 @@ private:
         const XmlNode* look = properties ? properties->Child("w:tblLook") : nullptr;
         constexpr long kFirstRow = 0x20;
         const bool firstIsHead = look && (look->Attribute("w:firstRow") == "1" || (std::strtol(std::string(Value(look)).c_str(), nullptr, 16) & kFirstRow) != 0);
-        bool dressed = false;
+        bool bordered = false;
         const auto line = [&](const XmlNode& row) {
             const XmlNode* own = row.Child("w:trPr");
             const XmlNode* marked = own ? own->Child("w:tblHeader") : nullptr;
@@ -544,7 +544,9 @@ private:
                     const XmlNode* shape = cell.Child("w:tcPr");
                     const XmlNode* wide = shape ? shape->Child("w:gridSpan") : nullptr;
                     const int span = wide ? std::clamp(Number(Value(wide)), 1, 100) : 1;
-                    if (shape && (shape->Child("w:shd") || shape->Child("w:tcBorders"))) dressed = true;
+                    if (shape && shape->Child("w:tcBorders")) bordered = true;
+                    const XmlNode* shade = shape ? shape->Child("w:shd") : nullptr;
+                    const std::string fill = shade ? HexColor("#" + std::string(shade->Attribute("w:fill"))) : std::string(); // "auto" is no colour.
                     const XmlNode* merge = shape ? shape->Child("w:vMerge") : nullptr;
                     if (merge && Value(merge) != "restart") {
                         if (const auto began = merges.find(column); began != merges.end()) {
@@ -559,8 +561,10 @@ private:
                     if (merge) merges[column] = {rows.size(), out.children.size()};
                     else merges.erase(column);
                     const bool before = std::exchange(inHead_, head);
-                    out.children.push_back(Cell(head, Blocks(cell), span));
+                    const bool outer = std::exchange(inCell_, true);
+                    out.children.push_back(Cell(head, Blocks(cell), span, fill));
                     inHead_ = before;
+                    inCell_ = outer;
                     column += span;
                 }
             };
@@ -574,7 +578,7 @@ private:
             }
         };
         lines(lines, node);
-        if (dressed) Lose("borders and colours of table cells");
+        if (bordered) Lose("borders of table cells");
         AddTable(std::move(rows));
     }
 
@@ -803,10 +807,11 @@ protected:
         out += "</w:tblGrid>";
         struct Open {
             int left = 0, columns = 1;
+            std::string fill;
         };
         std::map<std::size_t, Open> open; // Cells that reach down, by column.
-        const auto cell = [&](int span, const char* merge, const std::string& content) {
-            out += "<w:tc><w:tcPr><w:tcW w:w=\"" + std::to_string(width * span) + "\" w:type=\"dxa\"/>" + (span > 1 ? "<w:gridSpan w:val=\"" + std::to_string(span) + "\"/>" : "") + merge + "</w:tcPr>" + content + "</w:tc>";
+        const auto cell = [&](int span, const char* merge, const std::string& content, const std::string& fill) {
+            out += "<w:tc><w:tcPr><w:tcW w:w=\"" + std::to_string(width * span) + "\" w:type=\"dxa\"/>" + (span > 1 ? "<w:gridSpan w:val=\"" + std::to_string(span) + "\"/>" : "") + merge + (fill.empty() ? "" : "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"" + fill + "\"/>") + "</w:tcPr>" + content + "</w:tc>";
         };
         for (std::size_t i = 0; i < rows.size(); ++i) {
             out += i == 0 && head ? "<w:tr><w:trPr><w:tblHeader/></w:trPr>" : "<w:tr>";
@@ -814,18 +819,18 @@ protected:
             const auto covered = [&] {
                 for (auto down = open.find(column); down != open.end() && down->second.left > 0; down = open.find(column)) {
                     --down->second.left;
-                    cell(down->second.columns, "<w:vMerge/>", "<w:p/>");
+                    cell(down->second.columns, "<w:vMerge/>", "<w:p/>", down->second.fill);
                     column += static_cast<std::size_t>(down->second.columns);
                 }
             };
             for (const Cell& each : rows[i]) {
                 covered();
-                if (each.rows > 1) open[column] = {each.rows - 1, each.columns};
-                cell(each.columns, each.rows > 1 ? "<w:vMerge w:val=\"restart\"/>" : "", each.content);
+                if (each.rows > 1) open[column] = {each.rows - 1, each.columns, each.fill};
+                cell(each.columns, each.rows > 1 ? "<w:vMerge w:val=\"restart\"/>" : "", each.content, each.fill);
                 column += static_cast<std::size_t>(each.columns);
             }
             covered();
-            for (; column < columns; ++column) cell(1, "", "<w:p/>");
+            for (; column < columns; ++column) cell(1, "", "<w:p/>", {});
             out += "</w:tr>";
         }
         afterCode_ = false;
@@ -909,8 +914,7 @@ std::string WriteDocx(std::string_view old, const RichDocument& document, const 
     auto entries = ReadZip(old);
     if (!entries) return {};
     Writer writer(*entries, report);
-    if (!document.units.empty() && document.usual.size != document.standard.size) writer.base.size = document.usual.size;
-    if (!document.units.empty() && document.usual.font != document.standard.font) writer.base.font = document.usual.font;
+    writer.Follow(document);
     writer.bodyStyle = document.bodyStyle;
     const std::string* found = Find(*entries, writer.Main());
     if (!found) return {};

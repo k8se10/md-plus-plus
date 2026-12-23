@@ -402,10 +402,10 @@ private:
             Node out = Node::Element("tr");
             for (const XmlNode& cell : row.children) {
                 if (!isCell(cell)) continue;
-                if (const std::string_view style = cell.Attribute("table:style-name"); !style.empty() && Dressed(std::string(style))) Lose("borders and colours of table cells");
-                const bool outer = std::exchange(inHead_, head);
-                Node made = Cell(head, Apart([&] { Inside(cell); }), cell.Attribute("table:number-columns-spanned").empty() ? 1 : Number(cell.Attribute("table:number-columns-spanned"), 1, 100));
+                const bool outer = std::exchange(inHead_, head), outerCell = std::exchange(inCell_, true);
+                Node made = Cell(head, Apart([&] { Inside(cell); }), cell.Attribute("table:number-columns-spanned").empty() ? 1 : Number(cell.Attribute("table:number-columns-spanned"), 1, 100), Fill(std::string(cell.Attribute("table:style-name"))));
                 inHead_ = outer;
+                inCell_ = outerCell;
                 const int down = Number(cell.Attribute("table:number-rows-spanned"), 0, 1000);
                 if (down > 1) made.Set("rowspan", std::to_string(down));
                 const int times = made.children.empty() ? 1 : Number(cell.Attribute("table:number-columns-repeated"), 1, 20);
@@ -427,11 +427,10 @@ private:
         AddTable(std::move(rows));
     }
 
-    bool Dressed(const std::string& name) const {
+    std::string Fill(const std::string& name) const {
         const auto style = known_.find("table-cell/" + name);
         const XmlNode* properties = style == known_.end() ? nullptr : style->second.node->Child("style:table-cell-properties");
-        const std::string_view fill = properties ? properties->Attribute("fo:background-color") : std::string_view{};
-        return !fill.empty() && fill != "transparent";
+        return properties ? HexColor(properties->Attribute("fo:background-color")) : std::string();
     }
 
     const Entries& entries_;
@@ -643,7 +642,9 @@ protected:
         std::string name;
         do name = "MdpTable" + std::to_string(++tables_);
         while (Find(entries_, "content.xml")->find("\"" + name + "\"") != std::string::npos);
-        const std::string cellStyle = Automatic("MdpC", " style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"0.05in\" fo:border=\"0.5pt solid #d0d7de\"/></style:style>");
+        const auto cellStyle = [&](const std::string& fill) {
+            return Automatic("MdpC", " style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"0.05in\" fo:border=\"0.5pt solid #d0d7de\"" + (fill.empty() ? "" : " fo:background-color=\"#" + fill + "\"") + "/></style:style>");
+        };
         std::string out = "<table:table table:name=\"" + name + "\"><table:table-column table:number-columns-repeated=\"" + std::to_string(columns) + "\"/>";
         std::map<std::size_t, int> down; // Rows still covered from above, by column.
         for (std::size_t i = 0; i < rows.size(); ++i) {
@@ -659,7 +660,7 @@ protected:
             for (const Cell& cell : rows[i]) {
                 covered();
                 const int reach = std::min<int>(cell.rows, static_cast<int>(rows.size() - i));
-                out += "<table:table-cell table:style-name=\"" + cellStyle + "\"";
+                out += "<table:table-cell table:style-name=\"" + cellStyle(cell.fill) + "\"";
                 if (cell.columns > 1 || reach > 1) out += " table:number-columns-spanned=\"" + std::to_string(cell.columns) + "\" table:number-rows-spanned=\"" + std::to_string(reach) + "\"";
                 out += ">" + cell.content + "</table:table-cell>";
                 for (int k = 0; k < cell.columns; ++k, ++column) {
@@ -668,7 +669,7 @@ protected:
                 }
             }
             covered();
-            for (; column < columns; ++column) out += "<table:table-cell table:style-name=\"" + cellStyle + "\"><text:p/></table:table-cell>";
+            for (; column < columns; ++column) out += "<table:table-cell table:style-name=\"" + cellStyle({}) + "\"><text:p/></table:table-cell>";
             out += head ? "</table:table-row></table:table-header-rows>" : "</table:table-row>";
         }
         out += "</table:table>";
@@ -743,8 +744,7 @@ std::string WriteOdt(std::string_view old, const RichDocument& document, const s
     if (!entries || !Find(*entries, "content.xml")) return {};
     Writer writer(*entries, report);
     if (!document.bodyStyle.empty()) writer.bodyStyle = document.bodyStyle;
-    if (!document.units.empty() && document.usual.size != document.standard.size) writer.base.size = document.usual.size;
-    if (!document.units.empty() && document.usual.font != document.standard.font) writer.base.font = document.usual.font;
+    writer.Follow(document);
     const std::string part = *Find(*entries, "content.xml");
     const std::size_t close = part.rfind("</office:text>");
     if (close == std::string::npos) return {}; // <office:text/> has no room for text.

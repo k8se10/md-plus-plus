@@ -284,7 +284,15 @@ private:
     // Puts a delimiter around text, with spaces moved outside. Where Markdown
     // would not recognise it, uses the HTML element instead.
     static std::string Delimit(const std::string& inner, std::string_view delimiter, const std::string& element, std::string_view before) {
-        const std::string_view core = Trim(inner);
+        // A line break at either end stays outside: its backslash would take the element's end for text.
+        const auto endsInBreak = [&](std::string_view text) {
+            const std::size_t last = text.find_last_not_of('\\'), slashes = text.size() - (last == std::string_view::npos ? 0 : last + 1);
+            const std::size_t end = static_cast<std::size_t>(text.data() - inner.data()) + text.size();
+            return slashes % 2 == 1 && end < inner.size() && inner[end] == '\n';
+        };
+        std::string_view core = Trim(inner);
+        while (core.starts_with("\\\n")) core = Trim(core.substr(2));
+        while (endsInBreak(core)) core = Trim(core.substr(0, core.size() - 1));
         if (core.empty()) return inner;
         const std::size_t lead = static_cast<std::size_t>(core.data() - inner.data());
         const bool plain = IsAlnum(core.front()) && IsAlnum(core.back()) && !before.ends_with(delimiter[0]) && core.find('\n') == std::string_view::npos;
@@ -486,7 +494,19 @@ private:
             for (const Node& cell : row->children) {
                 if (!cell.Is("td") && !cell.Is("th")) continue;
                 std::string content;
-                for (const Node& child : cell.children) Inline(child, content);
+                if (Mark(cell).empty()) {
+                    for (const Node& child : cell.children) Inline(child, content);
+                } else { // A mark around all of a cell is the look of the cell. One is enough.
+                    Node all = Node::Element("span", cell.children);
+                    std::string style(cell.Attribute("style"));
+                    if (all.children.size() == 1 && all.children[0].Is("span")) {
+                        style = std::string(all.children[0].Attribute("style")) + ";" + style; // The first of a kind counts.
+                        std::vector<Node> inside = std::move(all.children[0].children);
+                        all.children = std::move(inside);
+                    }
+                    all.Set("style", style);
+                    Inline(all, content);
+                }
                 text += " " + Tidy(content) + " |";
                 std::string align = Lower(cell.Attribute("align"));
                 if (align.empty()) align = Lower(StyleValue(cell, "text-align"));
