@@ -1,4 +1,5 @@
 // Converts real snippets of every format into MDP and back.
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -78,7 +79,7 @@ void BBCode() {
     Read(f, "bbcode spoiler", "[spoiler=End]x[/spoiler]", "<details>\n<summary>End</summary>\n\nx\n\n</details>\n");
     Read(f, "bbcode center", "[center][b]x[/b][/center]", "<div align=\"center\">\n\n**x**\n\n</div>\n");
     Write(f, "to bbcode", "# T\n\na **b** <!--mdp color=red size=20-->c<!--/mdp--> [l](https://x.y)\n\n- 1\n- 2\n\n> q\n",
-          "[size=6][b]T[/b][/size]\n\na [b]b[/b] [color=red][size=20]c[/size][/color] [url=https://x.y]l[/url]\n\n[list]\n[*]1\n[*]2\n[/list]\n\n[quote]\nq\n[/quote]\n");
+          "[size=6][b]T[/b][/size]\n\na [b]b[/b] [color=red][size=4]c[/size][/color] [url=https://x.y]l[/url]\n\n[list]\n[*]1\n[*]2\n[/list]\n\n[quote]\nq\n[/quote]\n");
 }
 
 void Textile() {
@@ -153,6 +154,33 @@ void RealDocuments() {
     Write(Format::Textile, "checkbox", "- [x] a\n- [ ] b\n", "* [x] a\n* [ ] b\n");
 }
 
+// Whatever a format cannot keep must be said. Found by posting a README to a forum.
+void NothingLostQuietly() {
+    const auto says = [](const Converted& made, const char* what) {
+        return std::ranges::any_of(made.simplified, [&](const std::string& each) { return each.find(what) != std::string::npos; });
+    };
+    for (const auto& [format, name] : kFormats) {
+        const std::string n = name;
+        const Converted code = FromMdp("```python\nx = 1\n```\n", format), picture = FromMdp("![Zebra](https://x.y/a.png)\n", format);
+        True(n + " code language", code.text.find("python") != std::string::npos || says(code, "languages of code"));
+        True(n + " picture description", picture.text.find("Zebra") != std::string::npos || says(picture, "descriptions of pictures"));
+        True(n + " picture address", picture.text.find("a.png") != std::string::npos || says(picture, "pictures"));
+        const Converted link = FromMdp("[Zebra](https://x.y/q) <!--mdp color=red size=20 font=Arial background=yellow-->w<!--/mdp--> <ins>u</ins> ~~s~~ <kbd>k</kbd> a<sup>2</sup>\n", format);
+        True(n + " link address", link.text.find("x.y/q") != std::string::npos || !link.simplified.empty());
+        True(n + " colours", link.text.find("red") != std::string::npos || link.text.find("red255") != std::string::npos || !link.simplified.empty());
+        True(n + " plain words lose nothing", FromMdp("Just words.\n", format).simplified.empty());
+    }
+    constexpr Format f = Format::BBCode;
+    True("a picture beside the document", says(FromMdp("![](a/b.png)\n", f), "pictures beside"));
+    True("a link beside the document", says(FromMdp("[a](b.md)\n", f), "links to files beside"));
+    True("html export has none of our own marks", FromMdp("<!--mdp color=red-->x<!--/mdp-->\n", Format::Html).text.find("data-mdp") == std::string::npos);
+    True("not those on the web", FromMdp("![](https://x.y/b.png) [a](mailto:a@b.c) [t](#top)\n", f).simplified.empty());
+    for (const auto& [size, forum] : std::vector<std::pair<const char*, const char*>>{{"8", "1"}, {"13", "2"}, {"16", "3"}, {"20", "4"}, {"24", "5"}, {"30", "6"}, {"90", "7"}}) {
+        Equal(std::string("forum size of ") + size, FromMdp(std::string("<!--mdp size=") + size + "-->x<!--/mdp-->\n", f).text, std::string("[size=") + forum + "]x[/size]\n");
+    }
+    True("a changed size is said", says(FromMdp("<!--mdp size=20-->x<!--/mdp-->\n", f), "text sizes") && FromMdp("<!--mdp size=24-->x<!--/mdp-->\n", f).simplified.empty());
+}
+
 void Hostile() {
     std::mt19937 random(5);
     const std::vector<std::string> pieces = {"[b]", "[/b]", "[list]", "[*]", "[/list]", "[url=", "[code]", "]", "<b>", "</b>", "<table>", "<td>", "<li>", "<!--", "-->", "&#x", "&amp;",
@@ -204,6 +232,7 @@ int main(int count, char** arguments) {
     TextAndRtf();
     RoundTrips();
     RealDocuments();
+    NothingLostQuietly();
     std::fflush(stdout);
     Hostile();
     std::printf(failures ? "%d failure(s)\n" : "All passed\n", failures);

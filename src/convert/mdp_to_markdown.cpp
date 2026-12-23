@@ -2,6 +2,7 @@
 #include "mdp_to_markdown.h"
 
 #include "../mdp/document_type.h"
+#include "../mdp/version.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -278,13 +279,28 @@ public:
 
         // A file in another language: it has no data block, and its marks are in its comments.
         std::string readable;
-        if (const auto type = mdp::ReadDocumentType(source); !type.language.empty() && type.language != "html") source = readable = mdp::ToReadable(source, type.language);
+        const auto type = mdp::ReadDocumentType(source);
+        if (!type.language.empty() && type.language != "html") source = readable = mdp::ToReadable(source, type.language);
+        else if (const mdp::TypeEdit line = mdp::WriteDocumentType(source, {}, {}); line.end > line.begin && type.language.empty()) {
+            // About the document, not part of what it says.
+            if (line.begin == 0) source.remove_prefix(line.end);
+            else source = readable = std::string(source.substr(0, line.begin)) + std::string(source.substr(line.end));
+        }
 
         mdp::SplitDocument split = mdp::SplitDataBlock(source);
         result_.warnings = std::move(split.warnings);
+        if (type.version > mdp::kFormatVersion) {
+            result_.warnings.push_back("This document uses MDP version " + std::to_string(type.version) + ", which is newer than this program knows (" + std::to_string(mdp::kFormatVersion) +
+                                       "). Parts of it may be missing here.");
+        }
         result_.assets = std::move(split.attachments);
         for (const auto& asset : result_.assets) paths_.emplace(mdp::FoldCase(asset.path), asset.path);
 
+        std::string whole;
+        if (!split.after.empty()) {
+            whole = std::string(split.body) + "\n\n" + split.after;
+            split.body = whole;
+        }
         const std::string text = ApplyStyles(split.body);
         result_.markdown = (bom ? std::string(kBom) : std::string{}) + ApplyDrawingsAndReferences(text);
         return std::move(result_);
@@ -344,8 +360,8 @@ private:
                 start.replacement = "\n<div style=\"" + css + "\">\n\n";
                 mark.replacement = "\n</div>\n\n";
             } else {
-                start.replacement = "<span style=\"" + css + "\">";
-                mark.replacement = "</span>";
+                start.replacement = std::string(markdown::kSpanOpens) + "style=\"" + css + "\">";
+                mark.replacement = markdown::kSpanCloses;
             }
         }
         unmatched += open.size();

@@ -49,6 +49,7 @@ constexpr UINT_PTR kHistoryTimer = 1;
 constexpr UINT kHistoryDelayMs = 1000; // The most typing a crash can lose.
 constexpr int kTabId = 1;
 constexpr int kStatusId = 2;
+constexpr std::size_t kHeadSize = 2048; // Enough to read what a document says about itself.
 constexpr std::size_t kLargeFile = 20 * 1024 * 1024; // No wrapping or highlighting above this.
 constexpr int kStatusParts = 5;
 constexpr std::size_t kLargeAttachment = 10 * 1024 * 1024; // Text, history and rendering all carry it.
@@ -114,6 +115,12 @@ std::wstring DescribeType(const mdp::DocumentType& type) {
     CharUpperBuffW(name.data(), 1);
     CharUpperBuffW(language.data(), language.size() > 4 ? 1 : static_cast<DWORD>(language.size()));
     return language.empty() ? name : name + L" (" + language + L")";
+}
+
+bool IsMdp(const std::wstring& name) { return PathMatchSpecW(name.c_str(), L"*.mdp") != FALSE; }
+
+std::wstring DescribeVersion(const mdp::DocumentType& type) {
+    return type.version > mdp::kFormatVersion ? L"MDP " + std::to_wstring(type.version) + L" (newer than this MD++)" : L"MDP " + std::to_wstring(std::max(1, type.version));
 }
 
 // "Obsidian 97%". Several may be about as likely; then what counts is that it is not GitHub's.
@@ -212,7 +219,7 @@ bool MainWindow::Create(int showCommand) {
         {kPaste, L"&Paste\tCtrl+V"}, {kSelectAll, L"Select &All\tCtrl+A"}, {0, nullptr}, {kFind, L"&Find...\tCtrl+F"},
         {kReplace, L"R&eplace...\tCtrl+H"}, {kFindNext, L"Find &Next\tF3"}, {kFindPrevious, L"Find Pre&vious\tShift+F3"},
         {kGoToLine, L"&Go to Line...\tCtrl+G"}});
-    popup(L"&View", {{kFindAnything, L"&Do Anything...\tCtrl+P"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
+    popup(L"&View", {{kFindAnything, L"&Do Anything...\tCtrl+P"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
         {kZoomOut, L"Zoom &Out\tCtrl+-"}, {kZoomReset, L"R&eset Zoom\tCtrl+0"}, {0, nullptr}, {kNextTab, L"&Next Tab\tCtrl+Tab"},
         {kPreviousTab, L"&Previous Tab\tCtrl+Shift+Tab"}});
     popup(L"AI", {{kAiConnect, L"&Let AI Apps Connect"}, {kAiHelp, L"&How to Connect an AI App..."}, {0, nullptr}, {kAiAllow, L"&Allow AI in This Document"},
@@ -863,7 +870,7 @@ void MainWindow::UpdateStatus() {
         !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_.ReadOnly() ? L"Read-only"
             : LanguageOf(tab) ? L"Ctrl+P, mdp: turn into MDP" : L"",
         tab.viewing ? L"" : position,
-        !tab.type.type.empty() ? DescribeType(tab.type) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
+        !tab.type.type.empty() ? DescribeType(tab.type) : IsMdp(NameOf(tab)) && IsMarkdown(tab) ? DescribeVersion(tab.type) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
         editor::DescribeLineEnding(tab.format),
         editor::DescribeEncoding(tab.format)};
     for (int i = 0; i < kStatusParts; ++i) SendMessageW(status_, SB_SETTEXTW, i, reinterpret_cast<LPARAM>(texts[i].c_str()));
@@ -1126,7 +1133,9 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
             converted = true;
         }
     }
+    bool stated = false;
     const auto giveUp = [&] { // The document goes back to what it was.
+        if (stated) editor_.Undo();
         if (converted) editor_.Undo();
         return false;
     };
@@ -1141,6 +1150,17 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
             Ask(tab.name + L" was changed by another program. Replace it with your version?", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
             tab.declined = now;
             return false;
+        }
+    }
+    // Every MDP document says which version of the format it is written in.
+    if (!tab.inexact && (IsMdp(path) || !tab.type.type.empty())) {
+        if (const auto edit = mdp::StateVersion(editor_.Head(kHeadSize), "\n")) {
+            RecordChanges();
+            const bool readOnly = editor_.ReadOnly();
+            editor_.SetReadOnly(false);
+            editor_.Replace(edit->begin, edit->end, edit->text);
+            editor_.SetReadOnly(readOnly);
+            stated = true;
         }
     }
     auto bytes = editor::Encode(editor_.Text(), tab.format);
@@ -1177,6 +1197,7 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
     settings_.AddRecentFile(path);
     UpdateTabLabel(index);
     if (converted) HidePackedFiles();
+    if (stated) UpdateType();
     if (changesLanguage && tab.viewing) ShowActiveView(); // The page is made from the new language.
     UpdateStatus();
     return true;
@@ -1354,6 +1375,7 @@ std::vector<Findable> MainWindow::Findables() {
         {kWrap, L"Word wrap", L"long lines on off", L"Alt+Z", Icon::Join, true},
         {kWhitespace, L"Show spaces", L"whitespace tabs invisible on off", L"", Icon::Settings, true},
         {kGuide, L"Command deck", L"bar toolbar hide show on off", L"", Icon::Settings, false},
+        {kWebPictures, L"Always load pictures from the web", L"images remote privacy tracking internet online show", L"", Icon::Image, false},
         {kRunScripts, L"Run or stop this document's scripts", L"javascript html interactive", L"", Icon::Code, false},
         {kSession, L"Reopen documents at start", L"session remember last opened files tabs restore", L"", Icon::Document, false},
         {kAskFormats, L"Ask about formats again", L"keep original expand mdp choice remember", L"", Icon::Convert, false},
@@ -1495,7 +1517,11 @@ void MainWindow::FindAnything() {
 // --- Packed files -------------------------------------------------------------
 
 void MainWindow::HidePackedFiles() {
-    const std::size_t body = IsMarkdown(Current()) && !Current().large ? mdp::SplitDataBlock(editor_.Text()).body.size() : editor_.Text().size();
+    std::size_t body = editor_.Text().size();
+    if (IsMarkdown(Current()) && !Current().large) {
+        const mdp::SplitDocument split = mdp::SplitDataBlock(editor_.Text());
+        if (split.after.empty()) body = split.body.size(); // Otherwise words would be hidden with them.
+    }
     editor_.HideFrom(body < editor_.Text().size() ? std::optional(body) : std::nullopt);
 }
 
@@ -1514,6 +1540,11 @@ bool MainWindow::ChangePackedFiles(const std::function<bool(std::vector<mdp::Att
     if (!change(split.attachments)) return false;
     std::string block = mdp::WriteDataBlock(split.attachments);
     if (!block.empty() && begin == end) block = (lineOpen ? "\n\n" : "\n") + block; // The first one gets a line of its own.
+    if (!split.after.empty()) { // Words that something added below the block go above it.
+        std::string words = split.after;
+        std::erase(words, '\r'); // Written with \n here, like the block.
+        block = words + (words.ends_with('\n') ? "\n" : "\n\n") + block;
+    }
     editor_.Group([&] {
         editor_.Replace(begin, end, block);
         if (!insert.empty()) editor_.InsertText(insert, {});
@@ -1589,6 +1620,7 @@ void MainWindow::RunLayerAction(std::size_t layer, std::size_t index) {
     if (!MayEdit()) return;
     // In another markup language the same command writes that language.
     const auto language = LanguageOf(Current());
+    if (!language) editor_.SelectAfter(mdp::WriteDocumentType(editor_.Head(kHeadSize), {}, {}).end); // The type line is not text.
     const auto marks = [&](const std::string& open, const std::string& close) {
         if (!language) editor_.ToggleMarks(open, close);
         else if (const auto native = convert::MarksIn(*language, open, close)) editor_.ToggleMarks(native->open, native->close);
@@ -1961,12 +1993,11 @@ void MainWindow::ChooseVariant() {
 }
 
 void MainWindow::UpdateType() {
-    constexpr std::size_t kEnough = 2048;
     Tab& tab = Current();
     if (tab.loading) return;
     mdp::DocumentType type;
-    if (const auto named = FormatOf(NameOf(tab)); !tab.large && (!named || *named == convert::Format::PlainText)) type = mdp::ReadDocumentType(editor_.Head(kEnough));
-    if (type.type == tab.type.type && type.language == tab.type.language) return;
+    if (const auto named = FormatOf(NameOf(tab)); !tab.large && (!named || *named == convert::Format::PlainText)) type = mdp::ReadDocumentType(editor_.Head(kHeadSize));
+    if (type.type == tab.type.type && type.language == tab.type.language && type.version == tab.type.version) return;
     const bool other = type.language != tab.type.language;
     tab.type = std::move(type);
     if (other) { // Different commands and colours fit now.
@@ -1998,13 +2029,14 @@ void MainWindow::ChooseType() {
         {L"Code (SQL)", L"SQL with MDP in its -- comments.", "code", "sql"}};
     std::vector<Choice> choices;
     for (const Kind& kind : kKinds) choices.push_back({kind.name, {}, {}, 0, kind.about});
-    choices.push_back({L"No type", {}, {}, 0, L"Take the type out of the document."});
+    choices.push_back({L"No type", {}, {}, 0, L"Take the type out of the document. An .mdp file still says which MDP version it uses."});
     const unsigned id = Current().id;
     const auto chosen = Choose(L"What is this document?", choices);
     if (!chosen || current_ >= tabs_.size() || Current().id != id) return;
     if (Current().viewing) ToggleView();
     mdp::DocumentType type;
     if (*chosen < std::size(kKinds)) type = {kKinds[*chosen].type, kKinds[*chosen].language};
+    if (*chosen < std::size(kKinds) || IsMdp(NameOf(Current()))) type.version = Current().type.version ? Current().type.version : mdp::kFormatVersion;
     const std::string text(editor_.Text());
     const std::size_t line = text.find('\n');
     const bool windows = line == std::string::npos ? editor::DescribeLineEnding(Current().format).find(L"CRLF") != std::wstring::npos : line > 0 && text[line - 1] == '\r';
@@ -2073,7 +2105,7 @@ void MainWindow::ShowActiveView() {
         ShowWindow(editor_.Window(), SW_HIDE);
         RedrawWindow(window_, &area, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
     }
-    web_.Show(window_, std::move(events), asItIs ? editor_.Text() : converted, folder, tab.viewPosition, html);
+    web_.Show(window_, std::move(events), asItIs ? editor_.Text() : converted, folder, tab.viewPosition, html, settings_.pictures);
 }
 
 void MainWindow::FocusActiveView() {
@@ -2190,6 +2222,7 @@ void MainWindow::UpdateMenu(HMENU menu) {
     enable(kExport, !tab.loading && !tab.large);
     check(kGuide, settings_.guide);
     check(kSession, settings_.session);
+    check(kWebPictures, settings_.pictures);
     check(kAutoUpdate, settings_.updates);
     enable(kCheckUpdates, !updating_);
     enable(kResetKeys, !settings_.keys.empty());
@@ -2329,6 +2362,11 @@ void MainWindow::OnCommand(int id, int code) {
         settings_.Save();
         savedSession_.clear();
         if (!settings_.session && sessionReady_) DeleteFileW(SessionFile().c_str());
+        break;
+    case kWebPictures:
+        settings_.pictures = !settings_.pictures;
+        settings_.Save();
+        if (Current().viewing) ShowActiveView();
         break;
     case kAskFormats:
         settings_.toMdp.clear();

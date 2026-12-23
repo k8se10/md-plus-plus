@@ -32,8 +32,8 @@ function status(messages) {
 
 const OWN = ["showcase.mdp", "experience.mdp", "website.mdp", "settings.mdp"]; // Documents beside this page.
 
-async function show(text, name, baseUrl, id, scripts = false) {
-  const rendered = await renderMdp(text, { baseUrl, scripts });
+async function show(text, name, baseUrl, id, scripts = false, pictures = false) {
+  const rendered = await renderMdp(text, { baseUrl, scripts, pictures });
   if (id !== request) return rendered.dispose();
   dispose();
   dispose = rendered.dispose;
@@ -44,10 +44,18 @@ async function show(text, name, baseUrl, id, scripts = false) {
   document.body.classList.toggle("framed", rendered.framed === true);
   if (rendered.hasScripts) {
     const button = Object.assign(document.createElement("button"), { type: "button", textContent: scripts ? "Stop scripts" : "Run scripts" });
-    button.addEventListener("click", () => show(text, name, baseUrl, id, !scripts));
+    button.addEventListener("click", () => show(text, name, baseUrl, id, !scripts, pictures));
     const line = Object.assign(document.createElement("span"), { textContent: scripts
       ? "This document's scripts are running, sealed off from this site and the network."
       : "This document has scripts. They are off." });
+    line.append(button);
+    $("status").append(line);
+    $("status").hidden = false;
+  }
+  if (rendered.hasWebPictures && !pictures && !scripts) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Show pictures" });
+    button.addEventListener("click", () => show(text, name, baseUrl, id, scripts, true));
+    const line = Object.assign(document.createElement("span"), { textContent: "Pictures from other websites are off, as they would tell those sites that you opened this." });
     line.append(button);
     $("status").append(line);
     $("status").hidden = false;

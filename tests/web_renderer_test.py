@@ -1,6 +1,7 @@
 """Runs web_renderer_test.html in headless Edge, served from this machine only."""
 import functools
 import http.server
+import json
 import os
 import pathlib
 import socket
@@ -10,6 +11,7 @@ import tempfile
 import threading
 
 root = pathlib.Path(__file__).resolve().parent.parent
+converter = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
 candidates = [pathlib.Path(os.environ[name]) / "Microsoft/Edge/Application/msedge.exe"
               for name in ("ProgramFiles(x86)", "ProgramFiles") if name in os.environ]
 edge = next((path for path in candidates if path.exists()), None)
@@ -22,6 +24,35 @@ result, finished = [], threading.Event()
 leaks = []  # Requests that a sealed document managed to make.
 
 
+native = {}  # Name: source and what the native converter makes of it.
+
+
+def convert_all(folder):
+    """Every document we have, through mdp2md. The page then does the same with the web build."""
+    documents = {path.name: path.read_bytes() for path in [*(root / "docs").glob("*.mdp"), *(root / "docs").glob("*.md"), root / "README.md", *(root / "tests/fixtures").glob("*")] if path.is_file()}
+    block = b"\n<!--mdp-data 1\nfile path=\"a.txt\" size=5 sha256=2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824 encoding=base64\naGVsbG8=\nend\n-->\n"
+    documents |= {
+        "empty.mdp": b"", "text-after.mdp": b"[a](mdp:a.txt)\n" + block + b"Added.\n",
+        "conflict.mdp": b"[a](mdp:a.txt)\n" + block.replace(b"file ", b"<<<<<<< HEAD\nfile ").replace(b"end\n", b"end\n=======\n>>>>>>> other\n"),
+        "colour.mdp": f"a <!--mdp color=red size=2-->b\r\n\r\n- {chr(233)}{chr(0x1F600)}<!--/mdp-->\r\n".encode(), "newer.mdp": b"<!--mdp-type mdp=9-->\n\nHi",
+        "drawing.mdp": b"```mdp-svg name=a width=5\n<svg/>\n```\n"}
+    for name, source in documents.items():
+        try:
+            source.decode()
+        except UnicodeDecodeError:
+            continue
+        name = name.replace(" ", "-")
+        file, out = folder / "document.mdp", folder / "document.md"
+        file.write_bytes(source)
+        subprocess.run([converter, file, "-o", out, "--force"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        native[name] = {"source": source, "result": out.read_bytes()}
+
+
+if converter:
+    with tempfile.TemporaryDirectory() as made:
+        convert_all(pathlib.Path(made))
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
 
@@ -31,6 +62,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/leaks":
             body = "\n".join(leaks).encode()
             self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        if self.path.startswith("/native/"):
+            kind, _, name = self.path[len("/native/"):].partition("/")
+            body = native[name][kind] if name else json.dumps(list(native)).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             return self.wfile.write(body)

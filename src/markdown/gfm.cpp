@@ -105,6 +105,55 @@ void AddCodeSpans(std::string_view text, Range region, std::vector<Range>& out) 
     }
 }
 
+// Closes our spans at the end of each block and opens them again in the next.
+void CarrySpans(cmark_node* document) {
+    constexpr std::size_t kMostCarried = 8; // The innermost; more would only grow the page.
+    struct Place {
+        cmark_node* block;
+        std::vector<std::string> before;
+        std::size_t unclosed;
+    };
+    std::vector<Place> places;
+    std::vector<std::string> open;
+    const std::unique_ptr<cmark_iter, IterDeleter> iter(cmark_iter_new(document));
+    cmark_event_type event;
+    while ((event = cmark_iter_next(iter.get())) != CMARK_EVENT_DONE) {
+        cmark_node* node = cmark_iter_get_node(iter.get());
+        const cmark_node_type type = cmark_node_get_type(node);
+        if (type == CMARK_NODE_HTML_INLINE && event == CMARK_EVENT_ENTER) {
+            const char* literal = cmark_node_get_literal(node);
+            const std::string_view tag = literal ? literal : "";
+            if (tag.starts_with(kSpanOpens)) open.emplace_back(tag);
+            else if (tag == kSpanCloses && !open.empty()) open.pop_back();
+        } else if (type == CMARK_NODE_PARAGRAPH || type == CMARK_NODE_HEADING || std::string_view(cmark_node_get_type_string(node)) == "table_cell") {
+            if (event == CMARK_EVENT_ENTER) {
+                if (!open.empty() && cmark_node_first_child(node)) places.push_back({node, {open.end() - static_cast<std::ptrdiff_t>(std::min(open.size(), kMostCarried)), open.end()}, 0});
+            } else if (!open.empty()) {
+                if (places.empty() || places.back().block != node) places.push_back({node, {}, 0});
+                places.back().unclosed = std::min(open.size(), kMostCarried);
+            }
+        }
+    }
+    const auto make = [](std::string_view tag) {
+        cmark_node* made = cmark_node_new(CMARK_NODE_HTML_INLINE);
+        if (!made || !cmark_node_set_literal(made, std::string(tag).c_str())) throw std::bad_alloc();
+        return made;
+    };
+    const auto put = [](cmark_node* made, bool done) {
+        if (!done) cmark_node_free(made);
+    };
+    for (const Place& place : places) {
+        for (auto tag = place.before.rbegin(); tag != place.before.rend(); ++tag) {
+            cmark_node* made = make(*tag);
+            put(made, cmark_node_prepend_child(place.block, made) != 0);
+        }
+        for (std::size_t i = 0; i < place.unclosed; ++i) {
+            cmark_node* made = make(kSpanCloses);
+            put(made, cmark_node_append_child(place.block, made) != 0);
+        }
+    }
+}
+
 } // namespace
 
 bool CodeMap::IsCode(std::size_t offset) const {
@@ -158,6 +207,7 @@ CodeMap MapCode(std::string_view text) {
 
 std::string RenderUnsafeHtml(std::string_view text) {
     const Parsed parsed = Parse(text);
+    if (text.find(kSpanOpens) != std::string_view::npos) CarrySpans(parsed.document.get());
     struct Free {
         void operator()(char* p) const { std::free(p); }
     };

@@ -24,6 +24,7 @@
 - **New README** with animated panels, pictures of the real app and an honest table of what is tested. `tools/make_readme_art.py` draws the panels.
 - **A guide** (`docs/GUIDE.md`) to every feature and shortcut, an index of all docs, a map of the code, and notes for the folders that had none. Outdated notes corrected.
 - The MDP format and the editor have separate version numbers. Help > About shows both, and `docs/MDP_FORMAT.md` lists the format's.
+- **Every `.mdp` says which version of MDP it is written in**, on its first line. MD++ adds it when saving, formatting leaves it alone, and a document newer than the program knows is shown with a warning.
 - MDP's full name is **Markdown Plus**. The README has a "What is an .mdp file?" section that builds one a click at a time.
 - `LICENSE` now lists Isotherm Sans.
 - `docs/DECISIONS.md` added: tracked record of the decisions locked on 2026-12-22 for the core app and MDP. Listing a decision there does not mean it is implemented.
@@ -83,7 +84,6 @@
 
 **Known limits**
 - In Edit mode, very dark text colours without a highlight look faint in the dark theme when the window is very see-through.
-- Large documents render slowly: a very dense 1 MB test file took 1.8 s from launch and a 10 MB one 12.4 s, mostly page layout. Showing them in chunks is still to do.
 - Programming languages are not coloured in the editor yet. Maths and Mermaid show as text.
 - Nested tables, RTF pictures and page layout, and wiki templates are not converted; templates are kept as their source.
 
@@ -93,6 +93,15 @@
 - Plain `.mdp` rendering on GitHub: mapping the extension to Markdown in `.gitattributes` does not work. In 19 public files doing this with other extensions, GitHub left the Markdown unconverted.
 
 **Fixed**
+- **Text added after the packed files no longer breaks them.** It is part of the document now, and MD++ puts the packed files last again when it next writes them. Git conflict marks, a file packed twice and a cut-off record no longer cost the other files either.
+- **Colour and size carry on** through following paragraphs, headings, list items and table cells until the closing mark. They used to stop at the first paragraph without a word.
+- **One damaged byte could cost most of a document's history.** Only the versions up to the next whole text are skipped now, whole texts are written more often, and a copy of the damaged log is kept. Tested by damaging a log of 1,000 edits in 400 places.
+- A history log written by a newer MD++ is left alone. An older one used to overwrite its start.
+- **Renaming or moving a file outside MD++ keeps its history**, on the same drive.
+- **Redo brings an AI's text back marked as the AI's**, so Undo all finds it.
+- **A paused AI can no longer read, save or export the document.** Pause used to stop only its edits.
+- BBCode export writes text sizes on the 1 to 7 scale that forums use, and lists what it drops: picture descriptions, code languages, and pictures and links that need a full web address. MediaWiki, plain text and RTF had quiet losses too.
+- A long plain text file could keep one processor core busy after a jump into the middle of it.
 - In Edit mode, words on a coloured highlight could be unreadable, or cut holes in the glass. They now always stand out, and a highlight too dark for the light theme is shown lighter. The file is not changed.
 - Switching to View a second time could show the editor's text through the page.
 - `Ctrl+Z`, `Y`, `X`, `C`, `V` and `A` did nothing in Edit mode. `Ctrl+Shift+Z` now also redoes.
@@ -104,5 +113,7 @@
 - The README's example viewer link assumed a branch called `main`, so it failed for repositories that use `master`. It is now a real link that opens the viewer, and uses `HEAD`, which works for both.
 
 **Changed**
+- **Pictures from the web wait for you**, in the app and on the web page, because loading one tells its website that you opened the document. Press Show pictures, or turn on View > Always Load Pictures from the Web. READMEs with badges look barer until then.
+- Long documents are laid out as you scroll instead of all at once: a dense 1 MB one shows 0.85 s after launch instead of 1.7 s, a 15 MB one 7.5 s instead of 17 s.
 - The MDP format and renderer are now MIT-licensed so any site or app can adopt them. The MD++ app stays source-available with no commercial charge.
 - `cmark-gfm` is now configured as a static library only; MD++ never ships its DLL.

@@ -17,6 +17,9 @@ const std::map<std::string, std::string, std::less<>> kSimple = {
     {"code", "pre"}, {"noparse", ""}, {"icode", "code"}, {"img", "img"}, {"hr", "hr"}, {"heading", "h2"}, {"plain", ""},
 };
 
+// 1 to 7 are the old HTML sizes, and what most forums, Nexus Mods too, understand.
+constexpr int kForumSizes[] = {10, 13, 16, 18, 24, 32, 48};
+
 constexpr std::size_t kMaxTagLength = 2000; // Also keeps "[b[b[b" from taking quadratic time.
 
 struct Tag {
@@ -69,11 +72,10 @@ Node Make(const Tag& tag) {
     else if (tag.name == "highlight") node.Set("style", "background-color:" + (value.empty() ? "yellow" : value));
     else if (tag.name == "font") node.Set("style", "font-family:" + value);
     else if (tag.name == "size") {
-        // 1 to 7 are the old HTML sizes; phpBB uses percentages; others pixels.
-        constexpr const char* kSizes[] = {"10px", "13px", "16px", "18px", "24px", "32px", "48px"};
+        // phpBB uses percentages; others pixels.
         const int number = std::atoi(value.c_str());
         const bool plain = value.find_first_not_of("0123456789") == std::string::npos;
-        node.Set("style", "font-size:" + (plain && number >= 1 && number <= 7 ? std::string(kSizes[number - 1])
+        node.Set("style", "font-size:" + (plain && number >= 1 && number <= 7 ? std::to_string(kForumSizes[number - 1]) + "px"
                                           : plain && number >= 50 ? value + "%" : plain ? value + "px" : value));
     } else if (tag.name == "url") node.Set("href", value);
     else if (tag.name == "email") node.Set("href", value.empty() ? value : "mailto:" + value);
@@ -134,6 +136,7 @@ private:
         if (tag == "pre") {
             std::string code = PlainText(node);
             while (code.ends_with('\n')) code.pop_back();
+            ReportCode(node, report_);
             return "[code]\n" + code + "\n[/code]";
         }
         if (tag == "blockquote") return "[quote]\n" + Blocks(node.children) + "\n[/quote]";
@@ -183,6 +186,8 @@ private:
             return;
         }
         if (node.Is("img")) {
+            ReportAddress(node.Attribute("src"), true, report_);
+            if (!Trim(node.Attribute("alt")).empty()) report_.Add("descriptions of pictures were left out");
             out += "[img]" + std::string(node.Attribute("src")) + "[/img]";
             return;
         }
@@ -212,14 +217,20 @@ private:
             return;
         }
         if (node.Is("a") && !node.Attribute("href").empty()) {
+            ReportAddress(node.Attribute("href"), false, report_);
             out += "[url=" + std::string(node.Attribute("href")) + "]" + inner + "[/url]";
             return;
         }
         std::string open, close;
         const auto style = [&](const char* property, const std::string& name, bool number) {
             std::string value = StyleValue(node, property);
-            if (number) value = value.empty() ? value : std::to_string(std::atoi(value.c_str()));
             if (value.empty()) return;
+            if (number) {
+                const double given = std::atof(value.c_str()), pixels = value.ends_with("pt") ? given * 4 / 3 : value.ends_with("em") ? given * 16 : value.ends_with('%') ? given * 0.16 : given;
+                const auto nearest = std::ranges::min_element(kForumSizes, {}, [&](int each) { return std::abs(each - pixels); });
+                value = std::to_string(nearest - std::begin(kForumSizes) + 1);
+                if (*nearest != pixels) report_.Add("text sizes became the nearest of the seven that forums have");
+            }
             open += "[" + name + "=" + value + "]";
             close = "[/" + name + "]" + close;
         };

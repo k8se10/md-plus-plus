@@ -9,6 +9,8 @@
 // uses more of HTML (styles, forms, SVG, scripts...) is shown whole in a sealed
 // frame, which cannot reach this page, its storage or its cookies. Its scripts run
 // only if you pass { scripts: true }, and then nothing loads from the network.
+// Pictures from other sites wait for { pictures: true }: loading one tells its site
+// that the document was opened. hasWebPictures in the result says there are some.
 // Needs mdp-core.js, and mdp-frame.html and mdp-frame-run.html for full HTML.
 import loadCore from "./mdp-core.js";
 
@@ -33,6 +35,24 @@ const ALERTS = { NOTE: "Note", TIP: "Tip", IMPORTANT: "Important", WARNING: "War
 let corePromise;
 const core = () => (corePromise ??= loadCore());
 
+// Whether an address is a picture or the like on another site than the document's.
+function elsewhere(value, baseUrl) {
+  const url = URL.parse(value, baseUrl ?? document.baseURI);
+  return Boolean(url) && /^https?:$/.test(url.protocol) && url.origin !== URL.parse(baseUrl ?? document.baseURI)?.origin;
+}
+
+function usesWebPictures(whole, baseUrl) {
+  const names = ["src", "srcset", "poster", "background", "href", "xlink:href"];
+  for (const element of whole.querySelectorAll("img,source,video,audio,track,input,image,feImage,use,[background],[poster]")) {
+    for (const name of names) {
+      const value = element.getAttribute(name);
+      if (value && !value.startsWith(ASSET) && value.split(name === "srcset" ? "," : "\n").some((each) => elsewhere(each.trim().split(/\s/)[0], baseUrl))) return true;
+    }
+  }
+  const styles = [...whole.querySelectorAll("style")].map((each) => each.textContent).concat([...whole.querySelectorAll("[style]")].map((each) => each.getAttribute("style")));
+  return styles.some((css) => [...css.matchAll(/url\(\s*["']?([^"')]+)/gi)].some((match) => elsewhere(match[1].trim(), baseUrl)));
+}
+
 function open(c, text, styled) {
   const bytes = new TextEncoder().encode(text);
   const at = c._malloc(bytes.length + 1);
@@ -52,6 +72,7 @@ function open(c, text, styled) {
     markdown: string(c._mdp_markdown(), c._mdp_markdown_size()),
     type: string(c._mdp_type(), c._mdp_type_size()),
     language: string(c._mdp_language(), c._mdp_language_size()),
+    version: c._mdp_version(),
     assets,
     simplified: notes.filter((n) => n[0] === "S").map((n) => n.slice(1)),
     warnings: notes.filter((n) => n[0] === "W").map((n) => n.slice(1)),
@@ -65,9 +86,11 @@ export async function convertMdp(text) {
 }
 
 /**
- * Renders .mdp or Markdown text to a safe DocumentFragment.
+ * Renders .mdp or Markdown text to a safe DocumentFragment. The result also has
+ * type and version, as the document states them (version 0: it does not).
  * baseUrl resolves relative links and images. Call dispose() once the fragment
- * is no longer shown, to release its embedded files.
+ * is no longer shown, to release its embedded files. pictures: true loads pictures
+ * from other sites too; ask the reader first.
  *
  * For a document in a sealed frame the result also has framed: true, hasScripts,
  * and send(), and these options apply:
@@ -78,14 +101,14 @@ export async function convertMdp(text) {
  *               a new tab, after a question if scripts are running
  */
 export async function renderMdp(text, options = {}) {
-  const { baseUrl } = options;
-  const { html, assets, simplified, warnings, language } = open(await core(), text, true);
+  const { baseUrl, pictures = false } = options;
+  const { html, assets, simplified, warnings, language, type, version } = open(await core(), text, true);
   if (language === "html") return renderHtml(text, options); // The file is a page itself.
   const whole = new DOMParser().parseFromString(html, "text/html"); // Inert: nothing in it runs or loads.
   if (needsFrame(whole)) {
     addAlerts(whole.body);
     addHeadingIds(whole.body, "");
-    return { ...await sealed(whole, assets, options, false), simplified, warnings };
+    return { ...await sealed(whole, assets, options, false), simplified, warnings, type, version };
   }
   const urls = [];
   const assetUrl = (path, asImage) => {
@@ -101,10 +124,12 @@ export async function renderMdp(text, options = {}) {
   };
   const source = whole.body;
   const fragment = document.createDocumentFragment();
-  copyChildren(source, fragment, { assetUrl, baseUrl });
+  const context = { assetUrl, baseUrl, pictures, hasWebPictures: false };
+  copyChildren(source, fragment, context);
   addAlerts(fragment);
   addHeadingIds(fragment);
-  return { fragment, simplified, warnings, dispose: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
+  divide(fragment);
+  return { fragment, hasWebPictures: context.hasWebPictures, simplified, warnings, type, version, dispose: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
 }
 
 /** Shows an HTML file in the same sealed frame. Options and result as above. */
@@ -132,10 +157,13 @@ const hasScripts = (whole) => whole.querySelector("script") !== null || [...whol
 let stylePromise;
 const documentStyle = () => (stylePromise ??= fetch(new URL("viewer.css", import.meta.url)).then((r) => (r.ok ? r.text() : ""), () => ""));
 
-async function sealed(whole, assets, { baseUrl, frames, clear = false, scripts = false, position = 0, onPosition, onLink }, page) {
+async function sealed(whole, assets, { baseUrl, frames, clear = false, scripts = false, pictures = false, position = 0, onPosition, onLink }, page) {
   const active = hasScripts(whole), run = scripts && active;
   // A page that brings its own looks keeps them.
   const css = page && whole.querySelector("style,[style],body[bgcolor]") ? "" : await documentStyle() + (clear ? "body{background:none}" : ""); // clear: show what is behind the frame.
+  // Without pictures from other sites, the document's own site is still fine.
+  const site = /^https?:/.test(baseUrl ?? "") ? " " + new URL(baseUrl).origin : "";
+  const load = pictures || run ? "" : "data: blob:" + site;
   const frame = document.createElement("iframe");
   frame.className = "mdp-frame";
   frame.title = "Document";
@@ -163,12 +191,12 @@ async function sealed(whole, assets, { baseUrl, frames, clear = false, scripts =
     const files = new Map([...assets].map(([path, bytes]) => [path, { bytes, type: IMAGE_TYPES[path.split(".").pop().toLowerCase()] ?? "application/octet-stream" }]));
     const html = page ? whole.documentElement.outerHTML : "<head>" + whole.head.innerHTML + "</head><body>" + whole.body.innerHTML + "</body>";
     // Its origin is opaque, so no narrower target exists.
-    frame.contentWindow.postMessage({ run, html, css, base: baseUrl, assets: files, page, position }, "*", [port2]);
+    frame.contentWindow.postMessage({ run, load, html, css, base: baseUrl, assets: files, page, position }, "*", [port2]);
   }, { once: true });
   const fragment = document.createDocumentFragment();
   fragment.append(frame);
   return {
-    fragment, framed: true, hasScripts: active,
+    fragment, framed: true, hasScripts: active, hasWebPictures: usesWebPictures(whole, baseUrl),
     send: (message) => port.postMessage(message),
     selection: () => new Promise((done) => { selections.push(done); port.postMessage({ selection: true }); }),
     dispose: () => port.close(),
@@ -204,7 +232,8 @@ function copyChildren(from, to, context) {
   }
 }
 
-function copyElement(node, tag, { assetUrl, baseUrl }) {
+function copyElement(node, tag, context) {
+  const { assetUrl, baseUrl } = context;
   const copy = document.createElement(tag);
   if (!node.hasAttributes()) return copy; // Most elements; keeps large documents fast.
   for (const { name, value } of node.attributes) {
@@ -228,6 +257,10 @@ function copyElement(node, tag, { assetUrl, baseUrl }) {
     }
     try {
       const url = new URL(value, baseUrl ?? document.baseURI);
+      if (asImage && elsewhere(value, baseUrl)) {
+        context.hasWebPictures = true;
+        if (!context.pictures) return null;
+      }
       return ["https:", "http:", ...(asImage ? [] : ["mailto:"])].includes(url.protocol) ? url.href : null;
     } catch {
       return null;
@@ -254,6 +287,40 @@ function copyElement(node, tag, { assetUrl, baseUrl }) {
     if (url) copy.srcset = url;
   }
   return copy;
+}
+
+// A browser lays out all of a long document before it shows any. In parts, it lays
+// out what is on screen, and the rest as it comes into view.
+function divide(fragment) {
+  const ENOUGH = 300, PART = 60;
+  if (fragment.childElementCount < ENOUGH) return;
+  const children = [...fragment.childNodes];
+  for (let i = 0; i < children.length;) {
+    const part = document.createElement("div");
+    part.className = "mdp-part";
+    let height = 0;
+    const end = Math.min(i + PART, children.length);
+    for (; i < end; i++) {
+      height += guessHeight(children[i]);
+      part.append(children[i]);
+    }
+    part.style.contentVisibility = "auto";
+    part.style.containIntrinsicSize = "auto " + Math.round(height) + "px";
+    fragment.append(part);
+  }
+}
+
+// Only until the part has been seen: good enough for the scroll bar.
+function guessHeight(node) {
+  const words = node.nodeType === Node.ELEMENT_NODE ? node.textContent.length : 0;
+  switch (node.localName) {
+    case undefined: return 0;
+    case "table": return node.rows.length * 37 + 16;
+    case "pre": return node.textContent.split("\n").length * 20 + 48;
+    case "ul": case "ol": return node.querySelectorAll("li").length * 24 + Math.floor(words / 110) * 24 + 16;
+    case "hr": return 50;
+    default: return (/^h[1-6]$/.test(node.localName) ? 50 : 16) + Math.max(1, Math.ceil(words / 110)) * 24;
+  }
 }
 
 function addAlerts(root) {

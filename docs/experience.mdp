@@ -1,4 +1,4 @@
-<!--mdp-type mixed-->
+<!--mdp-type mixed mdp=1-->
 <style>
 :root { color-scheme: dark; --x-ink: #e8f0fb; --x-soft: #a9bad3; --x-glass: rgb(148 190 255 / .09); --x-edge: rgb(170 205 255 / .22); --x-blue: #4aa8ff; --x-cyan: #3fd8e6; }
 body { background: radial-gradient(60rem 40rem at 85% -5%, #0b4f9c88, transparent), radial-gradient(50rem 40rem at 0% 45%, #0a5f7a66, transparent), #050b18; background-repeat: no-repeat; background-attachment: fixed; color: var(--x-ink); }
@@ -403,7 +403,7 @@ hour,speed_km_s
 An `.mdp` can be a working file in another language. This one is a real settings file: programs read the settings, people read the manual in its comments.
 
 ```ini
-; <!--mdp-type config lang=ini-->
+; <!--mdp-type config lang=ini mdp=1-->
 ; # Observatory
 ;
 ; Restart the dome after **any** change.

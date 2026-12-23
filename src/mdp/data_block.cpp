@@ -11,6 +11,7 @@ namespace mdpp::mdp {
 namespace {
 
 constexpr std::string_view kHeader = "<!--mdp-data ";
+constexpr std::string_view kBase64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/= \t";
 constexpr std::string_view kSupportedVersion = "1"; // Of the block's own layout, not of the format or the app.
 
 bool IsSpace(char c) { return c == ' ' || c == '\t'; }
@@ -70,69 +71,161 @@ private:
     std::size_t padding_ = 0;
 };
 
-void ReadRecords(std::string_view rest, SplitDocument& result) {
-    std::set<std::string> seen;
-    while (!rest.empty()) {
-        const std::string_view header = Trim(NextLine(rest));
-        if (header.empty()) continue;
+enum class Marker { None, Ours, Base, Theirs, End };
 
-        const std::size_t kindEnd = header.find(' ');
-        const std::string_view kind = header.substr(0, kindEnd);
-        const auto attributes =
-            ParseAttributes(kindEnd == std::string_view::npos ? std::string_view{} : header.substr(kindEnd));
-        const auto attribute = [&](const char* key) {
-            const auto it = attributes.find(key);
-            return it == attributes.end() ? std::string{} : it->second;
-        };
-
-        Base64Decoder decoder;
-        bool valid = true, ended = false;
-        while (!rest.empty()) {
-            const std::string_view line = NextLine(rest);
-            if (Trim(line) == "end") {
-                ended = true;
-                break;
-            }
-            valid = valid && decoder.Feed(line);
-        }
-
-        if (kind != "file") {
-            result.warnings.push_back("Skipped an unknown '" + std::string(kind.substr(0, 40)) +
-                                      "' record in the data block.");
-            continue;
-        }
-        const std::string path = attribute("path");
-        const auto skip = [&](const char* why) {
-            result.warnings.push_back("Skipped attachment '" + path + "': " + why);
-        };
-        if (!IsSafePath(path)) {
-            skip("its path is not allowed.");
-            continue;
-        }
-        if (attribute("encoding") != "base64") {
-            skip("its encoding is not supported.");
-            continue;
-        }
-        if (!ended || !valid || !decoder.Finish()) {
-            skip("its data is damaged or cut short.");
-            continue;
-        }
-        std::string bytes = decoder.Take();
-        if (attribute("size") != std::to_string(bytes.size())) {
-            skip("its size does not match.");
-            continue;
-        }
-        if (FoldCase(attribute("sha256")) != Sha256Hex(bytes)) {
-            skip("its checksum does not match.");
-            continue;
-        }
-        if (!seen.insert(FoldCase(path)).second) {
-            skip("another attachment already uses that path.");
-            continue;
-        }
-        result.attachments.push_back({path, std::move(bytes)});
-    }
+// The lines Git leaves where two versions of a file disagree.
+Marker MarkerOf(std::string_view line) {
+    const auto is = [&](std::string_view mark) { return line.starts_with(mark) && (line.size() == mark.size() || line[mark.size()] == ' '); };
+    return is("<<<<<<<") ? Marker::Ours : is("|||||||") ? Marker::Base : line == "=======" ? Marker::Theirs : is(">>>>>>>") ? Marker::End : Marker::None;
 }
+
+bool StartsFile(std::string_view line) { return line.starts_with("file ") && line.find("path=") != std::string_view::npos; }
+
+class RecordReader {
+public:
+    explicit RecordReader(SplitDocument& result) : result_(result) {}
+
+    // The lines between the block's header and its end.
+    void Read(std::string_view rest) {
+        while (!rest.empty()) {
+            const std::string_view header = Trim(NextLine(rest));
+            if (header.empty() || MarkerOf(header) != Marker::None) continue;
+
+            const std::size_t kindEnd = header.find(' ');
+            const std::string_view kind = header.substr(0, kindEnd);
+            const auto attributes = ParseAttributes(kindEnd == std::string_view::npos ? std::string_view{} : header.substr(kindEnd));
+            const auto attribute = [&](const char* key) {
+                const auto it = attributes.find(key);
+                return it == attributes.end() ? std::string{} : it->second;
+            };
+
+            Base64Decoder decoder;
+            bool valid = true, ended = false;
+            while (!rest.empty()) {
+                std::string_view after = rest;
+                const std::string_view line = NextLine(after);
+                if (StartsFile(line)) break; // The end of this one is missing; the next is still whole.
+                rest = after;
+                if (Trim(line) == "end") {
+                    ended = true;
+                    break;
+                }
+                valid = valid && decoder.Feed(line);
+            }
+            if (kind != "file") {
+                result_.warnings.push_back("Skipped an unknown '" + std::string(kind.substr(0, 40)) + "' record in the data block.");
+                continue;
+            }
+            Add(attribute("path"), attribute("encoding"), attribute("size"), attribute("sha256"), ended && valid && decoder.Finish(), decoder);
+        }
+    }
+
+private:
+    void Add(const std::string& path, const std::string& encoding, const std::string& size, const std::string& sum, bool whole, Base64Decoder& decoder) {
+        const auto skip = [&](const char* why) { result_.warnings.push_back("Skipped attachment '" + path + "': " + why); };
+        if (!IsSafePath(path)) return skip("its path is not allowed.");
+        if (encoding != "base64") return skip("its encoding is not supported.");
+        if (!whole) return skip("its data is damaged or cut short.");
+        std::string bytes = decoder.Take();
+        if (size != std::to_string(bytes.size())) return skip("its size does not match.");
+        if (FoldCase(sum) != Sha256Hex(bytes)) return skip("its checksum does not match.");
+        const auto [place, isNew] = seen_.emplace(FoldCase(path), result_.attachments.size());
+        if (isNew) result_.attachments.push_back({path, std::move(bytes)});
+        else if (result_.attachments[place->second].bytes != bytes) skip("a different attachment already uses that path, and the first was kept.");
+    }
+
+    SplitDocument& result_;
+    std::map<std::string, std::size_t> seen_;
+};
+
+// Where the lines after a block's header stop belonging to it.
+struct Extent {
+    std::size_t records = 0; // The end of its records,
+    std::size_t end = 0;     // and of the block, closing line included.
+    bool closed = false;
+    bool conflict = false;
+};
+
+Extent Measure(std::string_view source, std::size_t begin, std::size_t lastClose) {
+    Extent out;
+    bool inConflict = false, closedInside = false, inRecord = false;
+    std::string_view rest = source.substr(begin);
+    std::size_t at = begin;
+    while (!rest.empty()) {
+        const std::string_view raw = NextLine(rest), line = Trim(raw);
+        const std::size_t next = source.size() - rest.size();
+        if (raw.starts_with(kHeader) && !inConflict) break; // Another block; this one was cut short.
+        const Marker marker = MarkerOf(raw);
+        if (marker == Marker::Ours) out.conflict = inConflict = true;
+        if (marker == Marker::Theirs && !inConflict) { // The conflict began above the block.
+            out.conflict = true;
+            break;
+        }
+        if (marker == Marker::End) {
+            out.conflict = true;
+            inConflict = false;
+            if (closedInside) return {next, next, true, true};
+        }
+        if (raw.starts_with("-->") && line == "-->") {
+            if (!inConflict) return {at, next, true, out.conflict};
+            closedInside = true;
+        }
+        if (marker == Marker::None) {
+            // Without an end, what does not look like a record is the document again.
+            const bool belongs = line.empty() || StartsFile(line) || line == "end" || line == "-->" || line.find_first_not_of(kBase64) == std::string_view::npos;
+            if (!belongs && at > lastClose) break;
+            // One word in a paragraph of its own is no data either.
+            if (at > lastClose && !line.empty() && !inRecord && !StartsFile(line) && line != "end") break;
+            inRecord = StartsFile(line) || (inRecord && line != "end");
+        }
+        at = next;
+    }
+    out.records = out.end = at;
+    return out;
+}
+
+// One side of every conflict: 0 the first, 1 the second. The common ancestor that
+// some tools add is in neither.
+std::string Side(std::string_view records, int side) {
+    std::string out;
+    Marker in = Marker::None;
+    while (!records.empty()) {
+        const std::string_view line = NextLine(records);
+        const Marker marker = MarkerOf(line);
+        if (marker != Marker::None) in = marker == Marker::End ? Marker::None : marker;
+        else if (line != "-->" && (in == Marker::None || (in == Marker::Ours && side == 0) || (in == Marker::Theirs && side == 1))) (out += line) += '\n';
+    }
+    return out;
+}
+
+// Which lines are inside ``` or ~~~, where a data block is only an example.
+class Fences {
+public:
+    explicit Fences(std::string_view text) : text_(text) {}
+    bool Around(std::size_t offset) { // Offsets must rise from call to call.
+        while (at_ < offset) {
+            std::string_view rest = text_.substr(at_);
+            const std::string_view line = NextLine(rest);
+            at_ = text_.size() - rest.size();
+            const std::size_t indent = std::min(line.find_first_not_of(' '), line.size());
+            if (indent > 3 || indent == line.size() || (line[indent] != '`' && line[indent] != '~')) continue;
+            const char mark = line[indent];
+            const std::size_t length = std::min(line.find_first_not_of(mark, indent), line.size()) - indent;
+            const std::string_view after = line.substr(indent + length);
+            if (open_ == 0) {
+                if (length >= 3 && (mark == '~' || after.find('`') == std::string_view::npos)) open_ = length, mark_ = mark;
+            } else if (mark == mark_ && length >= open_ && Trim(after).empty()) {
+                open_ = 0;
+            }
+        }
+        return open_ != 0;
+    }
+
+private:
+    std::string_view text_;
+    std::size_t at_ = 0, open_ = 0;
+    char mark_ = 0;
+};
 
 } // namespace
 
@@ -228,34 +321,63 @@ std::string WriteDataBlock(const std::vector<Attachment>& attachments) {
 SplitDocument SplitDataBlock(std::string_view source) {
     SplitDocument result;
     result.body = source;
+    const auto atLineStart = [&](std::size_t at) { return at == 0 || source[at - 1] == '\n' || source[at - 1] == '\r'; };
+    std::size_t at = source.find(kHeader);
+    if (at == std::string_view::npos) return result;
 
-    // The block is last, so look for the last header at the start of a line.
-    std::size_t start = source.rfind(kHeader);
-    while (start != std::string_view::npos && start != 0 && source[start - 1] != '\n' && source[start - 1] != '\r') {
-        start = source.rfind(kHeader, start - 1);
+    std::size_t lastClose = source.rfind("-->");
+    while (lastClose != std::string_view::npos && (!atLineStart(lastClose) || !Trim(source.substr(lastClose + 3, source.find('\n', lastClose) - lastClose - 3)).empty())) {
+        lastClose = lastClose == 0 ? std::string_view::npos : source.rfind("-->", lastClose - 1);
     }
-    if (start == std::string_view::npos) return result;
+    const std::size_t close = lastClose == std::string_view::npos ? 0 : lastClose;
 
-    std::string_view rest = source.substr(start);
-    const std::string_view version = Trim(NextLine(rest).substr(kHeader.size()));
-
-    const std::string_view trimmed = Trim(rest);
-    const bool closed = trimmed == "-->" || trimmed.ends_with("\n-->");
-    if (closed) {
-        rest = rest.substr(0, rest.rfind("-->"));
-        if (rest.find("-->") != std::string_view::npos) return result; // Ordinary text follows a comment.
-    } else if (!rest.starts_with("file ") || rest.find("-->") != std::string_view::npos) {
-        return result; // Text that merely mentions the header.
+    RecordReader reader(result);
+    Fences fences(source);
+    std::size_t kept = std::string_view::npos; // Where the text after the last block begins.
+    bool conflict = false;
+    const auto keep = [&](std::size_t end) {
+        if (kept == std::string_view::npos || Trim(source.substr(kept, end - kept)).empty()) return;
+        std::string_view text = source.substr(kept, end - kept);
+        while (!text.empty() && (text.front() == '\n' || text.front() == '\r')) text.remove_prefix(1);
+        if (!result.after.empty()) result.after += '\n';
+        result.after += text;
+    };
+    for (; at != std::string_view::npos; at = source.find(kHeader, at)) {
+        std::string_view rest = source.substr(at);
+        const std::string_view header = NextLine(rest);
+        const std::size_t begin = source.size() - rest.size();
+        if (!atLineStart(at) || header.find("-->") != std::string_view::npos) {
+            at += kHeader.size();
+            continue;
+        }
+        const std::string_view version = Trim(header.substr(kHeader.size()));
+        const Extent extent = Measure(source, begin, close);
+        const bool last = Trim(source.substr(extent.end)).empty();
+        std::string_view look = rest;
+        const std::string_view first = NextLine(look);
+        const bool records = StartsFile(first) || MarkerOf(first) != Marker::None || (extent.closed && version != kSupportedVersion);
+        // A mention of the header, or an example of a block, is text.
+        if (!(extent.closed && last) && (!records || (!last && fences.Around(at)))) {
+            at = begin;
+            continue;
+        }
+        if (kept == std::string_view::npos) result.body = source.substr(0, at);
+        else keep(at);
+        kept = extent.end;
+        at = std::max(extent.end, begin);
+        conflict = conflict || extent.conflict;
+        if (!extent.closed && !extent.conflict) result.warnings.push_back("The data block is cut short; recovered what was readable.");
+        if (version != kSupportedVersion) {
+            result.warnings.push_back("The data block uses version '" + std::string(version.substr(0, 40)) +
+                                      "', which this version cannot read. Attachments were not extracted.");
+            continue;
+        }
+        const std::string_view lines = source.substr(begin, extent.records - begin);
+        if (!extent.conflict) reader.Read(lines);
+        else for (const int side : {0, 1}) reader.Read(Side(lines, side));
     }
-
-    result.body = source.substr(0, start);
-    if (!closed) result.warnings.push_back("The data block is cut short; recovered what was readable.");
-    if (version != kSupportedVersion) {
-        result.warnings.push_back("The data block uses version '" + std::string(version.substr(0, 40)) +
-                                  "', which this version cannot read. Attachments were not extracted.");
-        return result;
-    }
-    ReadRecords(rest, result);
+    if (conflict) result.warnings.push_back("The packed files hold an unresolved Git conflict; the files of both sides were read.");
+    keep(source.size());
     return result;
 }
 

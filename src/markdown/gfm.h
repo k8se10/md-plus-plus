@@ -32,6 +32,10 @@ struct CodeMap {
 // `text` must not start with a byte order mark.
 CodeMap MapCode(std::string_view text);
 
+// A span written with these two goes on through every paragraph, list item and table
+// cell up to its end, where HTML would stop it at the first.
+constexpr std::string_view kSpanOpens = "<span data-mdp ", kSpanCloses = "</span >";
+
 // Renders GFM to HTML. Raw HTML in the document passes through, so the caller
 // MUST sanitise the result before showing it.
 std::string RenderUnsafeHtml(std::string_view text);

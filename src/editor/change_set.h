@@ -19,9 +19,11 @@ class ChangeSet {
 public:
     // The AI replaces [begin, end) of text with "inserted" bytes. Call before it happens.
     void AiEdit(std::string_view text, std::size_t begin, std::size_t end, std::size_t inserted);
-    // Someone else removed bytes at an offset, or inserted text there. undoing: by Undo.
-    void Removed(std::size_t at, std::size_t length);
-    void Inserted(std::size_t at, std::string_view text, bool undoing);
+    // Someone else removed bytes at an offset, or inserted text there. last: the last
+    // step of one Undo or Redo. A Redo brings back what the Undo took away.
+    enum class By { Typing, Undo, Redo };
+    void Removed(std::size_t at, std::size_t length, By by = By::Typing, bool last = true);
+    void Inserted(std::size_t at, std::string_view text, By by = By::Typing, bool last = true);
 
     const std::vector<AiChange>& All() const { return changes_; } // In order, apart from each other.
     std::vector<AiChange> TakeAll();
@@ -30,7 +32,11 @@ public:
 
 private:
     void DropEmpty();
+    void Before(By by);
+    void After(By by, bool last);
     std::vector<AiChange> changes_;
+    std::vector<std::vector<AiChange>> undone_; // As it was before each Undo that can be done again.
+    bool within_ = false; // An Undo or Redo.
 };
 
 } // namespace mdpp::editor

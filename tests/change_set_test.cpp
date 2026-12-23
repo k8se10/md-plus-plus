@@ -34,7 +34,7 @@ struct Document {
     }
     void Type(std::size_t at, const std::string& typed) {
         text.insert(at, typed);
-        set.Inserted(at, typed, false);
+        set.Inserted(at, typed);
     }
     void Delete(std::size_t at, std::size_t length) {
         text.erase(at, length);
@@ -64,8 +64,43 @@ int main() {
     undone.Ai(2, 5, "new!");
     undone.Delete(2, 4);
     undone.text.insert(2, "old");
-    undone.set.Inserted(2, "old", true);
+    using By = ChangeSet::By;
+    undone.set.Inserted(2, "old", By::Undo);
     Check("undone by hand leaves nothing", undone.text == "a old z" && undone.set.All().empty());
+
+    // Ctrl+Z and Ctrl+Y as the editor reports them: the AI's work must come back marked.
+    Document redone{"a old z"};
+    redone.Ai(2, 5, "new!");
+    const auto undo = [&] {
+        redone.text.replace(2, 4, "old");
+        redone.set.Removed(2, 4, By::Undo, false);
+        redone.set.Inserted(2, "old", By::Undo, true);
+    };
+    const auto redo = [&] {
+        redone.text.replace(2, 3, "new!");
+        redone.set.Removed(2, 3, By::Redo, false);
+        redone.set.Inserted(2, "new!", By::Redo, true);
+    };
+    for (int i = 0; i < 3; ++i) {
+        undo();
+        Check("undo takes the mark away", redone.set.All().empty());
+        redo();
+        Check("redo brings it back", redone.set.All().size() == 1 && redone.set.All()[0].begin == 2 && redone.set.All()[0].end == 6 && UndoAll(redone.text, redone.set) == "a old z");
+    }
+    redone.Type(0, "me ");
+    redone.text.erase(0, 3);
+    redone.set.Removed(0, 3, By::Undo);
+    undo();
+    redo();
+    redone.text.insert(0, "me ");
+    redone.set.Inserted(0, "me ", By::Redo);
+    Check("several steps back and forth", UndoAll(redone.text, redone.set) == "me a old z");
+    redone.set.Clear();
+    redone.text.erase(0, 3);
+    redone.set.Removed(0, 3, By::Undo);
+    redone.text.insert(0, "me ");
+    redone.set.Inserted(0, "me ", By::Redo);
+    Check("what the user kept stays kept", redone.set.All().empty());
 
     std::mt19937 random(7);
     for (int round = 0; round < 20'000; ++round) {

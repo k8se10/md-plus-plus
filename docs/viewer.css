@@ -60,6 +60,11 @@ footer { max-width: 980px; margin: 0 auto; padding: 16px 32px 40px; color: var(-
   color: var(--muted); font-size: 13px; }
 @media (max-width: 700px) { main, #status, footer { padding-left: 16px; padding-right: 16px; } header { position: static; } }
 
+/* Long documents come in parts. Spaces between two parts as inside one. */
+.mdp-part > :last-child { margin-bottom: 0; }
+.mdp-part > :first-child:not(h1, h2, h3, h4, h5, h6) { margin-top: 16px; }
+.document > .mdp-part:first-child > :first-child { margin-top: 0; }
+
 /* A document that uses full HTML fills the space in a frame of its own. */
 .mdp-frame { display: block; width: 100%; height: 100%; min-height: 60vh; border: 0; }
 body.framed { display: flex; flex-direction: column; height: 100vh; }

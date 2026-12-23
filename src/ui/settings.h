@@ -23,6 +23,7 @@ public:
     bool session = true; // Bring back what was open, unsaved text included.
     bool guide = true; // The command deck.
     bool ai = false;   // AI applications may connect. Each document still needs its own yes.
+    bool pictures = false;     // Load pictures from the web without asking.
     bool updates = true;       // Look for a new version at each start.
     int tour = 0;              // The version whose walkthrough was shown.
     int skippedVersion = 0;    // The user does not want this one.

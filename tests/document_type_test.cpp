@@ -28,9 +28,29 @@ std::string Write(std::string text, const mdp::DocumentType& type, std::string_v
     return text.replace(edit.begin, edit.end - edit.begin, edit.text);
 }
 
+std::string State(std::string text, std::string_view eol = "\n") {
+    if (const auto edit = mdp::StateVersion(text, eol)) text.replace(edit->begin, edit->end - edit->begin, edit->text);
+    return text;
+}
+
 } // namespace
 
 int main() {
+    Equal("version", std::to_string(mdp::ReadDocumentType("<!--mdp-type webpage mdp=3-->\n").version), "3");
+    Equal("version without a type", Read("<!--mdp-type mdp=1-->\n") + std::to_string(mdp::ReadDocumentType("<!--mdp-type mdp=1-->\n").version), "/1");
+    for (const char* bad : {"0", "-1", "1x", "", "99999999999"}) Equal("not a version", std::to_string(mdp::ReadDocumentType(std::string("<!--mdp-type text mdp=") + bad + "-->\n").version), "0");
+    Equal("stated", State("# Hi\n"), "<!--mdp-type mdp=1-->\n\n# Hi\n");
+    Equal("stated in nothing", State(""), "<!--mdp-type mdp=1-->\n");
+    Equal("stated beside a type", State("<!--mdp-type webpage new=\"a b\" -->\n"), "<!--mdp-type webpage new=\"a b\" mdp=1 -->\n");
+    Equal("stated in a comment", State("; <!--mdp-type config lang=ini-->\r\n[a]\r\n", "\r\n"), "; <!--mdp-type config lang=ini mdp=1-->\r\n[a]\r\n");
+    Equal("stated despite an open quote", State("<!--mdp-type text a=\"b-->\n"), "<!--mdp-type text mdp=1 a=\"b-->\n");
+    for (const char* kept : {"<!--mdp-type text mdp=9-->\n", "<!--mdp-type text mdp=new-->\n", "<!--mdp-type mdp=1-->\n"}) Equal("a version is left alone", State(kept), kept);
+    Equal("a new type keeps the rest", Write("<!--mdp-type text mdp=2 new=x-->\n", {"webpage", "", 2}), "<!--mdp-type webpage mdp=2 new=\"x\"-->\n");
+    Equal("no type keeps the version", Write("<!--mdp-type text mdp=1-->\n\n# Hi\n", {"", "", 1}), "<!--mdp-type mdp=1-->\n\n# Hi\n");
+    Equal("the line is not in the text", convert::ConvertMdp("<!--mdp-type text mdp=1-->\n\n# Hi\n", {}).markdown, "# Hi\n");
+    const auto future = convert::ConvertMdp("<!--mdp-type mdp=9-->\n\n# Hi\n", {});
+    Equal("newer ones are read with a warning", future.markdown + std::to_string(future.warnings.size()), "# Hi\n1");
+    Equal("this one has none", std::to_string(convert::ConvertMdp("<!--mdp-type mdp=1-->\n\n# Hi\n", {}).warnings.size()), "0");
     Equal("plain", Read("<!--mdp-type webpage-->\n\n# Hi\n"), "webpage/");
     Equal("ini", Read("; <!--mdp-type config lang=ini-->\r\n[a]\r\n"), "config/ini");
     Equal("after #!", Read("#!/usr/bin/env python3\n# <!--mdp-type Script lang=Python-->\n"), "script/python");
@@ -59,16 +79,18 @@ int main() {
     Equal("batch", mdp::ToReadable("@echo off\nrem Hello\nremove\n", "bat"), "\n```bat\n@echo off\n```\n\nHello\n\n```bat\nremove\n```\n\n");
 
     const auto html = convert::ConvertMdp("; <!--mdp-type config lang=ini-->\n; <!--mdp color=red-->Red<!--/mdp-->\na=<!--mdp color=red-->1\n", {"x", convert::StyleMode::AsHtml});
-    Equal("styles work in comments only", html.markdown, "<span style=\"color:red;\">Red</span>\n\n```ini\na=<!--mdp color=red-->1\n```\n\n");
+    Equal("styles work in comments only", html.markdown, "<span data-mdp style=\"color:red;\">Red</span >\n\n```ini\na=<!--mdp color=red-->1\n```\n\n");
 
     std::mt19937 random(7);
-    const std::string parts[] = {"<!--mdp-type ", "-->", "lang=", "ini", "; ", "#", "\n", "\r", "\r\n", "```", "REM", " ", "\"", "\xEF\xBB\xBF", "//", "=", std::string(1, '\0')};
+    const std::string parts[] = {"<!--mdp-type ", "-->", "lang=", "ini", "; ", "#", "\n", "\r", "\r\n", "```", "REM", " ", "\"", "\xEF\xBB\xBF", "//", "=", "mdp=", "text", std::string(1, '\0')};
     for (int i = 0; i < 50000; ++i) {
         std::string text;
         for (unsigned n = random() % 14; n-- > 0;) text += parts[random() % std::size(parts)];
         for (const char* language : {"ini", "css", "bat", "html", "nothing"}) mdp::ToReadable(text, language);
         const mdp::DocumentType wanted{"config", "ini"};
         if (Read(Write(text, wanted)) != "config/ini") Equal("written lines are read back", text, "");
+        const std::string once = State(text);
+        if (State(once) != once) Equal("stated once", text, "");
         if (failures > 3) break;
     }
     std::puts(failures ? "" : "All passed");

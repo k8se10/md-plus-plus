@@ -24,6 +24,7 @@ user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR,
 ENUM = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 WM_CLOSE, WM_CHAR, WM_COMMAND, WM_SETTEXT, BM_SETCHECK = 0x10, 0x102, 0x111, 0xC, 0xF1
+REDO = 121
 NEW, SAVE, SAVE_ALL, UNDO, FIND, NEXT_TAB, TOGGLE_VIEW, HISTORY = 100, 102, 104, 120, 126, 155, 157, 200
 HISTORY_VERSIONS, HISTORY_PARTS, RESTORE_PART, RESTORE_ALL = 320, 321, 324, 325
 CLEAR_HISTORY, PACKED_FILES = 202, 111
@@ -51,7 +52,10 @@ def check(name, value):
 def wait(condition, seconds=10):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        value = condition()
+        try:
+            value = condition()
+        except PermissionError:  # A file that is being replaced this very moment.
+            value = None
         if value:
             return value
         time.sleep(0.02)
@@ -454,6 +458,23 @@ def history(exe, data, root, shots):
     app.send(box, WM_COMMAND, IDCANCEL)
     check("closes after history", app.close() == 0)
 
+    # Renamed outside MD++, a file keeps its history.
+    app = App(exe, data, [path])
+    check("loads before the rename", app.loaded("parts.md", 23))
+    app.command(TOGGLE_VIEW)
+    app.type("X")
+    app.command(SAVE)
+    app.close()
+    moved = root / "renamed parts.md"
+    path.rename(moved)
+    app = App(exe, data, [moved])
+    check("the renamed file loads", app.loaded("renamed parts.md", 24))
+    user32.PostMessageW(app.window, WM_COMMAND, HISTORY, 0)
+    box = wait(lambda: app.find("#32770"))
+    check("with its versions", app.send(user32.GetDlgItem(box, HISTORY_VERSIONS), LB_GETCOUNT) >= 2)
+    app.send(box, WM_COMMAND, IDCANCEL)
+    app.close()
+
 
 def formatting(exe, data, root, shots):
     path = root / "format.md"
@@ -714,12 +735,12 @@ def other_languages(exe, data, root):
     app = App(exe, data, [source])
     check("mdp loads", app.loaded("convert.mdp", 9) and app.rendered())
     app.command(TOGGLE_VIEW)
-    for name, answer, expected in (("one.bbcode", 6, b"[b]word[/b]"), ("two.html", 6, b"<strong>word</strong>"), ("three.mdp", 6, b"**word**"), ("four.wiki", IDNO, b"**word**")):
+    for name, answer, expected in (("one.bbcode", 6, b"[b]word[/b]"), ("two.html", 6, b"<strong>word</strong>"), ("three.mdp", 6, b"<!--mdp-type mdp=1-->\n\n**word**"), ("four.wiki", IDNO, b"**word**")):
         user32.PostMessageW(app.window, WM_COMMAND, 103, 0)
         app.pick_file(root / name)
         app.answer(answer)
         check("saves as " + name, wait(lambda: (root / name).exists() and name in app.title()))
-        check(f"text of {name}: {(root / name).read_bytes()}", expected in (root / name).read_bytes() and b"mdp" not in (root / name).read_bytes())
+        check(f"text of {name}: {(root / name).read_bytes()}", expected in (root / name).read_bytes() and (answer == IDNO or name == "three.mdp" or b"mdp" not in (root / name).read_bytes()))
     check("the first file is untouched", source.read_bytes() == b"**word**\n")
 
     # Coloured words show their colour while editing.
@@ -750,6 +771,9 @@ def other_languages(exe, data, root):
     app.answer(IDNO)
     app.answer(IDNO)
     check("closes after other languages", app.process.wait(10) == 0)
+
+
+VERSION = b"<!--mdp-type mdp=1-->\r\n\r\n"  # Every saved .mdp says which version it is.
 
 
 def format_choice(exe, data, root):
@@ -793,9 +817,9 @@ def format_choice(exe, data, root):
     check("the base is untouched", post.read_bytes() == b"[b]word[/b]")
     user32.PostMessageW(app.window, WM_COMMAND, 102, 0)
     app.pick_file("base.mdp")  # Only a name: the folder must be the base's.
-    check("saves beside its base", wait(lambda: (root / "base.mdp").exists() and (root / "base.mdp").read_bytes().startswith(b"**word**")))
+    check("saves beside its base", wait(lambda: (root / "base.mdp").exists() and (root / "base.mdp").read_bytes().startswith(VERSION + b"**word**")))
     press("c")
-    check("MDP never asks", wait(lambda: app.sci(SCI_GETLENGTH) == 11) and not app.find("MDPlusPlusPicker"))
+    check("MDP never asks", wait(lambda: app.sci(SCI_GETLENGTH) == 11 + len(VERSION)) and not app.find("MDPlusPlusPicker"))
     app.command(UNDO)
     app.command(SAVE)
     check("closes after choosing", app.close() == 0)
@@ -1153,6 +1177,21 @@ def document_types(exe, data, root):
     check("Windows reads the saved file as an INI", read.value == "1" and kernel.GetPrivateProfileIntW("network", "port", 0, str(config)) == 8080)
     app.close()
 
+    # The version of the format: added once, and never changed.
+    for name, before, after in (("new.mdp", b"# Hi\n", b"<!--mdp-type mdp=1-->\n\n# Hi\n"),
+                                ("typed.mdp", b"<!--mdp-type webpage new=1-->\n", b"<!--mdp-type webpage new=1 mdp=1-->\n"),
+                                ("newer.mdp", b"<!--mdp-type mdp=9-->\n\n# Hi\n", b"<!--mdp-type mdp=9-->\n\n# Hi\n"),
+                                ("other.md", b"# Hi\n", b"# Hi\n")):
+        path = root / name
+        path.write_bytes(before)
+        app = App(exe, data, [path])
+        check(f"{name} opens", app.loaded(name, len(before)) and app.rendered())
+        app.command(SAVE)
+        check(f"{name} says its version: {path.read_bytes()}", wait(lambda: path.read_bytes() == after))
+        app.command(SAVE)
+        check(f"{name} says it once", path.read_bytes() == after and app.sci(SCI_GETLENGTH) == len(after))
+        app.close()
+
     script = root / "script.mdp"
     script.write_bytes(b"print(6 * 7)\n")
     app = App(exe, data, [script])
@@ -1163,7 +1202,7 @@ def document_types(exe, data, root):
     for _ in range(6):
         user32.PostMessageW(box, 0x100, 0x28, 0)
     user32.PostMessageW(box, 0x100, 0x0D, 0)
-    line = b"# <!--mdp-type script lang=python-->\n"
+    line = b"# <!--mdp-type script lang=python mdp=1-->\n"
     check("the type is written", wait(lambda: app.sci(SCI_GETLENGTH) == 13 + len(line)))
     app.command(SAVE)
     check("as a comment", wait(lambda: script.read_bytes() == line + b"print(6 * 7)\n"))
@@ -1337,9 +1376,34 @@ def live_ai(exe, data, root, shots):
     held = app.sci(SCI_GETLENGTH)
     app.command(pause)
     check("a paused edit waits for the user", not ai.result()[1] and app.sci(SCI_GETLENGTH) == held + 5)
+    app.command(pause)
+    ai.start("read", doc=doc)
+    time.sleep(0.6)
+    app.sci(SCI_SETSEL, 0, 0)
+    user32.PostMessageW(app.editor, WM_CHAR, ord("W"), 0)
+    wait(lambda: app.sci(SCI_GETLENGTH) == held + 6)
+    app.command(pause)
+    text, error = ai.result()
+    check(f"a paused read waits too: {text}", not error and "WUV# One" in text)
+    app.command(pause)
+    ai.start("run", command="save")
+    time.sleep(0.6)
+    check("a paused save waits", app.title().startswith("* "))
+    app.command(stop)
+    check("and a stopped one never runs", ai.result()[1] and app.title().startswith("* "))
+    app.command(allow)
+    app.command(UNDO)  # The W.
+    wait(lambda: app.sci(SCI_GETLENGTH) == held + 5)
+
+    # What Redo brings back is the AI's again.
+    marked = app.text_of(270)
+    app.command(UNDO)
+    check("undo takes the AI's last text out", app.sci(SCI_GETLENGTH) == held)
+    app.command(REDO)
+    check(f"redo brings it back marked: {marked} / {app.text_of(270)}", app.sci(SCI_GETLENGTH) == held + 5 and wait(lambda: app.text_of(270) == marked))
 
     app.command(undo_all)
-    wanted = "UV# One\r\n\r\nFirst caf\xe9 line.\r\n\r\n# Two\r\n\r\nLast line.\r\n".encode()
+    wanted = VERSION + "UV# One\r\n\r\nFirst caf\xe9 line.\r\n\r\n# Two\r\n\r\nLast line.\r\n".encode()
     app.command(SAVE)
     check(f"undoing the AI keeps the user's typing: {notes.read_bytes()}", notes.read_bytes() == wanted)
 
@@ -1442,7 +1506,7 @@ def conversion(exe, data, root, shots):
     user32.PostMessageW(app.window, WM_COMMAND, SAVE, 0)
     app.pick_file(root / "post.mdp")
     check("saved as mdp", wait(lambda: (root / "post.mdp").exists() and (root / "post.mdp").read_bytes() ==
-                               b"**bold** and <!--mdp color=red-->red<!--/mdp-->\r\n\r\n- one\r\n- two\r\n"))
+                               VERSION + b"**bold** and <!--mdp color=red-->red<!--/mdp-->\r\n\r\n- one\r\n- two\r\n"))
     user32.PostMessageW(app.window, WM_COMMAND, IMPORT, 0)
     app.pick_file(target)
     check("imported", wait(lambda: app.title().startswith("* post.mdp") and app.sci(SCI_GETLENGTH) == 34))
@@ -1465,7 +1529,7 @@ def packed_files(exe, data, root, shots):
     check("reference inserted", wait(lambda: app.sci(SCI_GETLENGTH) > 100))
     app.command(SAVE)
     saved = path.read_bytes()
-    check(f"picture is packed: {saved[:120]}", saved.startswith(b"Look: ![a dot](mdp:a%20dot.svg)\r\n\r\n<!--mdp-data 1\r\nfile path=\"a dot.svg\" "))
+    check(f"picture is packed: {saved[:120]}", saved.startswith(VERSION + b"Look: ![a dot](mdp:a%20dot.svg)\r\n\r\n<!--mdp-data 1\r\nfile path=\"a dot.svg\" "))
     app.sci(SCI_DOCUMENTEND)
     time.sleep(0.2)
     app.type("end")
@@ -1473,18 +1537,18 @@ def packed_files(exe, data, root, shots):
     check("typing at the end stays above the packed files", b"end\r\n<!--mdp-data 1" in path.read_bytes())
     before = path.read_bytes().partition(b"<!--mdp-data")
     packed = before[2]
-    app.set_text(FIND_TEXT, "e")
+    app.set_text(FIND_TEXT, "k")
     app.command(REPLACE_ALL)
     app.sci(SCI_SETSEL, 0, app.sci(SCI_GETLENGTH))
     app.command(LAYER)
     app.command(LAYER_KEY + ord("S"))
     app.command(SAVE)
     changed = path.read_bytes().partition(b"<!--mdp-data")
-    check(f"replace and format leave packed files alone: {changed[0]}", changed[2] == packed and changed[0].startswith(b"~~Look") and b"nd~~" in changed[0])
+    check(f"replace and format leave packed files alone: {changed[0]}", changed[2] == packed and changed[0].startswith(VERSION + b"~~Loo:") and b"end~~" in changed[0])
     app.command(UNDO)
     app.command(UNDO)
     for command in range(210, 221):  # Every line command, on the last visible line.
-        app.sci(SCI_SETSEL, 32, 32)
+        app.sci(SCI_SETSEL, 32 + len(VERSION), 32 + len(VERSION))
         app.command(command)
         app.command(SAVE)
         check(f"line command {command} leaves packed files alone", path.read_bytes().partition(b"<!--mdp-data")[2] == packed)
@@ -1512,10 +1576,10 @@ def packed_files(exe, data, root, shots):
         time.sleep(0.5)
         screenshot(app, shots / "app-packed-view.png")
     app.command(TOGGLE_VIEW)
-    for _ in range(4):
+    for _ in range(5):  # Saving wrote the version, which is a step too, and does so again.
         app.command(UNDO)
     app.command(SAVE)
-    check("packing can be undone", path.read_bytes() == b"Look: \r\n")
+    check(f"packing can be undone: {path.read_bytes()[:200]}", path.read_bytes() == VERSION + b"Look: \r\n")
     check("closes after packing", app.close() == 0)
 
 

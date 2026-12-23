@@ -18,8 +18,10 @@ addEventListener("message", function start(event) {
   if (location.href !== "about:srcdoc") {
     // The document goes one frame further in. This page's policy lets no frame go
     // anywhere, so the document cannot leave with its text in an address.
+    // Pictures from other sites stay out until the reader wants them.
+    const only = event.data.load && !/["<>;]/.test(event.data.load) ? '<meta http-equiv="Content-Security-Policy" content="img-src ' + event.data.load + "; media-src " + event.data.load + '">' : "";
     if (event.data.run) trustedTypes.createPolicy("default", { createHTML: (text) => text });
-    const frame = Object.assign(document.createElement("iframe"), { title: "Document", srcdoc: "<script>" + own + "</" + "script>" });
+    const frame = Object.assign(document.createElement("iframe"), { title: "Document", srcdoc: only + "<script>" + own + "</" + "script>" });
     frame.setAttribute("sandbox", "allow-scripts");
     frame.addEventListener("load", () => frame.contentWindow.postMessage(event.data, "*", [event.ports[0]]), { once: true });
     document.body.append(frame);

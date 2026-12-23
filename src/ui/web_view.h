@@ -32,7 +32,7 @@ public:
     ~WebView();
 
     // Starts the browser in the background on first use.
-    void Show(HWND parent, Events events, std::string_view utf8, const std::wstring& folder, double position, bool html);
+    void Show(HWND parent, Events events, std::string_view utf8, const std::wstring& folder, double position, bool html, bool pictures);
     void Hide();
     void SetTheme(bool dark, COLORREF page, int tint); // tint: percent of the page colour over the glass; 100 is solid.
     void SetBounds(const RECT& bounds);
@@ -68,6 +68,7 @@ private:
     std::wstring folder_;
     double position_ = 0;
     bool html_ = false;   // The text is an HTML file, not MDP.
+    bool pictures_ = false; // From other websites, without asking.
     bool copying_ = false; // The app asked for the selection.
     unsigned id_ = 0;
     unsigned shown_ = 0;

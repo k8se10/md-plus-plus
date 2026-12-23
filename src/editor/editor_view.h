@@ -97,6 +97,7 @@ public:
     // Formatting commands. Each is one undo step.
     void ToggleMarks(std::string_view open, std::string_view close);
     void Restyle(LineStyle style); // The selected lines.
+    void SelectAfter(std::size_t offset); // Leaves out the part of the selection before it.
     // The same with any rule; false if it returns nothing. joinsAbove says that a
     // line belongs to the one above it.
     bool RestyleWith(const std::function<std::optional<std::string>(std::string_view)>& rule, const std::function<bool(std::string_view)>& joinsAbove);

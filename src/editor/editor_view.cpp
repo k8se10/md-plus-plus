@@ -159,7 +159,12 @@ void EditorView::SetHighlight(Highlight highlight) {
 }
 
 void EditorView::StyleTo(std::size_t end) {
-    if (!shown_ || shown_->highlight_ == Highlight::None || shown_->highlight_ == Highlight::Markdown) return;
+    if (!shown_ || shown_->highlight_ == Highlight::Markdown) return;
+    if (shown_->highlight_ == Highlight::None) {
+        // Nothing to colour. Say it is all done, or Scintilla goes on asking for ever.
+        Send(SCI_STARTSTYLING, Send(SCI_GETLENGTH));
+        return;
+    }
     constexpr std::size_t kMostStyled = 100'000; // Of one line; the rest of a longer one stays plain.
     // One line early: a new underline makes a heading of the line above.
     LRESULT line = std::max<LRESULT>(0, Send(SCI_LINEFROMPOSITION, Send(SCI_GETENDSTYLED)) - 1);
@@ -286,6 +291,11 @@ void EditorView::ToggleMarks(std::string_view open, std::string_view close) {
     Send(SCI_SETTARGETRANGE, begin, static_cast<LPARAM>(end));
     Send(SCI_REPLACETARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
     Send(SCI_SETSEL, begin, static_cast<LPARAM>(begin + text.size()));
+}
+
+void EditorView::SelectAfter(std::size_t offset) {
+    const auto from = static_cast<LRESULT>(offset), end = Send(SCI_GETSELECTIONEND);
+    if (HasSelection() && Send(SCI_GETSELECTIONSTART) < from && end > from) Send(SCI_SETSEL, from, end);
 }
 
 void EditorView::Restyle(LineStyle style) {

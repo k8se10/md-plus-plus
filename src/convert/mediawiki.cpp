@@ -191,7 +191,9 @@ private:
         return inner;
     }
     std::string Image(const std::string& source, const std::string& alt) override {
-        return source.find("://") != std::string::npos ? source : "[[File:" + source + (alt.empty() ? "" : "|" + alt) + "]]";
+        const bool web = source.find("://") != std::string::npos;
+        if (web && !alt.empty()) report_.Add("descriptions of pictures were left out");
+        return web ? source : "[[File:" + source + (alt.empty() ? "" : "|" + alt) + "]]";
     }
     std::string Break() override { return "<br>"; }
     std::string Paragraph(const std::string& text, const std::string& align) override {

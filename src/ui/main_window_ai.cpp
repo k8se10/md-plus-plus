@@ -51,6 +51,23 @@ std::vector<std::string_view> Lines(std::string_view text) {
     return lines;
 }
 
+// A document without its packed files. Something may have added words below them.
+struct VisibleWords {
+    std::string text;
+    std::size_t seam = 0; // Where the packed files were taken out,
+    std::size_t gap = 0;  // and how long they are.
+};
+
+VisibleWords Words(std::string_view source) {
+    const mdp::SplitDocument split = mdp::SplitDataBlock(source);
+    VisibleWords words{std::string(split.body), split.body.size(), 0};
+    // Not in one piece after a merge: then only what is above can be worked on.
+    if (split.after.empty() || !source.ends_with(split.after)) return words;
+    words.gap = source.size() - split.body.size() - split.after.size();
+    words.text += split.after;
+    return words;
+}
+
 bool Continues(char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }
 
 std::string Cut(std::string text, std::size_t limit) {
@@ -148,7 +165,7 @@ mcp::Reply MainWindow::AnswerAi(const std::string& tool, const mcp::Json& argume
     if (tool == "edit") return AiEdit(tab, arguments);
     if (tool == "show") return AiShow(tab, arguments);
     if (tool == "wait") {
-        if (!tab.aiKnows) Within(tab, [&] { tab.aiSeen = WithoutReturns(mdp::SplitDataBlock(editor_.Text()).body); }), tab.aiKnows = true;
+        if (!tab.aiKnows) Within(tab, [&] { tab.aiSeen = WithoutReturns(Words(editor_.Text()).text); }), tab.aiKnows = true;
         if (!tab.aiMissed || GetTickCount64() - tab.aiMissedAt < kUserPauseMs) return {"No changes.", false, true};
         const std::string changes = TakeUserChanges(tab);
         return {changes.empty() ? "No changes." : changes, false, changes.empty()};
@@ -160,7 +177,10 @@ std::optional<mcp::Reply> MainWindow::AiRefusal(Tab& tab) {
     if (tab.aiMovedTo && IndexOf(tab.aiMovedTo) < tabs_.size()) return Wrong("The user continued this in MDP. Use doc " + std::to_string(tab.aiMovedTo) + " instead.");
     if (tab.loading) return Reply{"Still opening.", true, true};
     if (tab.large || tab.inexact) return Wrong("This file is too large or not valid text, so AI cannot use it.");
-    if (tab.aiAccess == AiAccess::Allowed) return {};
+    if (tab.aiAccess == AiAccess::Allowed) {
+        if (tab.aiPaused) return Reply{"The user paused you here. Nothing was read or changed.", true, true};
+        return {};
+    }
     if (tab.aiAccess == AiAccess::Refused) return Wrong("The user refused or stopped AI here. Ask them in chat; they can use AI > Allow AI in This Document.");
     if (tab.aiAccess == AiAccess::None) {
         tab.aiAccess = AiAccess::Asked;
@@ -194,7 +214,7 @@ void MainWindow::Within(Tab& tab, const std::function<void()>& work) {
 std::string MainWindow::TakeUserChanges(Tab& tab) {
     if (!std::exchange(tab.aiMissed, false)) return {};
     std::string now;
-    Within(tab, [&] { now = WithoutReturns(mdp::SplitDataBlock(editor_.Text()).body); });
+    Within(tab, [&] { now = WithoutReturns(Words(editor_.Text()).text); });
     const std::string before = std::exchange(tab.aiSeen, std::move(now));
     if (before == tab.aiSeen) return {};
     const auto old = Lines(before), lines = Lines(tab.aiSeen);
@@ -216,7 +236,7 @@ mcp::Reply MainWindow::AiRead(Tab& tab, const std::string& range) {
     std::string selected;
     long long caretLine = 0;
     Within(tab, [&] {
-        tab.aiSeen = WithoutReturns(mdp::SplitDataBlock(editor_.Text()).body);
+        tab.aiSeen = WithoutReturns(Words(editor_.Text()).text);
         selected = editor_.SelectedText();
         caretLine = editor_.Caret().line;
     });
@@ -246,7 +266,6 @@ mcp::Reply MainWindow::AiRead(Tab& tab, const std::string& range) {
 }
 
 mcp::Reply MainWindow::AiEdit(Tab& tab, const mcp::Json& arguments) {
-    if (tab.aiPaused) return {"The user paused you. Nothing was changed.", true, true};
     if (arguments["new"].Type() != Json::Kind::String) return Wrong("new must be text.");
     const std::string note = TakeUserChanges(tab);
     const auto with = [&](std::string text) { return note.empty() ? text : text + "\n" + note; };
@@ -255,7 +274,8 @@ mcp::Reply MainWindow::AiEdit(Tab& tab, const mcp::Json& arguments) {
     std::string problem;
     std::size_t begin = 0, end = 0;
     Within(tab, [&] {
-        const std::string raw(mdp::SplitDataBlock(editor_.Text()).body);
+        const VisibleWords words = Words(editor_.Text());
+        const std::string& raw = words.text;
         const std::string plain = WithoutReturns(raw);
         if (!old.empty()) {
             begin = plain.find(old);
@@ -281,8 +301,13 @@ mcp::Reply MainWindow::AiEdit(Tab& tab, const mcp::Json& arguments) {
         } else {
             begin = end = arguments["at"].AsText() == "cursor" ? std::min(editor_.CaretOffset(), raw.size()) : raw.size();
             // Packed files must stay on lines of their own.
-            if (begin == raw.size() && raw.size() < editor_.Text().size() && !text.ends_with('\n')) text += '\n';
+            if (begin == raw.size() && !words.gap && raw.size() < editor_.Text().size() && !text.ends_with('\n')) text += '\n';
         }
+        if (words.gap && begin < words.seam && end > words.seam) {
+            problem = "old goes from above the packed files to below them, so nothing was changed. Change each side by itself.";
+            return;
+        }
+        if (words.gap && begin >= words.seam) begin += words.gap, end += words.gap;
         if (begin == end && text.empty()) return;
         const std::string inserted = editor_.WithLineEndings(text);
         tab.aiChanges.AiEdit(editor_.Text(), begin, end, inserted.size());
@@ -293,7 +318,7 @@ mcp::Reply MainWindow::AiEdit(Tab& tab, const mcp::Json& arguments) {
         editor_.SetReadOnly(tab.viewing);
         end = begin + inserted.size();
         HidePackedFiles();
-        tab.aiSeen = WithoutReturns(mdp::SplitDataBlock(editor_.Text()).body);
+        tab.aiSeen = WithoutReturns(Words(editor_.Text()).text);
         tab.aiKnows = true;
         ShowAiMarks();
     });
@@ -356,9 +381,13 @@ void MainWindow::NoteForAi(const SCNotification& change) {
     if (aiEditing_ || (!inserted && !(change.modificationType & SC_MOD_DELETETEXT))) return;
     Tab& tab = Current();
     const auto at = static_cast<std::size_t>(change.position), length = static_cast<std::size_t>(change.length);
-    const bool marked = !tab.aiChanges.All().empty();
-    if (inserted) tab.aiChanges.Inserted(at, {change.text, length}, (change.modificationType & SC_PERFORMED_UNDO) != 0);
-    else tab.aiChanges.Removed(at, length);
+    bool marked = !tab.aiChanges.All().empty();
+    using By = editor::ChangeSet::By;
+    const By by = change.modificationType & SC_PERFORMED_UNDO ? By::Undo : change.modificationType & SC_PERFORMED_REDO ? By::Redo : By::Typing;
+    const bool last = (change.modificationType & SC_LASTSTEPINUNDOREDO) != 0;
+    if (inserted) tab.aiChanges.Inserted(at, {change.text, length}, by, last);
+    else tab.aiChanges.Removed(at, length, by, last);
+    marked |= !tab.aiChanges.All().empty();
     if (tab.aiKnows) {
         tab.aiMissed = true;
         tab.aiMissedAt = GetTickCount64();

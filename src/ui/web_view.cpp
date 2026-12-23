@@ -82,13 +82,14 @@ void WebView::Fail() {
     if (events_.failed) events_.failed();
 }
 
-void WebView::Show(HWND parent, Events events, std::string_view utf8, const std::wstring& folder, double position, bool html) {
+void WebView::Show(HWND parent, Events events, std::string_view utf8, const std::wstring& folder, double position, bool html, bool pictures) {
     parent_ = parent;
     events_ = std::move(events);
     text_ = utf8;
     folder_ = folder;
     position_ = position;
     html_ = html;
+    pictures_ = pictures;
     visible_ = true;
     ++id_;
     if (controller_) controller_->put_IsVisible(TRUE);
@@ -292,7 +293,7 @@ void WebView::Send() {
         }
     }
     wchar_t message[320];
-    swprintf_s(message, L"{\"id\":%u,\"base\":\"%s\",\"frames\":\"%s\",\"html\":%s,\"position\":%.6f}", id_, std::wstring(kDocument).c_str(), std::wstring(kFrames).c_str(), html_ ? L"true" : L"false", std::clamp(position_, 0.0, 1.0));
+    swprintf_s(message, L"{\"id\":%u,\"base\":\"%s\",\"frames\":\"%s\",\"html\":%s,\"pictures\":%s,\"position\":%.6f}", id_, std::wstring(kDocument).c_str(), std::wstring(kFrames).c_str(), html_ ? L"true" : L"false", pictures_ ? L"true" : L"false", std::clamp(position_, 0.0, 1.0));
     web_->PostWebMessageAsJson(message);
 }
 

@@ -10,7 +10,35 @@ namespace mdpp::history {
 namespace {
 
 constexpr wchar_t kMarker[] = L".unsaved";
+constexpr wchar_t kFileMark[] = L".file"; // Holds the name of the log.
+constexpr wchar_t kOlder[] = L"-older.log"; // Instead of a log that a newer MD++ wrote.
 constexpr std::uint64_t kLogLimit = 64ull * 1024 * 1024;
+
+void DeleteLog(const std::wstring& file) {
+    DeleteFileW(file.c_str());
+    DeleteFileW((file + kDamaged).c_str());
+}
+
+// The same for a file under any name, as long as it stays on its drive. Empty if the
+// drive does not keep such numbers.
+std::string MarkOf(const std::wstring& path) {
+    const platform::UniqueHandle file(CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
+    DWORD serial = 0, features = 0;
+    FILE_ID_INFO id{};
+    if (file.get() == INVALID_HANDLE_VALUE || !GetVolumeInformationByHandleW(file.get(), nullptr, 0, &serial, nullptr, &features, nullptr, 0) ||
+        !(features & FILE_SUPPORTS_OPEN_BY_FILE_ID) || !GetFileInformationByHandleEx(file.get(), FileIdInfo, &id, sizeof id)) {
+        return {};
+    }
+    std::string name;
+    const auto hex = [&](const unsigned char* bytes, std::size_t count) {
+        for (std::size_t i = 0; i < count; ++i) name += "0123456789abcdef"[bytes[i] >> 4], name += "0123456789abcdef"[bytes[i] & 15];
+    };
+    hex(reinterpret_cast<const unsigned char*>(&id.VolumeSerialNumber), sizeof id.VolumeSerialNumber);
+    hex(id.FileId.Identifier, sizeof id.FileId.Identifier);
+    return name;
+}
+
+std::wstring MarkPath(const std::string& mark) { return Recorder::Folder() + L"\\" + platform::ToWide(mark) + kFileMark; }
 
 } // namespace
 
@@ -44,14 +72,46 @@ void Recorder::SetMarker(bool unsaved) {
     marked_ = unsaved;
 }
 
+void Recorder::OpenLog(const std::wstring& path) {
+    file_ = LogFileFor(Folder(), path);
+    if (Log::IsNewer(file_)) file_.replace(file_.size() - 4, 4, kOlder);
+    if (GetFileAttributesW(file_.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        const std::string mark = MarkOf(path);
+        const std::wstring name = mark.empty() ? L"" : platform::ToWide(editor::ReadWholeFile(MarkPath(mark)).bytes);
+        const std::wstring old = Folder() + L"\\" + name;
+        if (!name.empty() && name.find_first_of(L"\\/:") == std::wstring::npos && GetFileAttributesW(old.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            log_ = Log::Open(old, path);
+            // If something has the old name, the log may be about that.
+            const bool renamed = log_ && log_->FileMark() == mark && GetFileAttributesW(log_->DocumentPath().c_str()) == INVALID_FILE_ATTRIBUTES;
+            log_.reset();
+            if (renamed && MoveFileExW(old.c_str(), file_.c_str(), 0)) {
+                MoveFileExW((old + kMarker).c_str(), (file_ + kMarker).c_str(), 0);
+                MoveFileExW((old + kDamaged).c_str(), (file_ + kDamaged).c_str(), 0);
+                if ((log_ = Log::Open(file_, path))) log_->SetPath(path);
+            }
+        }
+    }
+    if (!log_) log_ = Log::Open(file_, path);
+    if (!log_) file_.clear();
+}
+
+// Saving makes a new file, so this is done after every save.
+void Recorder::MarkFile() {
+    if (!log_ || untitled_) return;
+    const std::string mark = MarkOf(log_->DocumentPath()), before = log_->FileMark();
+    if (mark.empty()) return;
+    const std::string name = platform::ToUtf8(std::filesystem::path(file_).filename().wstring());
+    if (mark == before && editor::ReadWholeFile(MarkPath(mark)).bytes == name) return;
+    if (!before.empty() && mark != before) DeleteFileW(MarkPath(before).c_str());
+    editor::WriteFileAtomically(MarkPath(mark), name);
+    log_->SetFileMark(mark);
+}
+
 std::optional<std::string> Recorder::Start(const std::wstring& path, std::string_view text) {
     Stop();
-    file_ = LogFileFor(Folder(), path);
-    log_ = Log::Open(file_, path);
-    if (!log_) {
-        file_.clear();
-        return std::nullopt;
-    }
+    OpenLog(path);
+    if (!log_) return std::nullopt;
+    MarkFile();
     marked_ = GetFileAttributesW((file_ + kMarker).c_str()) != INVALID_FILE_ATTRIBUTES;
     log_->Compact(kLogLimit);
     std::optional<std::string> last;
@@ -120,6 +180,7 @@ void Recorder::Saved(const std::wstring& path, std::string_view text) {
     if (log_ && !untitled_ && log_->DocumentPath() == path) {
         log_->AppendMark(Kind::Saved);
         SetMarker(false);
+        MarkFile();
         return;
     }
     // First save, or saved under a new name: the new file gets its own log.
@@ -129,7 +190,7 @@ void Recorder::Saved(const std::wstring& path, std::string_view text) {
     SetMarker(false);
     Start(path, text);
     DropLeftBehind();
-    if (drop) DeleteFileW(old.c_str());
+    if (drop) DeleteLog(old);
 }
 
 void Recorder::Discard() {
@@ -138,7 +199,7 @@ void Recorder::Discard() {
     if (untitled_) {
         const std::wstring old = file_;
         Stop();
-        DeleteFileW(old.c_str());
+        DeleteLog(old);
     } else {
         log_->AppendMark(Kind::Discarded);
     }
@@ -149,12 +210,14 @@ void Recorder::Clear(std::string_view text) {
     const std::wstring file = file_, path = log_->DocumentPath();
     const bool untitled = untitled_, unsaved = marked_;
     SetMarker(false);
+    if (!log_->FileMark().empty()) DeleteFileW(MarkPath(log_->FileMark()).c_str());
     Stop();
-    DeleteFileW(file.c_str());
+    DeleteLog(file);
     file_ = file;
     untitled_ = untitled;
     log_ = Log::Open(file, path);
     if (!log_) return;
+    MarkFile();
     if (unsaved) Edit(1, 0, {}, text); // Does not fit an empty log, so it records the whole text as unsaved.
     else log_->AppendText(text);
 }

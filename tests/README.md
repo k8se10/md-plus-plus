@@ -20,7 +20,7 @@ only one, add `-R name`.
 | `mdp_to_markdown`, `mdp2md_cli` | MDP to Markdown: the whole GitHub spec, mangled files, unsafe paths |
 | `document_type` | Type lines, and files in other languages |
 | `text_file` | Encodings, and saving without losing anything |
-| `history` | The log, damaged ones included, and comparing versions |
+| `history` | The log, with one bad bit in 400 places, newer logs, renamed documents, and comparing versions |
 | `markdown_edits`, `markup_colors` | Formatting commands, and colours while editing |
 | `change_set`, `mcp` | An AI and a user editing together, and how much an AI has to read |
 | `command_search`, `glass`, `editor_component` | Ctrl+P, drawing on glass, Scintilla with every bundled language |

@@ -6,6 +6,7 @@
 namespace mdpp::editor {
 
 void ChangeSet::AiEdit(std::string_view text, std::size_t begin, std::size_t end, std::size_t inserted) {
+    undone_.clear(); // Nothing can be done again after an edit.
     const auto first = std::ranges::find_if(changes_, [&](const AiChange& each) { return each.end >= begin; });
     const auto last = std::find_if(first, changes_.end(), [&](const AiChange& each) { return each.begin > end; });
     AiChange joined{begin, end, {}};
@@ -28,16 +29,34 @@ void ChangeSet::AiEdit(std::string_view text, std::size_t begin, std::size_t end
     DropEmpty();
 }
 
-void ChangeSet::Removed(std::size_t at, std::size_t length) {
+void ChangeSet::Before(By by) {
+    if (by == By::Typing) undone_.clear();
+    else if (by == By::Undo && !within_) undone_.push_back(changes_);
+    within_ = by != By::Typing;
+}
+
+void ChangeSet::After(By by, bool last) {
+    DropEmpty();
+    if (by == By::Typing || !last) return;
+    within_ = false;
+    if (by == By::Undo || undone_.empty()) return;
+    changes_ = std::move(undone_.back());
+    undone_.pop_back();
+}
+
+void ChangeSet::Removed(std::size_t at, std::size_t length, By by, bool last) {
+    Before(by);
     const auto moved = [&](std::size_t offset) { return offset <= at ? offset : offset >= at + length ? offset - length : at; };
     for (AiChange& each : changes_) {
         each.begin = moved(each.begin);
         each.end = moved(each.end);
     }
-    DropEmpty();
+    After(by, last);
 }
 
-void ChangeSet::Inserted(std::size_t at, std::string_view text, bool undoing) {
+void ChangeSet::Inserted(std::size_t at, std::string_view text, By by, bool last) {
+    Before(by);
+    const bool undoing = by == By::Undo;
     for (std::size_t i = 0; i < changes_.size(); ++i) {
         AiChange& each = changes_[i];
         if (undoing && each.begin == at && each.end == at && !text.empty() && each.original.find(text) != std::string::npos) {
@@ -62,7 +81,7 @@ void ChangeSet::Inserted(std::size_t at, std::string_view text, bool undoing) {
             changes_.insert(changes_.begin() + static_cast<std::ptrdiff_t>(++i), std::move(after));
         }
     }
-    DropEmpty();
+    After(by, last);
 }
 
 std::vector<AiChange> ChangeSet::TakeAll() { return std::exchange(changes_, {}); }

@@ -421,7 +421,10 @@ public:
 private:
     std::string Escape(const std::string& text) override { return text; }
     std::string Heading(int, const std::string& text) override { return text; }
-    std::string Code(const std::string& code, const std::string&) override { return code; }
+    std::string Code(const std::string& code, const std::string& language) override {
+        if (!language.empty()) report_.Add("the languages of code blocks were left out");
+        return code;
+    }
     std::string Quote(const Node& node) override { return IndentLines(Blocks(node.children), "    ", "    "); }
     std::string List(const Node& node) override {
         std::string out;

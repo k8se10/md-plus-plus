@@ -68,7 +68,7 @@ set_tests_properties(app PROPERTIES TIMEOUT 240)
 
 # Tests the committed web build in docs/.
 add_test(NAME web_renderer
-    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web_renderer_test.py")
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/web_renderer_test.py" "$<TARGET_FILE:mdp2md>")
 set_tests_properties(web_renderer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
 set(CMARK_TEST_DIR "${PROJECT_SOURCE_DIR}/vendor/cmark-gfm/test")

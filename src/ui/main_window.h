@@ -20,6 +20,7 @@
 #include "../editor/text_file.h"
 #include "../history/recorder.h"
 #include "../mdp/document_type.h"
+#include "../mdp/version.h"
 #include "../mcp/pipe.h"
 #include "../mcp/protocol.h"
 #include "../mdp/data_block.h"

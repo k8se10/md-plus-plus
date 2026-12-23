@@ -1,4 +1,4 @@
-; <!--mdp-type config lang=ini-->
+; <!--mdp-type config lang=ini mdp=1-->
 ; # Example settings
 ;
 ; This `.mdp` file **is an INI file**. Programs read the settings below as they

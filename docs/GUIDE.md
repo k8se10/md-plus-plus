@@ -22,6 +22,9 @@ markup formats can be shown as a page with `Ctrl+E` too.
   answers.
 - **Scripts in a document** are off until you press **Run scripts**, each time you
   open it. They get no network and none of your files.
+- **Pictures from the web are off** until you press *Show pictures*, because loading
+  one tells its website that you opened the document. View > Always Load Pictures
+  from the Web turns that on for good. Pictures beside the document always show.
 
 ## The command deck
 
@@ -53,6 +56,8 @@ file. [What is an .mdp file?](../README.md#what-is-mdp) builds one step by step.
 - **Pack a file inside:** set 3, Attach file. **File > Packed Files** lists, saves
   out and removes them.
 - **Draw:** set 3, Drawing, puts in a small animated SVG to change.
+- **The version:** saving writes `<!--mdp-type mdp=1-->` at the top, so any program knows
+  which version of MDP to read. View doesn't show it, and formatting leaves it alone.
 - **Say what the document is:** **Format > Document Type**. With a language, such as
   INI, the file stays a working file in that language and the MDP lives in its
   comments. Formatting commands are off there, since they would break it.
@@ -112,7 +117,7 @@ Encoding** changes the file, and warns if a letter can't be stored that way.
    reads or changes it.
 
 Its changes are marked. **Show**, **Keep** or **Undo** each one, or all of them, and
-**Pause** or **Stop** it at any time. It works only on this PC. What the AI reads
+**Pause** or **Stop** it at any time; a paused AI cannot read, change or save the document. It works only on this PC. What the AI reads
 goes to the AI app you chose, under that app's own terms.
 
 ## Install, update, remove

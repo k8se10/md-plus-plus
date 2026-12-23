@@ -2,10 +2,12 @@
 #include "document_type.h"
 
 #include <algorithm>
+#include <charconv>
 #include <iterator>
-#include <optional>
+#include <map>
 
 #include "data_block.h"
+#include "version.h"
 
 namespace mdpp::mdp {
 namespace {
@@ -79,7 +81,18 @@ bool OnlyCommentMarks(std::string_view before, std::string_view after) {
 struct Found {
     Line line;
     DocumentType type;
+    std::size_t inside, close; // What stands between the tag and its end.
+    std::map<std::string, std::string> attributes;
 };
+
+int VersionIn(const std::map<std::string, std::string>& attributes) {
+    const auto it = attributes.find("mdp");
+    int version = 0;
+    if (it == attributes.end()) return 0;
+    const auto [end, error] = std::from_chars(it->second.data(), it->second.data() + it->second.size(), version);
+    return error == std::errc() && end == it->second.data() + it->second.size() && version > 0 ? version : 0;
+}
+
 std::optional<Found> Find(std::string_view text) {
     std::size_t at = text.starts_with(kBom) ? kBom.size() : 0;
     for (int i = 0; i < kHeadLines && at < text.size(); ++i) {
@@ -88,13 +101,14 @@ std::optional<Found> Find(std::string_view text) {
         const std::size_t tag = content.find(kTag), close = tag == std::string_view::npos ? tag : content.find(kEnd, tag);
         if (close != std::string_view::npos && OnlyCommentMarks(Trim(content.substr(0, tag)), Trim(content.substr(close + kEnd.size())))) {
             const std::string_view inside = Trim(content.substr(tag + kTag.size(), close - tag - kTag.size()));
-            const std::size_t word = std::min(inside.find_first_of(" \t"), inside.size());
-            Found found{line, {Name(inside.substr(0, word)), {}}};
-            const auto attributes = ParseAttributes(inside.substr(word));
-            if (const auto it = attributes.find("lang"); it != attributes.end()) found.type.language = Name(it->second);
+            std::size_t word = std::min(inside.find_first_of(" \t"), inside.size());
+            if (inside.substr(0, word).find('=') != std::string_view::npos) word = 0; // Only attributes, no type.
+            Found found{line, {Name(inside.substr(0, word)), {}}, line.begin + tag + kTag.size(), line.begin + close, ParseAttributes(inside.substr(word))};
+            found.type.version = VersionIn(found.attributes);
+            if (const auto it = found.attributes.find("lang"); it != found.attributes.end()) found.type.language = Name(it->second);
             const std::string& language = found.type.language;
             if (language == "mdp" || language == "md" || language == "markdown") found.type.language.clear();
-            if (found.type.type.empty()) return {};
+            if (found.type.type.empty() && !(word == 0 && found.type.version)) return {};
             return found;
         }
         if (!Trim(content).empty() && !MustComeFirst(content)) return {};
@@ -112,26 +126,51 @@ DocumentType ReadDocumentType(std::string_view source) {
 
 TypeEdit WriteDocumentType(std::string_view source, const DocumentType& type, std::string_view lineEnding) {
     TypeEdit edit;
-    if (const auto found = Find(source)) {
+    const auto found = Find(source);
+    const bool remove = type.type.empty() && !type.version;
+    if (found) {
         edit.begin = found->line.begin;
         edit.end = found->line.next;
         const Line after = LineAt(source, edit.end);
         // The blank line written after it goes with it.
-        if (type.type.empty() && after.next > after.begin && Trim(source.substr(after.begin, after.end - after.begin)).empty()) edit.end = after.next;
+        if (remove && after.next > after.begin && Trim(source.substr(after.begin, after.end - after.begin)).empty()) edit.end = after.next;
     } else {
         edit.begin = source.starts_with(kBom) ? kBom.size() : 0;
         for (Line line = LineAt(source, edit.begin); line.next > line.begin && MustComeFirst(source.substr(line.begin, line.end - line.begin)); line = LineAt(source, line.next)) edit.begin = line.next;
         edit.end = edit.begin;
     }
-    if (type.type.empty()) return edit;
+    if (remove) return edit;
     const Comments* comments = type.language.empty() ? nullptr : CommentsOf(type.language);
     if (comments && !comments->open.empty()) (edit.text += comments->open) += ' ';
-    ((edit.text += kTag) += type.type) += type.language.empty() ? "" : " lang=" + type.language;
-    edit.text += kEnd;
+    edit.text += kTag;
+    std::string inside = type.type;
+    const auto add = [&](std::string_view key, std::string_view value) { ((((inside += inside.empty() ? "" : " ") += key) += "=\"") += value) += '"'; };
+    const auto plain = [&](std::string_view key, std::string_view value) { (((inside += inside.empty() ? "" : " ") += key) += "=") += value; };
+    if (!type.language.empty()) plain("lang", type.language);
+    if (type.version) plain("mdp", std::to_string(type.version));
+    if (found) {
+        for (const auto& [key, value] : found->attributes) {
+            if (key != "lang" && key != "mdp" && value.find('"') == std::string::npos) add(key, value);
+        }
+    }
+    (edit.text += inside) += kEnd;
     if (comments && !comments->close.empty()) (edit.text += ' ') += comments->close;
     edit.text += lineEnding;
     if (edit.begin == edit.end && type.language.empty() && edit.end < source.size()) edit.text += lineEnding; // Or the next line would belong to the comment.
     return edit;
+}
+
+std::optional<TypeEdit> StateVersion(std::string_view source, std::string_view lineEnding) {
+    const auto found = Find(source);
+    if (!found) return WriteDocumentType(source, {{}, {}, kFormatVersion}, lineEnding);
+    if (found->attributes.contains("mdp")) return std::nullopt;
+    const std::string_view inside = source.substr(found->inside, found->close - found->inside);
+    std::size_t at = found->inside + inside.find_last_not_of(" \t") + 1;
+    if (std::count(inside.begin(), inside.end(), '"') % 2 != 0) { // An open quote would swallow it.
+        const std::size_t word = inside.find_first_not_of(" \t");
+        at = found->inside + std::min(inside.find_first_of(" \t", word), inside.size());
+    }
+    return TypeEdit{at, at, " mdp=" + std::to_string(kFormatVersion)};
 }
 
 std::string ToReadable(std::string_view source, std::string_view language) {

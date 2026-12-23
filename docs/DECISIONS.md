@@ -125,7 +125,8 @@ comments, so programs read it with no conversion (`docs/MDP_FORMAT.md`).
 **Two version numbers (user, 2026-12-23):** the MDP format and the editor are
 versioned apart, as each evolves at its own pace. The format's number is
 `kFormatVersion` in `src/mdp/version.h`, explained in `docs/MDP_FORMAT.md`; the
-editor's is `MDPP_VERSION`.
+editor's is `MDPP_VERSION`. Every saved `.mdp` must state its version, in the type
+line (`mdp=1`); without one it is read as version 1.
 
 **Versions (user, 2026-12-22):** whole numbers, like Chrome: Version 1, Version 2.
 
@@ -150,6 +151,18 @@ README both explain what an `.mdp` file is.
 **Walkthrough (user, 2026-12-22):** at the first start and after each update with new
 features. It shows the real app, can always be skipped, and must be clear to someone
 who knows no markup language.
+
+**Text after the data block (2026-12-23):** it belongs to the document, and attachments
+survive it, merge conflicts and duplicated blocks (`docs/MDP_FORMAT.md`). One lost
+file would cost the format its trust.
+
+**Pictures from the web (2026-12-23):** off until the reader asks, or always on by a
+setting. The sealed frame's own policy enforces it.
+
+**History (2026-12-23):** nothing is cut from a damaged log; the bad record is skipped
+and a copy kept. A log from a newer MD++ is never written to. A small file named after
+Windows' own number for the document finds its log after a rename or move on the same
+drive; after another program has both replaced and renamed it, a new history starts.
 
 **Linux (user, 2026-12-23):** a native Linux app comes in Version 2. Version 1 is
 Windows only. It shares the format, converters and history with the Windows app,

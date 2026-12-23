@@ -400,6 +400,7 @@ private:
                 body_ += "}";
                 EndParagraph();
             } else if (tag == "pre") {
+                ReportCode(node, report_);
                 StartParagraph(indent);
                 std::string code = PlainText(node);
                 while (code.ends_with('\n')) code.pop_back();

@@ -40,6 +40,7 @@ EMSCRIPTEN_KEEPALIVE const char* mdp_type() { return type.type.c_str(); }
 EMSCRIPTEN_KEEPALIVE int mdp_type_size() { return static_cast<int>(type.type.size()); }
 EMSCRIPTEN_KEEPALIVE const char* mdp_language() { return type.language.c_str(); }
 EMSCRIPTEN_KEEPALIVE int mdp_language_size() { return static_cast<int>(type.language.size()); }
+EMSCRIPTEN_KEEPALIVE int mdp_version() { return type.version; }
 EMSCRIPTEN_KEEPALIVE int mdp_asset_count() { return static_cast<int>(result.assets.size()); }
 EMSCRIPTEN_KEEPALIVE const char* mdp_asset_path(int i) { return result.assets[i].path.data(); }
 EMSCRIPTEN_KEEPALIVE int mdp_asset_path_size(int i) { return static_cast<int>(result.assets[i].path.size()); }

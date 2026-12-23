@@ -31,6 +31,10 @@ private:
     std::vector<std::string> items_;
 };
 
+// What a format cannot say, for the writers that drop it.
+void ReportCode(const Node& pre, Report& report); // The language of a code block.
+void ReportAddress(std::string_view address, bool picture, Report& report); // It leads nowhere on another site.
+
 // One pair per format; each has its own source file.
 Node ReadBBCode(std::string_view source);
 Node ReadTextile(std::string_view source);

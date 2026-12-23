@@ -1,6 +1,8 @@
 // Keeps the history of one open document, and finds work left behind by a
 // crash. While a document has unsaved changes a small ".unsaved" file sits
-// beside its log, so starting up never has to read every log.
+// beside its log, so starting up never has to read every log. Another small file,
+// named after what Windows calls the document's file whatever its name is, leads to
+// the log after the document was renamed or moved outside MD++.
 #pragma once
 
 #include <optional>
@@ -42,6 +44,8 @@ public:
 
 private:
     void SetMarker(bool unsaved);
+    void OpenLog(const std::wstring& path); // Finds it again if the document was renamed.
+    void MarkFile();
     std::wstring file_;
     std::optional<Log> log_;
     bool untitled_ = false;

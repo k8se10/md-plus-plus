@@ -13,6 +13,10 @@ may still use MDP version 1, and a new MDP version may arrive between two editor
 
 - Versions are whole numbers. The number goes up when documents can say something
   new, not when a program or this text improves.
+- A document states the version it is written in, on its first line (below). A
+  program that saves an `.mdp` adds it if it is missing, and never lowers it.
+- A document without one is read as version 1, so any Markdown file still is an `.mdp`.
+- A reader that meets a newer version says so.
 - A valid document stays valid in every later version.
 - A reader leaves out what it does not know, and still shows the words.
 - The number after `mdp-data` belongs to the layout of the data block alone.
@@ -29,11 +33,15 @@ Use the forms GitHub accepts; they need no conversion: `<ins>` for underline,
 
 ## Document type
 
-The first line may say what the document is:
+The first line says which version of MDP the document is written in, and may say
+what the document is:
 
 ```
-<!--mdp-type webpage-->
+<!--mdp-type webpage mdp=1-->
 ```
+
+`<!--mdp-type mdp=1-->` gives the version alone. The line is about the document, so
+converting leaves it out. Programs keep attributes they do not know.
 
 Use `text`, `mixed`, `webpage`, `config`, `data`, `script` or `code`; other names
 are allowed. The type describes the document and does not change how it is read.
@@ -46,7 +54,7 @@ With `lang`, the file **is** a file in that language, so its programs can use it
 it is, and the MDP is in its comments. The type line is in a comment too:
 
 ```
-; <!--mdp-type config lang=ini-->
+; <!--mdp-type config lang=ini mdp=1-->
 ; # Server settings
 ;
 ; Restart after **any** change.
@@ -79,6 +87,9 @@ Documents are untrusted, so a program that shows them must:
   storage or files, or leave out what it cannot isolate;
 - run scripts only after the reader agrees, and again for each opening;
 - give running scripts no network access;
+- not load pictures, video, sound or styles from other sites until the reader agrees,
+  in documents without full HTML too: loading one tells its site who opened the
+  document. Files on the document's own site may load;
 - never show embedded pages (`<iframe>`, `<object>`, `<embed>`), only links to them.
 
 Other Markdown tools leave most of this out, GitHub included.
@@ -91,6 +102,9 @@ Normal, <!--mdp color=red size=20-->large red<!--/mdp--> and normal again.
 
 - An opening mark is `<!--mdp key=value key="two words"-->` on one line. The
   closing mark is `<!--/mdp-->`. Marks nest.
+- A style covers everything between its marks: the rest of the paragraph, and any
+  headings, paragraphs, list items and table cells after it. Without a closing mark
+  it runs to the end of the document. Code blocks keep their own look.
 - Marks are removed **before** the Markdown is parsed, so a line may start with
   one. A mark alone on its line acts as a blank line. Where removing a mark
   would join two runs of `` ` ``, `*`, `_` or `~`, an empty comment is left.
@@ -126,7 +140,7 @@ Spaces and parentheses in the path must be percent-encoded in the reference.
 
 ## Data block
 
-The last thing in the file, starting and ending at the beginning of a line:
+Normally the last thing in the file, starting and ending at the beginning of a line:
 
 ```
 <!--mdp-data 1
@@ -143,3 +157,14 @@ end
 - `size` and `sha256` describe the decoded bytes. A record that does not match
   is skipped with a warning. Damage here never stops the text from opening.
 - Unknown record types are skipped with a warning.
+- **Text after the block belongs to the document**, as if the block were not there.
+  Other programs add a line at the end of a file without knowing about the block, and
+  that must cost neither the line nor an attachment. A program that writes the block
+  puts it last again.
+- There may be more than one block, after a merge for example. Read them all; a file
+  that is there twice with the same content is one file.
+- **Conflict marks** that Git left inside a block (`<<<<<<<`, `=======`, `>>>>>>>`)
+  are skipped with a warning, and the records on both sides are read. If they hold
+  different files under one path, the first is used, with a warning.
+- A record without its `end` costs that record only.
+- A block shown as an example inside a code fence is text.

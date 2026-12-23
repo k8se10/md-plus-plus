@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../src/convert/mdp_to_markdown.h"
+#include "../src/markdown/gfm.h"
 #include "../src/mdp/data_block.h"
 #include "../src/mdp/sha256.h"
 
@@ -65,9 +66,83 @@ void Styles() {
 
 void HtmlStyles() {
     const auto html = [](const std::string& s) { return Convert(s, StyleMode::AsHtml).markdown; };
-    Equal("html inline", html("a <!--mdp color=#f00 size=20-->b<!--/mdp-->"), "a <span style=\"color:#f00;font-size:20px;\">b</span>");
+    Equal("html inline", html("a <!--mdp color=#f00 size=20-->b<!--/mdp-->"), "a <span data-mdp style=\"color:#f00;font-size:20px;\">b</span >");
     Equal("html block", html("<!--mdp color=red-->\nb\n<!--/mdp-->\n"), "\n<div style=\"color:red;\">\n\nb\n\n</div>\n\n");
     Equal("html rejects injection", html("<!--mdp color=\"red;background:url(//x)\" font=\"a'b\" size=9999-->b<!--/mdp-->"), "b");
+}
+
+std::string Shown(const std::string& s) { return mdpp::markdown::RenderUnsafeHtml(Convert(s, StyleMode::AsHtml).markdown); }
+
+void StylesAcrossBlocks() {
+    const std::string on = "<span data-mdp style=\"color:red;\">", off = "</span >", open = "<!--mdp color=red-->", close = "<!--/mdp-->";
+    Equal("one block", Shown("a " + open + "b" + close + " c\n"), "<p>a " + on + "b" + off + " c</p>\n");
+    Equal("two paragraphs", Shown("a " + open + "b\n\nc" + close + " d\n"), "<p>a " + on + "b" + off + "</p>\n<p>" + on + "c" + off + " d</p>\n");
+    Equal("list items", Shown("- " + open + "a\n- b\n- c" + close + "\n"), "<ul>\n<li>" + on + "a" + off + "</li>\n<li>" + on + "b" + off + "</li>\n<li>" + on + "c" + off + "</li>\n</ul>\n");
+    Equal("heading, code and quote between", Shown(open + "a\n\n# b\n\n```\nc\n```\n\n> d" + close + "\n"),
+          "<p>" + on + "a" + off + "</p>\n<h1>" + on + "b" + off + "</h1>\n<pre><code>c\n</code></pre>\n<blockquote>\n<p>" + on + "d" + off + "</p>\n</blockquote>\n");
+    const std::string table = Shown("|" + open + "a|b|\n|-|-|\n|c" + close + "|d|\n");
+    True("table cells", table.find("<th>" + on + "a" + off + "</th>\n<th>" + on + "b" + off + "</th>") != std::string::npos &&
+                            table.find("<td>" + on + "c" + off + "</td>\n<td>d</td>") != std::string::npos);
+    const std::string nested = Shown(open + "a <!--mdp background=blue-->b\n\nc" + close + " d" + close + " e\n");
+    const std::string inner = "<span data-mdp style=\"background-color:blue;\">";
+    Equal("nested", nested, "<p>" + on + "a " + inner + "b" + off + off + "</p>\n<p>" + on + inner + "c" + off + " d" + off + " e</p>\n");
+    Equal("the user's own span is theirs", Shown("<span style=\"color:red\">a\n\nb</span>\n"), "<p><span style=\"color:red\">a</p>\n<p>b</span></p>\n");
+    std::string many;
+    for (int i = 0; i < 2000; ++i) many += open;
+    many += "x\n\n";
+    for (int i = 0; i < 2000; ++i) many += "y\n\n";
+    for (int i = 0; i < 2000; ++i) many += close;
+    True("deep nesting does not explode", Shown(many).size() < 2'000'000);
+}
+
+void LooseEnds() {
+    const std::string other = "file path=\"b.txt\" size=1 sha256=" + mdpp::mdp::Sha256Hex("x") + " encoding=base64\neA==\nend\n";
+    const std::string sameName = "file path=\"a b.txt\" size=1 sha256=" + mdpp::mdp::Sha256Hex("x") + " encoding=base64\neA==\nend\n";
+    const auto files = [](const std::string& text) {
+        std::string out;
+        for (const auto& each : mdpp::mdp::SplitDataBlock(text).attachments) out += each.path + "=" + each.bytes + ";";
+        return out;
+    };
+    const auto split = [](const std::string& text) { return mdpp::mdp::SplitDataBlock(text); };
+
+    // Text after the block.
+    for (const char* eol : {"\n", "\r\n"}) {
+        std::string text = "t\n" + Data(kHello) + "Added later.\n";
+        if (eol[0] == '\r') for (std::size_t at = 0; (at = text.find('\n', at)) != std::string::npos; at += 2) text.insert(at, 1, '\r');
+        const auto r = split(text);
+        Equal("text after the block: files", files(text), "a b.txt=hello;");
+        Equal("text after the block: text", r.after, std::string("Added later.") + eol);
+        True("text after the block: no warning", r.warnings.empty());
+    }
+    Equal("it is part of the document", Md("[a](mdp:a%20b.txt)\n" + Data(kHello) + "\n**More**\n"), "[a](doc.assets/a%20b.txt)\n\n\n\n**More**\n");
+    True("blank lines after it are nothing", split("t\n" + Data(kHello) + "\n \n\n").after.empty());
+    Equal("two documents joined", files("one\n" + Data(kHello) + "two\n" + Data(other)), "a b.txt=hello;b.txt=x;");
+    Equal("and their text", split("one\n" + Data(kHello) + "two\n" + Data(other) + "three\n").after, "two\n\n\nthree\n");
+    Equal("the same file twice is one", files("t\n" + Data(kHello + kHello)), "a b.txt=hello;");
+    True("without a warning", split("t\n" + Data(kHello + kHello)).warnings.empty());
+    const std::string example = "```\n" + Data(kHello).substr(1) + "```\n\nText.\n";
+    Equal("an example in a code block stays text", Md(example), example);
+    Equal("a real one after an example", files(example + Data(other)), "b.txt=x;");
+    Equal("one that closes on a text line", files("t\n\n<!--mdp-data 1\n" + kHello + "text goes on\n\nmore --> text\n"), "a b.txt=hello;");
+    Equal("and the text", split("t\n\n<!--mdp-data 1\n" + kHello + "text goes on\n").after, "text goes on\n");
+    Equal("a lost end costs one file", files("t\n" + Data(kHello.substr(0, kHello.size() - 4) + other)), "b.txt=x;");
+
+    // Git conflicts.
+    const std::string ours = "<<<<<<< HEAD\n", middle = "=======\n", theirs = ">>>>>>> branch\n", base = "||||||| 1234567\n";
+    const auto conflicted = [&](const std::string& name, const std::string& text, const std::string& wanted) {
+        Equal(name.c_str(), files(text), wanted);
+        True((name + ": says so").c_str(), !split(text).warnings.empty());
+    };
+    conflicted("a file on each side", "t\n" + Data(ours + kHello + middle + other + theirs), "a b.txt=hello;b.txt=x;");
+    conflicted("with the ancestor", "t\n" + Data(ours + kHello + base + sameName + middle + other + theirs), "a b.txt=hello;b.txt=x;");
+    conflicted("beside shared files", "t\n" + Data(kHello + ours + middle + other + theirs), "a b.txt=hello;b.txt=x;");
+    conflicted("two versions of a file", "t\n" + Data(ours + kHello + middle + sameName + theirs), "a b.txt=hello;");
+    const std::size_t line = kHello.find('\n') + 1, sameLine = sameName.find('\n') + 1;
+    conflicted("inside a record", "t\n" + Data(ours + kHello.substr(0, line) + "aGVsbG8=\n" + middle + sameName.substr(0, sameLine) + "eA==\n" + theirs + "end\n"), "a b.txt=hello;");
+    conflicted("around the end", "t\n\n<!--mdp-data 1\n" + ours + kHello + "-->\n" + middle + other + "-->\n" + theirs, "a b.txt=hello;b.txt=x;");
+    conflicted("from above the block", "t\n" + ours + "one\n\n<!--mdp-data 1\n" + kHello + middle + "two\n\n<!--mdp-data 1\n" + other + theirs + "-->\n", "a b.txt=hello;b.txt=x;");
+    Equal("only one side has a block", files("t\n" + ours + Data(kHello) + middle + theirs), "a b.txt=hello;");
+    Equal("whose marks stay in the text", split("t\n" + ours + Data(kHello) + middle + theirs).after, middle + theirs);
 }
 
 void Drawings() {
@@ -200,6 +275,8 @@ int main(int argc, char** argv) {
     Equal("sha256 abc", mdpp::mdp::Sha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     Styles();
     HtmlStyles();
+    StylesAcrossBlocks();
+    LooseEnds();
     Drawings();
     Attachments();
     WriteBlock();

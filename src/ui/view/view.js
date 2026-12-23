@@ -16,12 +16,12 @@ function report(messages) {
   status.hidden = messages.length === 0;
 }
 
-async function show(data, scripts = false) {
+async function show(data, scripts = false, pictures = data.pictures) {
   latest = data.id;
   try {
     const text = await (await fetch("document?" + data.id)).text();
     const rendered = await (data.html ? renderHtml : renderMdp)(text, {
-      baseUrl: data.base, frames: data.frames, clear: true, scripts, position: data.position,
+      baseUrl: data.base, frames: data.frames, clear: true, scripts, pictures, position: data.position,
       onPosition: (position) => { data.position = position; app.postMessage("position:" + position); },
       onLink: (address, untrusted) => app.postMessage((untrusted ? "ask:" : "open:") + address),
     });
@@ -31,8 +31,9 @@ async function show(data, scripts = false) {
     article.replaceChildren(rendered.fragment);
     report(rendered.warnings);
     document.body.classList.toggle("framed", rendered.framed === true);
-    current = { data, rendered, scripts };
+    current = { data, rendered, scripts, pictures };
     if (rendered.hasScripts) offerScripts(scripts);
+    if (rendered.hasWebPictures && !pictures && !scripts) offerPictures();
   } catch (error) {
     if (data.id !== latest) return;
     article.replaceChildren();
@@ -55,6 +56,15 @@ function offerScripts(running) {
   status.hidden = false;
 }
 
+function offerPictures() {
+  const line = Object.assign(document.createElement("span"), { textContent: "Pictures from the web are off, as they would tell their websites that you opened this." });
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Show pictures" });
+  button.addEventListener("click", () => show(current.data, current.scripts, true));
+  line.append(button);
+  status.append(line);
+  status.hidden = false;
+}
+
 // Called by the app.
 globalThis.mdpTint = (percent) => document.documentElement.style.setProperty("--tint", percent + "%"); // How solid the page is on the window's glass.
 globalThis.mdpHidden = () => { // Scripts end with the view: a hidden one could keep the processor busy.
@@ -63,7 +73,7 @@ globalThis.mdpHidden = () => { // Scripts end with the view: a hidden one could 
   current = null;
   article.replaceChildren();
 };
-globalThis.mdpToggleScripts = () => { if (current?.rendered.hasScripts) show(current.data, !current.scripts); };
+globalThis.mdpToggleScripts = () => { if (current?.rendered.hasScripts) show(current.data, !current.scripts, current.pictures); };
 globalThis.mdpSelectAll = () => {
   if (current?.rendered.framed) current.rendered.send({ selectAll: true });
   else getSelection().selectAllChildren(article);

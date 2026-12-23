@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Reads the optional data block at the end of an .mdp file.
+// Reads the optional data block at the end of an .mdp file. Text added after it, and
+// an unresolved Git conflict inside it, do not cost any files.
 // Format: docs/MDP_FORMAT.md. All input is untrusted.
 #pragma once
 
@@ -16,7 +17,8 @@ struct Attachment {
 };
 
 struct SplitDocument {
-    std::string_view body; // Points into the source.
+    std::string_view body; // The text up to the data block. Points into the source.
+    std::string after;     // Text that something else added after it; part of the document too.
     std::vector<Attachment> attachments;
     std::vector<std::string> warnings;
 };

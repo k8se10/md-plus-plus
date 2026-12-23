@@ -14,7 +14,7 @@ enum Command : int {
     kThemeSystem = 230, kThemeLight, kThemeDark, kResetKeys, kFindAnything, kDeckFocus, kAskFormats, kRunScripts, kSession, kGlass,
     kNewFormat = 240,  // Plus the convert::Format.
     kAiConnect = 260, kAiHelp, kAiAllow, kAiStop, kAiPause, kAiNext, kAiKeepAll, kAiUndoAll, kAiKeepOne, kAiUndoOne, kAiText,
-    kHistory = 200, kKeepHistory, kClearHistory, kDocumentType, kAbout, kCheckUpdates, kAutoUpdate, kTour, kVariant,
+    kHistory = 200, kKeepHistory, kClearHistory, kDocumentType, kAbout, kCheckUpdates, kAutoUpdate, kTour, kVariant, kWebPictures,
     kFindText = 300, kReplaceText, kFindNextButton, kFindPreviousButton, kReplaceButton, kReplaceAllButton, kMatchCase, kWholeWord,
     kRegex, kFindStatus, kFindClose,
     kHistoryVersions = 320, kHistoryParts, kHistoryThen, kHistoryNow, kHistoryRestorePart, kHistoryRestoreAll,

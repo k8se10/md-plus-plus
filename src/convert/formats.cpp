@@ -35,6 +35,7 @@ std::string_view ImageType(std::string_view path) {
 
 // Packed files travel inside HTML; the other formats can only name them.
 void ResolveAssets(Node& node, const std::vector<mdp::Attachment>& assets, bool embed, Report& report) {
+    std::erase_if(node.attributes, [](const auto& each) { return each.first == "data-mdp"; }); // Only the renderer needs it.
     for (auto& [key, value] : node.attributes) {
         const std::string prefix = std::string(kAssets) + "/";
         if ((key != "src" && key != "href") || !value.starts_with(prefix)) continue;
@@ -80,6 +81,19 @@ void FindAlerts(Node& node, bool title) {
 
 void Report::Add(const std::string& what) {
     if (std::ranges::find(items_, what) == items_.end()) items_.push_back(what);
+}
+
+void ReportCode(const Node& pre, Report& report) {
+    const auto named = [](const Node& node) { return !node.Attribute("lang").empty() || node.Attribute("class").find("language-") != std::string_view::npos; };
+    if (named(pre) || std::ranges::any_of(pre.children, named)) report.Add("the languages of code blocks were left out");
+}
+
+void ReportAddress(std::string_view address, bool picture, Report& report) {
+    const std::size_t colon = address.find(':');
+    const bool whole = address.starts_with("//") || (colon != std::string_view::npos && colon < address.find_first_of("/?#"));
+    if (whole || address.empty() || address.starts_with('#')) return;
+    report.Add(picture ? "pictures beside the document need a full web address (https://...) to show on another site"
+                       : "links to files beside the document need a full web address (https://...) to work on another site");
 }
 
 namespace {

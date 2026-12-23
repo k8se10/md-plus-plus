@@ -64,7 +64,7 @@
 The sky was green, and one star kept circling.
 ```
 
-Save that as `night-walk.mdp` and you're done: every Markdown file is already a valid `.mdp`.
+Save that as `night-walk.mdp` and you're done: every Markdown file is already a valid `.mdp`. MD++ adds one line at the top, `<!--mdp-type mdp=1-->`, which says the file is written in version 1 of MDP. Readers never see it.
 
 </details>
 
@@ -180,7 +180,7 @@ These open real `.mdp` files in your browser. The first has a page, a shop, a mo
 <img src="assets/readme/sealed.svg" width="100%" alt="All of HTML, sealed off. Styles, forms, drawings and scripts stay inside the document, away from your files, the internet and other documents.">
 </p>
 
-A document that can do anything has to be kept in its place. Full HTML is shown in a sealed frame. Scripts stay off until you press **Run scripts**, each time you open the document, and then they run without a network. The tests keep attacking that frame with every way out known to us.
+A document that can do anything has to be kept in its place. Full HTML is shown in a sealed frame. Scripts stay off until you press **Run scripts**, each time you open the document, and then they run without a network. Pictures from other websites stay off until you ask for them, so nobody learns that you opened a document. The tests keep attacking that frame with every way out known to us.
 
 <details>
 <summary><b>Share an MDP file</b></summary>

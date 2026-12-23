@@ -153,6 +153,55 @@ setTimeout(() => { location = to + "location"; }, 3000);
   const reference = page.querySelector("[data-footnote-ref]");
   check("footnote target", reference && page.querySelector("#" + CSS.escape(reference.getAttribute("href").slice(1))));
 
+  // Pictures from other sites tell them that the document was opened.
+  const web = location.origin.replace("127.0.0.1", "localhost"), own = location.origin + "/tests/x.mdp";
+  const plain = `![a](${web}/leak?plain) <img src="${web}/leak?html"> <picture><source srcset="${web}/leak?source"><img src=own.png></picture>`;
+  const full = `<style>html{background:url(${web}/leak?css)}</style><div style="background:url('${web}/leak?style')">x</div><img src="${web}/leak?sealed"><video poster="${web}/leak?poster" src="${web}/leak?video"></video><svg><image href="${web}/leak?svg"/></svg>`;
+  for (const text of [plain, full]) {
+    const shown = await render(text, { baseUrl: own });
+    check("web pictures are noticed", shown.hasWebPictures);
+    shown.host.scrollIntoView();
+  }
+  await new Promise((done) => setTimeout(done, 1500));
+  const told = await (await fetch("/leaks")).text();
+  check("and stay out", told === "", told);
+  const near = await render("![a](x.png) <!--mdp color=red-->a<!--/mdp-->\n", { baseUrl: own });
+  check("those beside the document do not count", !near.hasWebPictures && near.host.querySelector("img").src === location.origin + "/tests/x.png");
+  check("nor in a sealed one", !(await render("<style></style><img src=x.png><img src='data:image/png;base64,'>", { baseUrl: own })).hasWebPictures);
+  for (const text of [plain, full]) (await render(text, { baseUrl: own, pictures: true })).host.scrollIntoView();
+  await new Promise((done) => setTimeout(done, 1500));
+  const loaded = await (await fetch("/leaks")).text();
+  check("until they are wanted", ["plain", "html", "sealed", "css"].every((each) => loaded.includes("leak?" + each)), loaded);
+
+  // The version of the format.
+  const newer = await render("<!--mdp-type text mdp=9-->\n\nHi\n");
+  check("a newer document says so", newer.version === 9 && newer.type === "text" && newer.warnings.length === 1 && newer.host.textContent.trim() === "Hi", newer.warnings.join());
+
+  // Colour over several blocks.
+  const colored = (await render("a <!--mdp color=red-->b\n\n- c\n- d\n\n| e |\n|-|\n| f |\n\ng<!--/mdp--> h\n")).host;
+  const red = [...colored.querySelectorAll("span")].filter((each) => each.style.color === "red").map((each) => each.textContent).join("");
+  check("a style goes on through paragraphs, lists and tables", red === "bcdefg", red);
+
+  // Long documents come in parts and must look the same.
+  const block = (i) => `## Part ${i}\n\nWords that go on for a while so that the line is full of them, and then some more words to wrap it once or twice, ${i}.\n\n- one\n- two\n\n> quote\n\n| a |\n|-|\n| ${i} |\n\n\`\`\`\ncode\n\`\`\`\n\n`;
+  const long = await render(Array.from({ length: 120 }, (_, i) => block(i)).join(""));
+  const style = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "../docs/viewer.css" });
+  await new Promise((done) => { style.onload = done; document.head.append(style); });
+  long.host.className = "document";
+  const parts = [...long.host.querySelectorAll(".mdp-part")];
+  check("a long document comes in parts", parts.length > 5 && long.host.childElementCount === parts.length, parts.length);
+  const guess = long.host.offsetHeight;
+  for (const part of parts) part.style.contentVisibility = "visible";
+  const real = long.host.offsetHeight, places = () => [...long.host.querySelectorAll("h2,p,table,pre,blockquote,li")].map((each) => each.getBoundingClientRect().top - long.host.getBoundingClientRect().top);
+  const inParts = places();
+  check("their guessed height is close", Math.abs(guess - real) < real * 0.25, guess + " " + real);
+  const flat = document.createElement("div");
+  flat.append(...parts.flatMap((part) => [...part.childNodes]));
+  long.host.replaceChildren(...flat.childNodes);
+  const whole = places(), worst = Math.max(...whole.map((top, i) => Math.abs(top - inParts[i])));
+  check("everything stays in its place", whole.length === inParts.length && worst < 1, worst);
+  style.remove();
+
   const relative = (await render("[a](x/y.md) ![b](z.png)", { baseUrl: "https://example.com/d/doc.mdp" })).host;
   check("relative link", relative.querySelector("a").href === "https://example.com/d/x/y.md");
   check("relative image", relative.querySelector("img").src === "https://example.com/d/z.png");
@@ -172,6 +221,13 @@ setTimeout(() => { location = to + "location"; }, 3000);
   const converted = await convertMdp(text);
   const committed = await (await fetch("../docs/showcase.md")).text();
   check("web and mdp2md agree", converted.markdown.replaceAll("document.assets", "showcase.assets").replaceAll("\r\n", "\n") === committed.replaceAll("\r\n", "\n"));
+
+  // The same words from the native converter and this one, for every document we have.
+  for (const name of await (await fetch("/native/")).json()) {
+    const [source, native] = await Promise.all(["source", "result"].map(async (kind) => (await fetch("/native/" + kind + "/" + name)).text()));
+    const here = (await convertMdp(source)).markdown;
+    check("web and native agree on " + name, here === native, here.slice(0, 200) + " | " + native.slice(0, 200));
+  }
 
   const deep = await render("<div>".repeat(5000) + "x");
   check("deep nesting", deep.host.textContent.includes("x"));
