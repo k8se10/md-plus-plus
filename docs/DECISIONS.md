@@ -204,6 +204,9 @@ drive; after another program has both replaced and renamed it, a new history sta
 
 - **Linux, Android and macOS.** They share the format, converters and history with the Windows
   app, which stays native Win32. Version 1 is Windows only.
+- **Android matters most (user):** text editors there are paid or look dated. Markdown apps do exist
+  (Markor, Obsidian), so what sets MD++ apart is being free and modern, rendering as GitHub
+  does, MDP itself, and Word and OpenOffice files.
 - **No iOS:** the author could not give it to people.
 - **macOS cannot be tested by the author**, who has no Mac. Until someone runs it on one, it is
   described as untested.
