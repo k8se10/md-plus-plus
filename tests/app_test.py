@@ -1178,7 +1178,14 @@ def updates(exe, data, root):
     user32.PostMessageW(app.window, WM_COMMAND, 205, 0)
     app.answer(IDCANCEL)  # Without a signing key it says why it cannot; with one, what it found.
     user32.PostMessageW(app.window, WM_COMMAND, 204, 0)
-    app.answer(IDCANCEL)  # About.
+    box = wait(lambda: app.find("#32770"))
+    said, child = "", None
+    while child := user32.FindWindowExW(box, child, "Static", None):
+        words = ctypes.create_unicode_buffer(500)
+        user32.SendMessageW(wintypes.HWND(child), 0x0D, 500, words)
+        said += words.value
+    check(f"About gives the editor's version and the format's: {said}", "MD++ Version " in said and "MDP format Version " in said)
+    app.answer(IDCANCEL)
     app.command(206)
     check("checking at start can be turned on", "updates=1" in settings.read_text(encoding="utf-8"))
     app.crash()

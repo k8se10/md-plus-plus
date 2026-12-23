@@ -122,6 +122,11 @@ the menus in it.
 a valid file in another language, such as INI, with the MDP in that language's
 comments, so programs read it with no conversion (`docs/MDP_FORMAT.md`).
 
+**Two version numbers (user, 2026-12-23):** the MDP format and the editor are
+versioned apart, as each evolves at its own pace. The format's number is
+`kFormatVersion` in `src/mdp/version.h`, explained in `docs/MDP_FORMAT.md`; the
+editor's is `MDPP_VERSION`.
+
 **Versions (user, 2026-12-22):** whole numbers, like Chrome: Version 1, Version 2.
 
 **Updates (user, 2026-12-22):** the mechanism of MW32011NCP, with a signing key of

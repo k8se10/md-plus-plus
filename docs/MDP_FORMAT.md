@@ -2,9 +2,24 @@
 
 This specification is under the MIT License. Anyone may implement it.
 
-MDP is short for Markdown Plus. An `.mdp` file is UTF-8 text: GitHub Flavored Markdown, a few additions, and an
-optional data block at the end. Any Markdown file is already a valid `.mdp`.
+MDP is short for Markdown Plus. An `.mdp` file is UTF-8 text: GitHub Flavored
+Markdown, a few additions, and an optional data block at the end. Any Markdown file is already a valid `.mdp`.
 `mdp2md` turns an `.mdp` into ordinary Markdown for GitHub and other tools.
+
+## Versions
+
+The format has its own version number, separate from any program's. MD++ Version 5
+may still use MDP version 1, and a new MDP version may arrive between two editors.
+
+- Versions are whole numbers. The number goes up when documents can say something
+  new, not when a program or this text improves.
+- A valid document stays valid in every later version.
+- A reader leaves out what it does not know, and still shows the words.
+- The number after `mdp-data` belongs to the layout of the data block alone.
+
+| Version | Status | Brings |
+|---|---|---|
+| 1 | Draft; may change until it is final | Everything on this page |
 
 ## Things that are already Markdown
 

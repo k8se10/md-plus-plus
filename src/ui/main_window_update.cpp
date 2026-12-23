@@ -7,6 +7,7 @@
 
 #include "commands.h"
 #include "main_window.h"
+#include "../mdp/version.h"
 #include "../setup/install.h"
 
 namespace mdpp::ui {
@@ -131,7 +132,7 @@ void MainWindow::SetUpdateText(std::wstring text) {
 void MainWindow::ShowAbout() {
     std::wstring status;
     if (const auto space = settings_.versionStatus.find(L' '); space != std::wstring::npos && _wtoi(settings_.versionStatus.c_str()) == MDPP_VERSION) status = L" (" + settings_.versionStatus.substr(space + 1) + L")";
-    Ask(L"MD++ " + Named(MDPP_VERSION) + status + L"\n\nA Markdown and MDP editor by Kye Savage.\ngithub.com/k8se10/md-plus-plus", MB_OK | MB_ICONINFORMATION);
+    Ask(L"MD++ " + Named(MDPP_VERSION) + status + L"\nReads and writes MDP format " + Named(mdp::kFormatVersion) + L"\n\nA Markdown and MDP editor by Kye Savage.\ngithub.com/k8se10/md-plus-plus", MB_OK | MB_ICONINFORMATION);
 }
 
 } // namespace mdpp::ui

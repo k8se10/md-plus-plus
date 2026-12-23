@@ -15,6 +15,7 @@ Updates the app, the way MW32011NCP does.
    installation that was cut off. `.ini` files are never touched.
 
 Versions are whole numbers: 1, 2, 3. The number is `MDPP_VERSION` in `CMakeLists.txt`.
+The MDP format has its own (`src/mdp/version.h`), which a release does not change.
 
 ## Releasing
 

@@ -11,7 +11,7 @@ namespace mdpp::mdp {
 namespace {
 
 constexpr std::string_view kHeader = "<!--mdp-data ";
-constexpr std::string_view kSupportedVersion = "1";
+constexpr std::string_view kSupportedVersion = "1"; // Of the block's own layout, not of the format or the app.
 
 bool IsSpace(char c) { return c == ' ' || c == '\t'; }
 

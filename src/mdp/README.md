@@ -8,6 +8,7 @@ are in [`docs/MDP_FORMAT.md`](../../docs/MDP_FORMAT.md).
   folder are refused.
 - `document_type`: the type line, and reading a file in another language, such as INI, as
   a document.
+- `version.h`: the number of the format itself, which is not the editor's.
 - `sha256`: our own, so the core depends on nothing.
 
 Colours, drawings and `mdp:` references are handled by

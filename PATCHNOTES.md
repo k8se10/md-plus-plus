@@ -23,6 +23,7 @@
 - Decided: a native Linux app comes in Version 2, sharing the format, converters and history with the Windows app. Nothing of it is built yet.
 - **New README** with animated panels, pictures of the real app and an honest table of what is tested. `tools/make_readme_art.py` draws the panels.
 - **A guide** (`docs/GUIDE.md`) to every feature and shortcut, an index of all docs, a map of the code, and notes for the folders that had none. Outdated notes corrected.
+- The MDP format and the editor have separate version numbers. Help > About shows both, and `docs/MDP_FORMAT.md` lists the format's.
 - MDP's full name is **Markdown Plus**. The README has a "What is an .mdp file?" section that builds one a click at a time.
 - `LICENSE` now lists Isotherm Sans.
 - `docs/DECISIONS.md` added: tracked record of the decisions locked on 2026-12-22 for the core app and MDP. Listing a decision there does not mean it is implemented.

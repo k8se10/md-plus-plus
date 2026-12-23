@@ -6,7 +6,7 @@
 <img src="https://img.shields.io/badge/Status-Version_1_in_development-64b5ff?style=for-the-badge&labelColor=0a1120" alt="Status: Version 1 in development">
 <img src="https://img.shields.io/badge/Platform-Windows-3ddcc8?style=for-the-badge&labelColor=0a1120" alt="Platform: Windows">
 <a href="https://github.com/k8se10/md-plus-plus/commits/master"><img src="https://img.shields.io/github/last-commit/k8se10/md-plus-plus?style=for-the-badge&label=Last%20commit&labelColor=0a1120&color=c79bff" alt="Last commit"></a>
-<a href="LICENSE-MIT"><img src="https://img.shields.io/badge/MDP_format-MIT-7bd88f?style=for-the-badge&labelColor=0a1120" alt="MDP format: MIT"></a>
+<a href="LICENSE-MIT"><img src="https://img.shields.io/badge/MDP_format-Version_1_draft%2C_MIT-7bd88f?style=for-the-badge&labelColor=0a1120" alt="MDP format: Version 1 draft, MIT"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/App-Free%2C_no_resale-ffb067?style=for-the-badge&labelColor=0a1120" alt="App: Free, no resale"></a>
 <a href="https://ko-fi.com/officialk8"><img src="https://img.shields.io/badge/Support_on_Ko--fi-ffb067?style=for-the-badge&logo=kofi&logoColor=0a1120" alt="Support on Ko-fi"></a>
 </p>
@@ -117,6 +117,8 @@ This is [one `.mdp` file with everything in it](https://k8se10.github.io/md-plus
 </details>
 
 The walkthrough in the app does steps 1 to 3 in front of you.
+
+MDP will grow, so it has [its own version number](docs/MDP_FORMAT.md#versions), separate from the editor's.
 
 <a id="install"></a>
 
