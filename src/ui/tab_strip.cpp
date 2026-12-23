@@ -154,6 +154,7 @@ LRESULT TabStrip::Handle(UINT message, WPARAM w, LPARAM l) {
     case WM_PARENTNOTIFY:
         if (LOWORD(w) == WM_CREATE) SetWindowSubclass(reinterpret_cast<HWND>(l), Arrows, 1, reinterpret_cast<DWORD_PTR>(window_));
         break;
+    case WM_NCHITTEST: return HTCLIENT; // Beside its tabs, where our + is, the control would let the mouse through.
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: {
         PAINTSTRUCT paint;

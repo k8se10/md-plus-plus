@@ -281,6 +281,21 @@ def tabs_and_editing(exe, data, root, shots):
     three.write_bytes(b"three")
     app = App(exe, data, [one, two, three])
     check("last tab is shown", app.loaded("three.txt", 5))
+    # The + after the tabs, clicked as Windows does: a control first says whether a point is its own.
+    strip = child(app, "SysTabControl32")
+    box = wintypes.RECT()
+    user32.GetWindowRect(wintypes.HWND(strip), ctypes.byref(box))
+    width, middle = box.right - box.left, (box.bottom - box.top) // 2
+    tabs = lambda: app.send(strip, 0x1304)  # TCM_GETITEMCOUNT
+    for x in range(width - 4, 0, -8):  # From the right, so it comes before any tab.
+        if app.send(strip, 0x84, 0, (box.top + middle & 0xFFFF) << 16 | box.left + x & 0xFFFF) == 1:  # WM_NCHITTEST
+            app.send(strip, 0x201, 1, middle << 16 | x)
+            app.send(strip, 0x202, 0, middle << 16 | x)
+        if tabs() != 3:
+            break
+    check(f"the + opens a tab: {tabs()}", tabs() == 4 and app.title().startswith("new "))
+    app.command(105)  # Close.
+    check("and it closes again", wait(lambda: tabs() == 3) and app.loaded("three.txt", 5))
     app.type("3")
     app.command(NEXT_TAB)
     check("first tab", app.loaded("one.md", 20))
