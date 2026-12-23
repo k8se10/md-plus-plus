@@ -18,7 +18,8 @@ source-available licence.
 2. **Scintilla 5.7.0 and Lexilla 5.6.0**, copied in from official scintilla.org
    releases with licences and checksums. No unofficial mirrors.
 3. **GitHub styling:** vendored `github-markdown-css` (MIT). Mermaid and
-   MathJax are bundled and loaded only when a document uses them.
+   MathJax are bundled and loaded only when a document uses them. *Not done yet:*
+   pages use our own GitHub-like `docs/viewer.css`, and maths and diagrams show as text.
 4. **MDP is the one shared form.** Every markup language converts into MDP and
    back out. Exporting to a weaker format, including Markdown, reports what was
    simplified, never a silent loss. Programming languages are edited as
@@ -28,6 +29,7 @@ source-available licence.
    - **Every text language is supported in some form:** Lexilla's bundled
      languages get highlighting and folding; unknown types open as plain text;
      users can add languages with a definition file.
+     *Not done yet:* only the markup formats have colours so far.
    - BBCode and the other convertible markup formats get highlighting (in-house
      where Lexilla has none) and, once their converter exists, a rendered View.
 
@@ -89,6 +91,8 @@ bound and not a Markdown renderer.
   scrolling fell to about 9 fps. Rejected; large files need chunked loading.
 - One of 19 recorded WebView2 launches stalled for 4.9 s creating the view. Cause not
   established; the launch before it had just closed the same profile.
+
+## More decisions, by topic
 
 **Format question before editing (user, 2026-12-22):** before the first change to
 a file in another markup format, Markdown included, the app asks whether to keep

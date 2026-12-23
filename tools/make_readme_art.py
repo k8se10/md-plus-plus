@@ -1,0 +1,251 @@
+"""Draws the README's animated panels into assets/readme/.
+
+Usage: python tools/make_readme_art.py      Needs: pip install fonttools brotli pillow
+
+GitHub shows an SVG as a picture, so each one carries its own letters: a cut of
+Isotherm Sans with only the characters it uses. Every panel must read well with its
+animation off, which is also how it looks to someone who asks for less motion.
+"""
+import base64
+import html
+import io
+import pathlib
+import re
+
+from fontTools import subset
+from fontTools.ttLib import TTFont
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets/readme"
+FONTS = {800: "ExtraBold", 500: "Medium"}
+TEXT, SOFT, LINE = "#eef3fa", "#a9b6ca", "#2a3b58"
+BLUE, TEAL, VIOLET, ORANGE, GREEN, PINK = "#64b5ff", "#3ddcc8", "#c79bff", "#ffb067", "#7bd88f", "#ff8fb8"
+FORMATS = [("BBCode", PINK), ("HTML", ORANGE), ("Textile", "#ffd479"), ("MediaWiki", GREEN), ("reStructuredText", BLUE), ("RTF", VIOLET)]
+
+
+def font(weight, characters):
+    options = subset.Options(flavor="woff2", layout_features=["kern"], name_IDs=[], notdef_outline=True, hinting=False)
+    face = TTFont(ROOT / f"vendor/isotherm-sans/IsothermSans-{FONTS[weight]}.ttf")
+    cutter = subset.Subsetter(options)
+    cutter.populate(text=characters)
+    cutter.subset(face)
+    face.flavor = "woff2"
+    data = io.BytesIO()
+    face.save(data)
+    return (f"@font-face{{font-family:Iso;font-weight:{weight};font-display:swap;"
+            f"src:url(data:font/woff2;base64,{base64.b64encode(data.getvalue()).decode()}) format('woff2')}}")
+
+
+def width(words, size, weight=500, faces={}):
+    if weight not in faces:
+        face = TTFont(ROOT / f"vendor/isotherm-sans/IsothermSans-{FONTS[weight]}.ttf")
+        faces[weight] = face.getBestCmap(), face["hmtx"], face["head"].unitsPerEm
+    names, advances, em = faces[weight]
+    return sum(advances[names[ord(c)]][0] for c in words) * size / em
+
+
+def text(x, y, words, size=20, color=TEXT, bold=False, anchor="start", more=""):
+    kind = "b" if bold else "t"
+    return f'<text x="{x}" y="{y}" class="{kind}" font-size="{size}" fill="{color}" text-anchor="{anchor}" {more}>{html.escape(words)}</text>'
+
+
+def code(x, y, words, size=19, color=SOFT):
+    return f'<text x="{x}" y="{y}" class="c" font-size="{size}" fill="{color}" xml:space="preserve">{html.escape(words)}</text>'
+
+
+def box(x, y, w, h, r=14, fill="#ffffff0d", stroke=LINE, more=""):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" stroke="{stroke}" {more}/>'
+
+
+def panel(name, w, h, title, body, style="", accent=BLUE, heading=None, below=None):
+    top = "".join([text(48, 62, heading, 34, bold=True) if heading else "", text(48, 95, below, 20, SOFT) if below else ""])
+    body = top + body
+    letters = {"b": set(" "), "t": set(" ")}
+    for kind, inside in re.findall(r'<text [^>]*class="([bt])"[^>]*>(.*?)</text>', body, re.S):
+        letters[kind] |= set(html.unescape(re.sub(r"<[^>]+>", "", inside)))
+    letters["b"] |= set(html.unescape("".join(re.findall(r'<tspan class="b">(.*?)</tspan>', body))))
+    faces = "".join(font(weight, "".join(sorted(letters[kind]))) for weight, kind in ((800, "b"), (500, "t")) if len(letters[kind]) > 1)
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img"><title>{html.escape(title)}</title>'
+           f"<style>{faces}.b{{font-family:Iso,'Segoe UI',sans-serif;font-weight:800}}.t{{font-family:Iso,'Segoe UI',sans-serif;font-weight:500}}"
+           f".c{{font-family:Consolas,Menlo,'DejaVu Sans Mono',monospace}}{style}"
+           "@media(prefers-reduced-motion:reduce){*{animation:none!important}}</style>"
+           f'<defs><clipPath id="edge"><rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="22"/></clipPath>'
+           f'<radialGradient id="glow1"><stop stop-color="{accent}" stop-opacity=".30"/><stop offset="1" stop-color="{accent}" stop-opacity="0"/></radialGradient>'
+           '<radialGradient id="glow2"><stop stop-color="#1f6fd6" stop-opacity=".34"/><stop offset="1" stop-color="#1f6fd6" stop-opacity="0"/></radialGradient>'
+           '<linearGradient id="shine" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".10"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>'
+           f'<g clip-path="url(#edge)"><rect width="{w}" height="{h}" fill="#0a1120"/>'
+           f'<ellipse cx="{w * .86}" cy="0" rx="{w * .42}" ry="{h * .95}" fill="url(#glow1)"/><ellipse cx="0" cy="{h}" rx="{w * .45}" ry="{h * .8}" fill="url(#glow2)"/>'
+           f'<rect width="{w}" height="{h}" fill="url(#shine)"/>{body}</g>'
+           f'<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="22" fill="none" stroke="#8fbfff" stroke-opacity=".28" stroke-width="2"/></svg>\n')
+    (OUT / f"{name}.svg").write_text(svg, encoding="utf-8", newline="\n")
+    print(f"{name}.svg {len(svg) // 1024} KB")
+
+
+def hero():
+    picture = Image.open(ROOT / "assets/icon.png").convert("RGBA").resize((560, 560), Image.LANCZOS)
+    data = io.BytesIO()
+    picture.save(data, "WEBP", quality=88)
+    icon = base64.b64encode(data.getvalue()).decode()
+    chips, x = "", 60
+    names = ["Markdown", "MDP", *(name for name, _ in FORMATS), "any text file"]
+    for i, name in enumerate(names):
+        wide = round(width(name, 18)) + 32
+        chips += f'<g class="chip" style="animation-delay:{i * .45:.2f}s">{box(x, 342, wide, 40, 20)}{text(x + wide / 2, 368, name, 18, anchor="middle")}</g>'
+        x += wide + 10
+    body = (text(56, 142, "MD++", 104, bold=True) + text(60, 206, "Read it like a page. Edit it like text.", 34, "#cfe4ff")
+            + text(60, 252, "A native Windows editor for Markdown, MDP", 23, SOFT) + text(60, 284, "and every other text file.", 23, SOFT) + chips
+            + f'<g class="float"><image x="850" y="22" width="290" height="290" href="data:image/webp;base64,{icon}"/></g>')
+    panel("hero", 1200, 420, "MD++: read it like a page, edit it like text", body,
+          ".float{animation:f 6s ease-in-out infinite}@keyframes f{50%{transform:translateY(-9px)}}"
+          ".chip rect{animation:c 4.05s infinite;animation-delay:inherit}@keyframes c{0%,18%,100%{fill:#ffffff0d;stroke:#2a3b58}7%{fill:#64b5ff55;stroke:#64b5ff}}", TEAL)
+
+
+def tiles():
+    icons = {
+        "page": '<rect x="8" y="4" width="80" height="92" rx="10"/><path d="M24 28H60M24 48H72M24 64H72M24 80H52"/>',
+        "file": '<path d="M12 14a10 10 0 0 1 10-10H60L86 30V86a10 10 0 0 1-10 10H22a10 10 0 0 1-10-10Z"/><path d="M58 4V32H86"/><circle cx="34" cy="50" r="8"/><path d="M24 82L44 62L56 74L64 66L76 80"/>',
+        "back": '<path d="M12 50a38 38 0 1 1 12 28"/><path d="M8 26L12 52L36 46"/><path d="M50 28V52L66 62"/>',
+        "live": '<path d="M8 86L16 62L62 16L82 36L36 82Z"/><path class="spark" d="M78 60V84M66 72H90"/>',
+    }
+    for name, title, one, two, accent, icon in (
+            ("tile-view", "Opens as a page", "Rendered the way GitHub does.", "Ctrl+E when you want to write.", BLUE, "page"),
+            ("tile-mdp", "One file, everything", "Style, motion, data and files,", "still plain text.", TEAL, "file"),
+            ("tile-history", "Work that comes back", "After a crash, or a change of mind.", "Even just one part of it.", VIOLET, "back"),
+            ("tile-ai", "Write with an AI, live", "See each change as it is made.", "Keep it or undo it.", ORANGE, "live")):
+        body = (text(36, 118, title, 38, bold=True) + text(36, 168, one, 25, SOFT) + text(36, 202, two, 25, SOFT)
+                + f'<rect x="36" y="44" width="64" height="8" rx="4" fill="{accent}"/>'
+                + f'<g class="i" transform="translate(478 26) scale(.78)" fill="none" stroke="{accent}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">{icons[icon]}</g>')
+        panel(name, 590, 240, title, body, ".i>*{animation:d 5s ease-in-out infinite}.i>*:nth-child(2){animation-delay:.4s}.i>*:nth-child(3){animation-delay:.8s}@keyframes d{50%{transform:translateY(-7px)}}.i .spark{animation:z 1.6s ease-in-out infinite}@keyframes z{50%{opacity:.25}}", accent)
+
+
+def numbers():
+    facts = [("6", "markup formats, both ways", PINK), ("12", "other Markdowns recognised", ORANGE), ("0.25 s", "to open a 100 MB file*", GREEN),
+             ("22", "test suites, one drives the app", BLUE), ("1", "installer, nothing else to get", VIOLET), ("0", "administrator prompts", TEAL)]
+    body = ""
+    for i, (number, words, color) in enumerate(facts):
+        x, y = 24 + i % 3 * 390, 24 + i // 3 * 150
+        body += (f'<g class="n" style="animation-delay:{i * .5}s">{box(x, y, 372, 134, 18, color + "1f", color + "88")}'
+                 + text(x + 26, y + 72, number, 56, color, True) + text(x + 26, y + 108, words, 21, TEXT) + "</g>")
+    panel("numbers", 1200, 322, "MD++ in numbers", body, ".n rect{animation:n 6s ease-in-out infinite;animation-delay:inherit}@keyframes n{0%,30%,100%{fill-opacity:1}12%{fill-opacity:2.6;stroke-width:3}}", BLUE)
+
+
+def view():
+    raw = [("# Night walk", BLUE), ("", ""), ("The light came at **04:12**, first", SOFT), ("<!--mdp color=green-->green<!--/mdp-->, then all of it.", SOFT), ("", ""),
+           ("- [x] Flask", SOFT), ("- [ ] Warmer gloves", SOFT), ("", ""), ("> [!TIP]", GREEN), ("> Look up.", SOFT)]
+    body = box(48, 122, 542, 304, 16, "#0b1322") + "".join(code(70, 162 + i * 27, words, 17, color) for i, (words, color) in enumerate(raw) if words)
+    x = 640
+    body += (box(610, 122, 542, 304, 16, "#0d1626") + text(x, 172, "Night walk", 34, bold=True) + f'<path d="M{x} 188H1124" stroke="#2a3b58" stroke-width="2"/>'
+             + f'<text x="{x}" y="222" class="t" font-size="21" fill="{TEXT}">The light came at <tspan class="b">04:12</tspan>, first <tspan fill="{GREEN}">green</tspan>, then all of it.</text>'
+             + f'<rect x="{x}" y="246" width="19" height="19" rx="5" fill="{BLUE}"/><path d="M{x + 5} 256L{x + 9} 260L{x + 15} 251" fill="none" stroke="#05203a" stroke-width="3"/>' + text(x + 32, 263, "Flask", 21)
+             + f'<rect x="{x + 1}" y="279" width="17" height="17" rx="5" fill="none" stroke="{SOFT}" stroke-width="2"/>' + text(x + 32, 295, "Warmer gloves", 21)
+             + f'<rect x="{x}" y="326" width="5" height="68" rx="2" fill="{GREEN}"/>' + text(x + 22, 352, "Tip", 20, GREEN, True) + text(x + 22, 384, "Look up.", 21))
+    body += (box(940, 40, 212, 48, 24, "#ffffff12") + f'<rect class="on" x="944" y="44" width="102" height="40" rx="20" fill="{BLUE}" fill-opacity=".45"/>'
+             + text(995, 71, "View", 20, bold=True, anchor="middle") + text(1098, 71, "Edit", 20, bold=True, anchor="middle")
+             + f'<rect class="frame" x="610" y="122" width="542" height="304" rx="16" fill="none" stroke="{BLUE}" stroke-width="3"/>')
+    panel("view", 1200, 458, "The same document as text and as a page", body,
+          ".on{animation:w 8s cubic-bezier(.3,1.2,.5,1) infinite}@keyframes w{0%,44%,100%{transform:none}50%,94%{transform:translateX(102px)}}"
+          ".frame{animation:v 8s cubic-bezier(.3,1.1,.5,1) infinite}@keyframes v{0%,44%,100%{transform:none}50%,94%{transform:translateX(-562px)}}",
+          BLUE, "One document, two ways to see it", "Files open as a page, so nothing changes by accident. Ctrl+E switches.")
+
+
+def formats():
+    body = ""
+    for i, (name, color) in enumerate(FORMATS):
+        y = 128 + i * 52
+        for side, x, path in (("in", 48, f"M248 {y + 20}C390 {y + 20} 390 278 500 278"), ("out", 952, f"M700 278C810 278 810 {y + 20} 952 {y + 20}")):
+            body += (f'<path d="{path}" fill="none" stroke="{color}" stroke-opacity=".3" stroke-width="2"/>'
+                     f'<path class="go" pathLength="100" d="{path}" fill="none" stroke="{color}" stroke-width="5" stroke-linecap="round" style="animation-delay:{(i * .5 + (1.4 if side == "out" else 0)) % 3 - 3:.1f}s"/>'
+                     + box(x, y, 200, 40, 12, color + "26", color + "99") + text(x + 100, y + 27, name, 20, anchor="middle"))
+    body += (f'<g class="core">{box(500, 208, 200, 140, 26, "#64b5ff33", BLUE, "stroke-width=%s2%s" % (chr(34), chr(34)))}' + text(600, 284, "MDP", 54, bold=True, anchor="middle") + text(600, 318, "one shared form", 18, SOFT, anchor="middle") + "</g>")
+    panel("formats", 1200, 462, "Six markup formats convert into MDP and back out", body,
+          ".go{stroke-dasharray:8 200;stroke-dashoffset:9;animation:g 3s linear infinite}@keyframes g{to{stroke-dashoffset:-100}}.core{animation:p 3s ease-in-out infinite;transform-origin:600px 278px}@keyframes p{50%{transform:scale(1.03)}}",
+          TEAL, "Six formats in, six formats out", "Bring a forum post, a wiki page or a web page. Leave in whichever one you need.")
+
+
+def history():
+    body = '<path d="M130 382H1070" stroke="#2a3b58" stroke-width="4"/>'
+    for i, (name, good) in enumerate((("Monday", 0), ("Tuesday", 1), ("Wednesday", 0), ("Now", 0))):
+        x = 60 + i * 280
+        now = name == "Now"
+        body += box(x, 128, 240, 216, 16, "#ffffff14" if now else "#ffffff0a", VIOLET if now else LINE)
+        for row, width in enumerate((150, 190, 170)):
+            for line in range(2):
+                part = row == 1
+                color = VIOLET if part and (good or now) else "#f0787855" if part and i == 2 else "#a9b6ca55"
+                body += f'<rect x="{x + 24}" y="{152 + row * 62 + line * 22}" width="{width - line * 40}" height="11" rx="5" fill="{color}"/>'
+        body += f'<circle cx="{x + 120}" cy="382" r="9" fill="{VIOLET if good or now else "#4a5c7c"}"/>' + text(x + 120, 420, name, 20, TEXT if now or good else SOFT, now, "middle")
+    body += (f'<path d="M480 252C560 320 860 320 940 252" fill="none" stroke="{VIOLET}" stroke-opacity=".5" stroke-width="3" stroke-dasharray="4 10" stroke-linecap="round"/>'
+             f'<g class="fly">{box(348, 202, 224, 62, 12, "#c79bff2e", VIOLET, "stroke-width=%s2%s" % (chr(34), chr(34)))}</g>')
+    panel("history", 1200, 450, "Restore one part of an older version", body,
+          ".fly{animation:y 7s ease-in-out infinite}@keyframes y{0%,18%{transform:none;opacity:1}34%{transform:translate(280px,34px)}52%,84%{transform:translate(560px,0);opacity:1}94%{transform:translate(560px,0);opacity:0}95%{transform:none;opacity:0}}",
+          VIOLET, "Take back one part, not the whole day", "Tuesday's middle section was right. Restore only that, and keep everything since.")
+
+
+def deck():
+    keys = [("B", "Bold"), ("I", "Italic"), ("U", "Underline"), ("S", "Strike"), ("C", "Code"), ("K", "Link"), ("T", "Colour"), ("M", "Highlight"), ("X", "Size"), ("N", "Font")]
+    body = ""
+    for i, name in enumerate(("Text", "Blocks", "Insert", "Lines", "File")):
+        x = 48 + i * 138
+        body += box(x, 124, 126, 44, 14, "#64b5ff40" if i == 0 else "#ffffff0a", BLUE if i == 0 else LINE) + text(x + 18, 152, str(i + 1), 17, SOFT) + text(x + 42, 153, name, 20, TEXT, i == 0)
+    body += text(1152, 152, "Alt + a number switches the set", 19, SOFT, anchor="end")
+    for i, (key, name) in enumerate(keys):
+        x = 48 + i * 111
+        body += box(x, 186, 105, 104, 14) + text(x + 52, 238, key, 34, bold=True, anchor="middle") + text(x + 52, 272, name, 17, SOFT, anchor="middle")
+    body += f'<rect class="bub" x="48" y="186" width="105" height="104" rx="14" fill="{BLUE}" fill-opacity=".22" stroke="{BLUE}" stroke-width="3"/>'
+    body += box(48, 314, 1104, 74, 14, "#0b1322")
+    x = 76
+    for words, kind in (("Some words are ", ""), ("bold", "bold"), (", some have a ", ""), ("colour", GREEN), (", and some are ", ""), ("highlighted", "mark"), (".", "")):
+        wide = width(words, 26, 800 if kind == "bold" else 500)
+        if kind == "mark":
+            x += 6
+            body += f'<rect x="{x - 6:.1f}" y="334" width="{wide + 12:.1f}" height="36" rx="6" fill="#ffd479"/>'
+        body += text(round(x, 1), 360, words, 26, "#0a1120" if kind == "mark" else GREEN if kind == GREEN else TEXT, kind == "bold", more='xml:space="preserve"')
+        x += wide
+    panel("deck", 1200, 412, "The command deck", body,
+          ".bub{animation:b 9s cubic-bezier(.3,1.3,.5,1) infinite}@keyframes b{0%,26%,100%{transform:none}33%,59%{transform:translateX(666px)}66%,92%{transform:translateX(777px)}}",
+          BLUE, "Hold Alt and press the letter you see", "Nothing to memorise. The mouse and the arrow keys work too.")
+
+
+def ai():
+    body = box(48, 122, 1104, 236, 16, "#0b1322") + text(80, 172, "Trip plan", 32, bold=True)
+    body += text(80, 216, "We leave on Friday, after breakfast.", 23) + f'<g class="you"><rect x="466" y="196" width="3" height="28" fill="{BLUE}"/>{box(476, 197, 58, 28, 14, BLUE, BLUE)}{text(505, 217, "You", 17, "#05203a", True, "middle")}</g>'
+    body += (f'<g class="add"><rect x="68" y="240" width="1064" height="92" rx="10" fill="{ORANGE}" fill-opacity=".13"/><rect x="68" y="240" width="5" height="92" rx="2" fill="{ORANGE}"/>'
+             + text(92, 274, "The road closes at six, so stop in Selfoss for the night.", 23) + text(92, 312, "Snow is likely. Take the winter tyres.", 23) + "</g>"
+             + box(1064, 226, 48, 28, 14, ORANGE, ORANGE) + text(1088, 246, "AI", 17, "#3a2200", True, "middle"))
+    body += (box(48, 374, 1104, 56, 14, "#ffffff10") + text(76, 409, "The AI changed 1 place", 20, SOFT)
+             + "".join(box(x, 384, w, 36, 18, fill, stroke) + text(x + w / 2, 408, name, 18, color, True, "middle")
+                       for x, w, name, fill, stroke, color in ((774, 104, "Show", "#ffffff14", LINE, TEXT), (890, 104, "Keep", GREEN, GREEN, "#06230f"), (1006, 104, "Undo", "#ffffff14", LINE, TEXT))))
+    panel("ai", 1200, 452, "You and an AI in the same document", body,
+          ".you{animation:k 1.1s steps(1) infinite}@keyframes k{50%{opacity:.35}}.add{animation:a 8s ease-in-out infinite}@keyframes a{0%{opacity:0}14%,92%{opacity:1}100%{opacity:0}}",
+          ORANGE, "The two of you, in one document", "Its changes appear where you are looking, marked, while you keep typing.")
+
+
+def sealed():
+    body = box(48, 126, 520, 250, 18, "#0b1322") + text(80, 172, "Your .mdp", 24, bold=True)
+    for i, (name, color) in enumerate((("Styles", PINK), ("Forms", ORANGE), ("Drawings", GREEN), ("Scripts", BLUE))):
+        body += box(80 + i % 2 * 236, 196 + i // 2 * 80, 220, 64, 12, color + "26", color + "88") + text(190 + i % 2 * 236, 236 + i // 2 * 80, name, 23, anchor="middle")
+    body += f'<rect class="wall" x="612" y="118" width="12" height="266" rx="6" fill="{TEAL}"/>'
+    for i, name in enumerate(("Your files", "The internet", "Other documents")):
+        y = 150 + i * 92
+        body += (box(860, y - 24, 292, 64, 14) + text(1006, y + 16, name, 23, anchor="middle") + f'<path d="M640 {y + 8}H844" stroke="#2a3b58" stroke-width="3" stroke-dasharray="3 11" stroke-linecap="round"/>'
+                 f'<circle class="ball" cx="588" cy="{y + 8}" r="8" fill="{BLUE}" style="animation-delay:{-i * .55}s"/>')
+    panel("sealed", 1200, 408, "Documents are sealed off", body,
+          ".ball{animation:o 1.8s cubic-bezier(.4,0,.7,1) infinite alternate}@keyframes o{from{transform:translateX(-14px)}to{transform:translateX(14px)}}.wall{animation:l 1.8s ease-in infinite alternate}@keyframes l{to{opacity:.65}}",
+          TEAL, "All of HTML, sealed off", "Scripts wait for your click. Then they run without your files or a network.")
+
+
+def install():
+    steps = [("1", "Run it", "One file. No administrator,", "nothing else to install.", BLUE), ("2", "Pick one", "Install for yourself, or a", "portable copy in one folder.", VIOLET),
+             ("3", "Get shown around", "A walkthrough in the real app.", "Skip it whenever you like.", TEAL)]
+    body = ""
+    for i, (number, title, one, two, color) in enumerate(steps):
+        x = 48 + i * 376
+        body += (f'<g class="s" style="animation-delay:{i * 1.5}s">{box(x, 124, 352, 168, 18, color + "1c", color + "88")}</g>' + f'<circle cx="{x + 44}" cy="168" r="20" fill="{color}"/>' + text(x + 44, 176, number, 23, "#0a1120", True, "middle")
+                 + text(x + 78, 176, title, 26, bold=True) + text(x + 26, 228, one, 21, SOFT) + text(x + 26, 258, two, 21, SOFT))
+    panel("install", 1200, 324, "Installing MD++", body, ".s rect{animation:s 4.5s infinite;animation-delay:inherit}@keyframes s{0%,34%,100%{stroke-width:1}14%{stroke-width:4}}", BLUE, "One installer, no administrator", "It brings everything MD++ needs, and removing it leaves your own files alone.")
+
+
+OUT.mkdir(parents=True, exist_ok=True)
+for draw in (hero, tiles, numbers, view, formats, history, deck, ai, sealed, install):
+    draw()

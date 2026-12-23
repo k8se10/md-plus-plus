@@ -18,6 +18,8 @@ The installer and the uninstaller: one program, `main.cpp`, built twice.
 - Files are put in place with the updater's all-or-nothing step
   (`update::PutInPlace`).
 
+It also puts the interface font, Isotherm Sans, in a `fonts` folder for the user.
+
 Without questions: `--quiet [--to FOLDER] [--portable] [--desktop]`. A quiet
 portable copy needs `--to`.
 

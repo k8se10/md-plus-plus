@@ -1,7 +1,7 @@
 # vendor/
 
-Third-party components vendored directly into this repository (statically
-linked or compiled in — not dynamically loaded at runtime). Each one is
+Third-party components copied into this repository and compiled in; only the
+WebView2 loader is a separate DLL. Each one is
 license-documented in the top-level [`LICENSE`](../LICENSE) file under
 "Third-party components".
 
@@ -11,8 +11,7 @@ license-documented in the top-level [`LICENSE`](../LICENSE) file under
 Markdown) implementation, added as a git submodule pinned to release tag
 `0.29.0.gfm.13`. BSD-2-Clause — see `cmark-gfm/COPYING`.
 
-This is MD++'s Markdown parser (locked decision, see `CLAUDE.md`/`AGENTS.md`
-§ PROJECT OVERVIEW) — chosen over an in-house GFM parser because CommonMark/
+This is MD++'s Markdown parser ([why](../docs/DECISIONS.md)) — chosen over an in-house GFM parser because CommonMark/
 GFM spec compliance has a long tail of edge cases already solved here, and
 correctness against the spec is directly load-bearing for MD++'s "renders
 like GitHub" preview.

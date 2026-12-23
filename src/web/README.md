@@ -44,6 +44,6 @@ const { fragment, hasScripts } = await renderMdp(text); // Pass { scripts: true 
 document.querySelector("#here").replaceChildren(fragment);
 ```
 
-A page with a Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`
+A page with a Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`,
 `blob:` in `img-src`, and the frame files' address in `frame-src`. Maths and Mermaid diagrams are not drawn yet; they
 show as text.

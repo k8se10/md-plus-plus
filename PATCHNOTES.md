@@ -21,6 +21,9 @@
 **Docs**
 - `CLAUDE.md`/`AGENTS.md` gained a new "THE MDP VISION" section recording the long-term roadmap beyond v1: an eventual `.MDP` container format (Markdown as the mandatory backwards-compatible fallback layer, plus metadata/asset/history layers), attached-file/metadata support, non-linear "surgical" version history for granular recovery (not just linear undo), crash-resilient persistent history, real-time-visible AI/MCP-driven editing, and a game-inspired contextual command-layer keyboard UI (mouse stays fully usable) with formatting exposed as first-class UI. Explicitly recorded as intent, not locked architecture — v1 scope (editor core, View/Edit split, GFM preview, converters) is unchanged and remains the near-term build target; each MDP-vision piece needs its own dated, locked decision before implementation.
 - Decided: a native Linux app comes in Version 2, sharing the format, converters and history with the Windows app. Nothing of it is built yet.
+- **New README** with animated panels, pictures of the real app and an honest table of what is tested. `tools/make_readme_art.py` draws the panels.
+- **A guide** (`docs/GUIDE.md`) to every feature and shortcut, an index of all docs, a map of the code, and notes for the folders that had none. Outdated notes corrected.
+- `LICENSE` now lists Isotherm Sans.
 - `docs/DECISIONS.md` added: tracked record of the decisions locked on 2026-12-22 for the core app and MDP. Listing a decision there does not mean it is implemented.
 
 **Added**
@@ -77,6 +80,7 @@
 - Dragging files in, high-DPI and multi-monitor use, screen readers, high contrast, dragging tabs, and saving a packed file back out.
 
 **Known limits**
+- In Edit mode, dark text on a coloured highlight can be hard to read when the window is see-through.
 - Large documents render slowly: a very dense 1 MB test file took 1.8 s from launch and a 10 MB one 12.4 s, mostly page layout. Showing them in chunks is still to do.
 - Programming languages are not coloured in the editor yet. Maths and Mermaid show as text.
 - Nested tables, RTF pictures and page layout, and wiki templates are not converted; templates are kept as their source.

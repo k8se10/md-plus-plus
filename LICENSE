@@ -41,8 +41,7 @@ following conditions:
    not grant, and cannot grant, any rights to any third-party platform's
    trademarks, branding, or services — including GitHub's. MD++'s rendered
    Markdown preview is independently implemented to visually resemble how
-   GitHub displays a `.md` file (see this project's own CLAUDE.md/AGENTS.md
-   for that design decision); this is a compatibility/familiarity choice, not
+   GitHub displays a `.md` file; this is a compatibility/familiarity choice, not
    a claim of affiliation. MD++ is an independent, unofficial tool and is not
    affiliated with, endorsed by, or sponsored by GitHub, Microsoft, or any
    other platform it visually references or interoperates with.
@@ -59,8 +58,7 @@ converting, or losing data from a file opened in or saved by this software.
 --------------------------------------------------------------------------------
 Third-party components
 
-This project uses (or, for components not yet integrated, intends to use) the
-following third-party software, under its own license, unmodified in license
+This project uses the following third-party software, under its own license, unmodified in license
 terms:
 
 - **Scintilla and Lexilla** (permissive, HPND-style license, Copyright
@@ -75,6 +73,11 @@ terms:
   `vendor/cmark-gfm/` as a git submodule, and compiled into `docs/mdp-core.js`
   (notices in `docs/LICENSES.txt`). See `vendor/cmark-gfm/COPYING` for
   the full license text.
+- **Isotherm Sans** (SIL Open Font License 1.1) — the interface font, vendored
+  under `vendor/isotherm-sans/`, built into the app and installed beside it.
+  Based on Manrope, Copyright 2018 The Manrope Project Authors. It stays under
+  its own license, in `OFL.txt`, which must accompany any copy of it. Letters
+  from it are also embedded in the pictures in `assets/readme/`.
 
 The BBCode, HTML, Textile, MediaWiki, and reStructuredText/RTF format
 converters are original, in-house implementations — no third-party license
