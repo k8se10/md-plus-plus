@@ -1,4 +1,7 @@
 // Which variant of Markdown a text is in, and what becomes of it in MDP.
+#ifndef MDPP_SLOWNESS
+#define MDPP_SLOWNESS 1 // How many times slower a build with checks may be.
+#endif
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -120,7 +123,7 @@ void Hostile() {
             (void)GuessVariant(each);
             for (std::size_t i = 0; i < kVariants; ++i) (void)VariantToMdp(each, Certainly(static_cast<Variant>(i)));
             const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
-            if (took > 4000) Equal(std::string("slow on repeated ") + piece, std::to_string(took) + " ms", "under 4000 ms for all variants");
+            if (took > 4000 * MDPP_SLOWNESS) Equal(std::string("slow on repeated ") + piece, std::to_string(took) + " ms", "under 4000 ms for all variants");
         }
     }
 }

@@ -1,5 +1,8 @@
 // Other markup languages in the middle of MDP: what is found, what is guessed and what
 // becomes of it.
+#ifndef MDPP_SLOWNESS
+#define MDPP_SLOWNESS 1 // How many times slower a build with checks may be.
+#endif
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -134,7 +137,7 @@ static void Hostile() {
             const auto start = std::chrono::steady_clock::now();
             Applied(text + tail);
             const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
-            if (took > 3000) Equal("too slow: " + std::to_string(took) + " ms", piece, "");
+            if (took > 3000 * MDPP_SLOWNESS) Equal("too slow: " + std::to_string(took) + " ms", piece, "");
         }
     }
 }
