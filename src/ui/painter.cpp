@@ -272,14 +272,16 @@ std::optional<LRESULT> DrawButton(const NMHDR& header) {
     const COLORREF fill = disabled ? theme.bar : main ? theme.accent : on ? theme.accentSoft : hot ? theme.hover : theme.raised;
     const COLORREF ink = disabled ? theme.muted : main ? theme.onAccent : on ? theme.accent : theme.text;
     painter.Round(box, MulDiv(5, dpi, 96), fill, disabled ? theme.line : focus ? theme.text : main || on ? theme.accent : theme.line);
+    UINT across = DT_CENTER;
     if (const int side = MulDiv(14, dpi, 96); kind == BS_AUTOCHECKBOX && box.right >= MulDiv(130, dpi, 96)) { // Room for a real check mark.
         const RECT mark{side * 5 / 7, (box.bottom - side) / 2, side * 5 / 7 + side, (box.bottom - side) / 2 + side};
         painter.Round(mark, side / 4, on ? theme.accent : theme.bar, on ? theme.accent : theme.muted);
-        if (on) painter.Round({mark.left + side / 3, mark.top + side / 3, mark.right - side / 3 + 1, mark.bottom - side / 3 + 1}, side / 6, theme.onAccent, theme.onAccent);
-        box.left = mark.right - side / 7;
+        if (on) painter.Text(L"\x2713", mark, reinterpret_cast<HFONT>(SendMessageW(button, WM_GETFONT, 0, 0)), theme.onAccent, DT_CENTER | DT_NOPREFIX | DT_NOCLIP);
+        box.left = mark.right + side / 2;
+        across = DT_LEFT;
     }
     const bool hideKeys = SendMessageW(button, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL;
-    painter.Text(text, box, reinterpret_cast<HFONT>(SendMessageW(button, WM_GETFONT, 0, 0)), ink, DT_CENTER | (hideKeys ? DT_HIDEPREFIX : 0));
+    painter.Text(text, box, reinterpret_cast<HFONT>(SendMessageW(button, WM_GETFONT, 0, 0)), ink, across | (hideKeys ? DT_HIDEPREFIX : 0));
     return CDRF_SKIPDEFAULT;
 }
 

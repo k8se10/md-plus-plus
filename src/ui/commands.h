@@ -4,7 +4,7 @@
 namespace mdpp::ui {
 
 enum Command : int {
-    kNew = 100, kOpen, kSave, kSaveAs, kSaveAll, kClose, kExit, kReload, kImport, kExport, kConvert, kAttachments,
+    kNew = 100, kOpen, kSave, kSaveAs, kSaveAll, kClose, kExit, kReload, kImport, kExport, kConvert, kAttachments, kFileTypes,
     kUndo = 120, kRedo, kCut, kCopy, kPaste, kSelectAll, kFind, kReplace, kFindNext, kFindPrevious, kGoToLine,
     kWrap = 150, kWhitespace, kZoomIn, kZoomOut, kZoomReset, kNextTab, kPreviousTab, kToggleView, kGuide,
     kReopenUtf8 = 170, kReopenUtf16Le, kReopenUtf16Be, kReopenAnsi,
@@ -20,6 +20,7 @@ enum Command : int {
     kRegex, kFindStatus, kFindClose,
     kHistoryVersions = 320, kHistoryParts, kHistoryThen, kHistoryNow, kHistoryRestorePart, kHistoryRestoreAll,
     kAttachmentList = 330, kAttachmentAdd, kAttachmentSave, kAttachmentRemove,
+    kFileTypesOther = 340, kFileTypesFirst, // Plus the setup::FileKind.
     kRecentFirst = 400, kRecentLast = 499,
     kLayerFirst = 500, // Plus the layer's number, less one.
     kLayerKey = 600,   // Plus the letter: an Alt+letter command of the active layer.

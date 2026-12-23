@@ -9,6 +9,7 @@
 #include <iterator>
 #include <string>
 
+#include "../src/setup/file_types.h"
 #include "../src/setup/install.h"
 #include "../src/update/update.h"
 
@@ -47,8 +48,31 @@ int wmain(int count, wchar_t** arguments) {
     True("opens .mdp", Value(places, L"Classes\\.mdp", nullptr) == L"MDPlusPlus.Document");
     True("leaves .md to the user", Value(places, L"Classes\\.md", nullptr).empty());
 
+    const auto type = [&](const wchar_t* extension) { return Value(places, std::wstring(L"Classes\\") + extension, nullptr); };
+    RegSetKeyValueW(places.root, (places.software + L"\\Classes\\.md").c_str(), nullptr, REG_SZ, L"other.app", 20);
+    const std::wstring offers = L"Classes\\.rst\\OpenWithProgids";
+    const auto offered = [&] { return RegGetValueW(places.root, (places.software + L"\\" + offers).c_str(), L"MDPlusPlus.Document", RRF_RT_REG_SZ, nullptr, nullptr, nullptr) == ERROR_SUCCESS; };
+    True("offers itself for the others", offered());
+    setup::GiveBack(L".rst", places);
+    True("and stops when told", !offered());
+    for (int twice = 0; twice < 2; ++twice) setup::Take(L".md", places);
+    setup::Take(L".nfo", places);
+    True("takes a type", type(L".md") == L"MDPlusPlus.Document" && setup::OpensHere(L".md", places) && setup::OpensHere(L".nfo", places) && !setup::OpensHere(L".txt", places));
+    True("knows what it took", setup::Taken(places).size() == 3);
+    const std::wstring choice = places.software + L"\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.md\\UserChoice";
+    RegSetKeyValueW(places.root, choice.c_str(), L"ProgId", REG_SZ, L"other.app", 20);
+    True("the user's own choice wins", !setup::OpensHere(L".md", places));
+    RegDeleteTreeW(places.root, choice.c_str());
+    setup::GiveBack(L".md", places);
+    True("gives it back", type(L".md") == L"other.app" && !setup::OpensHere(L".md", places) && setup::Taken(places).size() == 2);
+    setup::Take(L".md", places);
+    RegSetKeyValueW(places.root, (places.software + L"\\Classes\\.nfo").c_str(), nullptr, REG_SZ, L"third.app", 20);
+    const std::vector<std::wstring> read = setup::ReadExtensions(L"log, .NFO *.srt;.log .exe a.b \"x\" .bat  .");
+    True("reads extensions, but no programs", read == std::vector<std::wstring>{L".log", L".nfo", L".srt"});
+
     std::ofstream(folder / L"my notes.md") << "mine";
     True("installs over itself", setup::Install(setup, {folder, false, false}, places).empty() && exists(folder / L"my notes.md"));
+    True("without offering again", !offered());
     setup::NoteVersion(folder, 7, places);
     True("notes an update", Value(places, L"Microsoft\\Windows\\CurrentVersion\\Uninstall\\MD++", L"DisplayVersion") == L"7");
 
@@ -62,6 +86,7 @@ int wmain(int count, wchar_t** arguments) {
     True("removes", setup::Remove(folder, false, places).empty() && !exists(folder / L"mdpp.exe") && !exists(folder / L"licenses") && !exists(folder / L"fonts"));
     True("but nothing of the user's", exists(folder / L"my notes.md") && exists(root / L"outside.txt"));
     True("and is forgotten", setup::InstalledFolder(places).empty() && !exists(places.startMenu / L"MD++.lnk") && Value(places, L"Classes\\.mdp", nullptr).empty());
+    True("types go back when it is removed", type(L".md") == L"other.app" && type(L".nfo") == L"third.app" && setup::Taken(places).empty() && Value(places, L"RegisteredApplications", L"MD++").empty());
 
     const fs::path stick = root / L"stick";
     True("portable", setup::Install(setup, {stick, true, false}, places).empty() && exists(stick / L"mdpp.exe") && fs::is_directory(stick / L"data"));

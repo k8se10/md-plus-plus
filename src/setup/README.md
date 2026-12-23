@@ -6,7 +6,13 @@ The installer and the uninstaller: one program, `main.cpp`, built twice.
   `tools/make_payload.cmake`. `mdpp-uninstall.exe` is the same without them.
 - **Install:** for this user, in `%LOCALAPPDATA%\Programs\MD++`, so no
   administrator is asked for.
-- **Portable copy:** everything in one folder, nothing in the registry. A `data`
+- **File types** (`file_types`): installing takes `.mdp` and only offers MD++ for the
+  others. The app's own window (`src/ui/file_types_window`) asks which of those it should
+  open. What a type was before is kept in the registry and put back. Windows guards
+  an app that the user chose themselves (`UserChoice`); MD++ never works around that,
+  and opens Windows' settings instead.
+- **Portable copy:** everything in one folder, nothing in the registry unless the user
+  chooses file types. A `data`
   folder beside `mdpp.exe` is what makes a copy portable
   (`platform::PortableFolder`).
 - **Prerequisites:** the C++ runtime is built in. WebView2, which Windows 11 has,

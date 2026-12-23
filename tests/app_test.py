@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import winreg
 from ctypes import wintypes
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -40,6 +41,7 @@ TEXT_KEY, WM_CONTEXTMENU = 700, 0x7B
 SCI_SETSEL, SCI_DOCUMENTEND = 2160, 2318
 SCI_GETCURRENTPOS, SCI_LINEFROMPOSITION, FIND_ANYTHING = 2008, 2166, 234
 IDYES, IDNO, IDCANCEL = 6, 7, 2
+REGISTRY = f"Software\\MDPlusPlus app test {os.getpid()}"  # So that this PC's file types stay as they are.
 failures = 0
 
 
@@ -72,7 +74,7 @@ class App:
             settings.write_text("session=0\nupdates=0\ntour=99\n" + "".join(f"edit.{name}=keep\n" for name in ("Markdown", "BBCode", "HTML", "Textile", "MediaWiki", "reStructuredText", "Rich Text (RTF)")))
         start = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=4)
         self.process = subprocess.Popen([exe, "--new-window", *map(str, files)], startupinfo=start,
-                                        env={**os.environ, "MDPP_DATA_DIR": str(data)})
+                                        env={**os.environ, "MDPP_DATA_DIR": str(data), "MDPP_REGISTRY": REGISTRY})
         atexit.register(self.process.kill)  # Harmless once it has exited.
         self.window = wait(lambda: self.find("MDPlusPlusMainWindow"))
         if not self.window:
@@ -1699,6 +1701,69 @@ def small_commands(exe, data, root):
     check("closes after small commands", app.close() == 0)
 
 
+def file_types(exe, data, root, shots):
+    """The window that asks which files should open with MD++."""
+    def type_of(extension):
+        try:
+            return winreg.QueryValue(winreg.HKEY_CURRENT_USER, f"{REGISTRY}\\Classes\\{extension}")
+        except OSError:
+            return ""
+
+    def window():
+        user32.PostMessageW(app.window, WM_COMMAND, 112, 0)
+        box = wait(lambda: app.find("#32770"))
+        item = lambda id: user32.GetDlgItem(box, id)
+        wait(lambda: item(IDCANCEL))
+        return box, item
+
+    def close(box, button):
+        user32.PostMessageW(box, WM_COMMAND, button, 0)
+        check("file types window closes", wait(lambda: not user32.IsWindow(wintypes.HWND(box))))
+
+    ticked = lambda item, kind: app.send(item(341 + kind), 0xF0) == 1  # BM_GETCHECK
+    tick = lambda item, kind, on: app.send(item(341 + kind), BM_SETCHECK, on)
+    write = lambda item, text: user32.SendMessageW(wintypes.HWND(item(340)), WM_SETTEXT, 0, ctypes.create_unicode_buffer(text))
+    ours = "MDPlusPlus.Document"
+    app = App(exe, data, [])
+    box, item = window()
+    check("only .mdp is ticked at first", [ticked(item, i) for i in range(13)] == [True] + [False] * 12)
+    if shots:
+        time.sleep(0.3)
+        screenshot(app, shots / "app-file-types.png", box)
+    close(box, IDCANCEL)
+    check("cancel changes nothing", type_of(".mdp") == "")
+    box, item = window()
+    tick(item, 1, 1)
+    write(item, "*.nfo, srt .exe")
+    close(box, 1)
+    check("chosen types open here", [type_of(each) for each in (".mdp", ".md", ".markdown", ".nfo", ".srt", ".txt", ".exe")] == [ours] * 5 + [""] * 2)
+    command = winreg.QueryValue(winreg.HKEY_CURRENT_USER, f"{REGISTRY}\\Classes\\{ours}\\shell\\open\\command")
+    check(f"with this app: {command}", command.lower() == f'"{pathlib.Path(exe).resolve()}" "%1"'.lower())
+    box, item = window()
+    text = ctypes.create_unicode_buffer(100)
+    user32.SendMessageW(wintypes.HWND(item(340)), 0xD, 100, text)
+    check(f"it remembers: {text.value}", ticked(item, 0) and ticked(item, 1) and not ticked(item, 2) and sorted(text.value.split()) == [".nfo", ".srt"])
+    tick(item, 0, 0)
+    write(item, ".nfo")
+    close(box, 1)
+    check("unticked types are given back", [type_of(each) for each in (".mdp", ".md", ".nfo", ".srt")] == ["", ours, ours, ""])
+    box, item = window()
+    check("a no to .mdp is kept", not ticked(item, 0))
+    tick(item, 1, 0)
+    write(item, "")
+    close(box, 1)
+    left = []
+    for each in ("MDPlusPlus", f"Classes\\{ours}", "Classes\\Applications\\mdpp.exe"):
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"{REGISTRY}\\{each}"))
+            left.append(each)
+        except OSError:
+            pass
+    check(f"nothing is left when all is given back: {left}", not left and type_of(".md") == "")
+    check("closes after choosing file types", app.close() == 0)
+    subprocess.run(["reg", "delete", f"HKCU\\{REGISTRY}", "/f"], capture_output=True)
+
+
 def large_file(exe, data, root):
     big = root / "big.txt"
     line = b"The quick brown fox jumps over the lazy dog, again and again.\r\n"
@@ -2189,6 +2254,7 @@ def main():
         packed_files(exe, data, root, shots)
         second_launch(exe, data, root)
         small_commands(exe, data, root)
+        file_types(exe, data, root, shots)
         large_file(exe, data, root)
         walkthrough(exe, root)
 

@@ -26,6 +26,7 @@
 #include "command_search.h"
 #include "commands.h"
 #include "dialog.h"
+#include "file_types_window.h"
 #include "glass.h"
 #include "history_window.h"
 #include "import_export.h"
@@ -213,6 +214,7 @@ bool MainWindow::Create(int showCommand) {
         {kSaveAs, L"Save &As...\tCtrl+Alt+S"}, {kSaveAll, L"Save A&ll\tCtrl+Shift+S"}, {kReload, L"&Reload from Disk\tF5"}, {0, nullptr},
         {kImport, L"&Import into MDP..."}, {kConvert, L"Conver&t This File to MDP"}, {kExport, L"&Export a Copy..."}, {kAttachments, L"&Packed Files..."}, {0, nullptr},
         {kHistory, L"&History...\tCtrl+Shift+H"}, {kKeepHistory, L"&Keep History"}, {kClearHistory, L"Clear History of This &File"}, {0, nullptr},
+        {kFileTypes, L"Files That Open wit&h MD++..."}, {0, nullptr},
         {kClose, L"&Close Tab\tCtrl+W"}, {kExit, L"E&xit\tAlt+F4"}});
     recentMenu_ = CreatePopupMenu();
     const HMENU newIn = CreatePopupMenu();
@@ -1443,6 +1445,7 @@ std::vector<Findable> MainWindow::Findables() {
         {kWebPictures, L"Always load pictures from the web", L"images remote privacy tracking internet online show", L"", Icon::Image, false},
         {kRunScripts, L"Run or stop this document's scripts", L"javascript html interactive", L"", Icon::Code, false},
         {kSession, L"Reopen documents at start", L"session remember last opened files tabs restore", L"", Icon::Document, false},
+        {kFileTypes, L"Files that open with MD++", L"default app associate association file type extension double click windows assign", L"", Icon::Document, false},
         {kAskFormats, L"Ask about formats again", L"keep original expand mdp choice remember", L"", Icon::Convert, false},
         {kResetKeys, L"Reset command keys", L"shortcuts default", L"", Icon::Settings, false},
         {kAiAllow, L"Allow AI in this document", L"claude assistant mcp collaborate edit together", L"", Icon::Ai, false},
@@ -2463,6 +2466,7 @@ void MainWindow::OnCommand(int id, int code) {
     case kReadAs: case kReadAs + 1: case kReadAs + 2: case kReadAs + 3: case kReadAs + 4: ReadAs(static_cast<convert::Markup>(id - kReadAs)); break;
     case kTour: StartTour(TourSteps()); break;
     case kAbout: ShowAbout(); break;
+    case kFileTypes: ShowFileTypes(window_, instance_); break;
     case kCheckUpdates: CheckForUpdates(true); break;
     case kAutoUpdate:
         settings_.updates = !settings_.updates;

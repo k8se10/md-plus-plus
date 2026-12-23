@@ -14,6 +14,8 @@
 
 #include "../platform/win32.h"
 #include "../update/update.h"
+#include "file_types.h"
+#include "registry.h"
 
 namespace mdpp::setup {
 namespace {
@@ -21,9 +23,6 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr wchar_t kApp[] = L"mdpp.exe", kRemover[] = L"mdpp-uninstall.exe", kShortcut[] = L"MD++.lnk";
-constexpr wchar_t kType[] = L"MDPlusPlus.Document"; // Registered as something Windows can open.
-// Offered under "Open with"; the user's own choice of app for them stays.
-constexpr const wchar_t* kAlso[] = {L".md", L".markdown", L".txt", L".bbcode", L".textile", L".wiki", L".rst", L".rtf", L".html", L".ini"};
 constexpr wchar_t kWebView2Client[] = L"Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 constexpr wchar_t kWebView2Setup[] = L"https://go.microsoft.com/fwlink/p/?LinkId=2124703"; // Microsoft's permanent address for it.
 
@@ -35,30 +34,8 @@ fs::path Known(const KNOWNFOLDERID& id) {
     return folder;
 }
 
-class Registry {
-public:
-    explicit Registry(const Places& places) : places_(places) {}
-    void Set(const std::wstring& key, const wchar_t* name, const std::wstring& value) const {
-        RegSetKeyValueW(places_.root, Path(key).c_str(), name, REG_SZ, value.c_str(), static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
-    }
-    void Set(const std::wstring& key, const wchar_t* name, DWORD value) const { RegSetKeyValueW(places_.root, Path(key).c_str(), name, REG_DWORD, &value, sizeof value); }
-    std::wstring Get(const std::wstring& key, const wchar_t* name) const {
-        wchar_t text[1024] = {};
-        DWORD size = sizeof text;
-        return RegGetValueW(places_.root, Path(key).c_str(), name, RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS ? text : L"";
-    }
-    void Drop(const std::wstring& key) const { RegDeleteTreeW(places_.root, Path(key).c_str()); }
-    void Drop(const std::wstring& key, const wchar_t* name) const { RegDeleteKeyValueW(places_.root, Path(key).c_str(), name); }
-
-private:
-    std::wstring Path(const std::wstring& key) const { return places_.software + L"\\" + key; }
-    const Places& places_;
-};
-
 constexpr wchar_t kUninstall[] = L"Microsoft\\Windows\\CurrentVersion\\Uninstall\\MD++";
 constexpr wchar_t kAppPath[] = L"Microsoft\\Windows\\CurrentVersion\\App Paths\\mdpp.exe";
-constexpr wchar_t kAbilities[] = L"MDPlusPlus\\Capabilities";
-const std::wstring kClasses = L"Classes\\";
 
 bool Link(const fs::path& at, const fs::path& target) {
     IShellLinkW* link = nullptr;
@@ -80,22 +57,10 @@ bool Link(const fs::path& at, const fs::path& target) {
 
 void TellWindows(const Options& options, const Places& places) {
     const Registry registry(places);
-    const std::wstring app = (options.folder / kApp).wstring(), remover = (options.folder / kRemover).wstring(), open = L"\"" + app + L"\" \"%1\"";
-    registry.Set(kClasses + kType, nullptr, L"MD++ document");
-    registry.Set(kClasses + kType + L"\\DefaultIcon", nullptr, L"\"" + app + L"\",-2") /* IDI_DOCUMENT */;
-    registry.Set(kClasses + kType + L"\\shell\\open\\command", nullptr, open);
-    registry.Set(kClasses + L".mdp", nullptr, kType); // Ours, so it opens here right away.
-    registry.Set(kClasses + L".mdp", L"PerceivedType", L"text");
-    registry.Set(kClasses + L"Applications\\mdpp.exe\\shell\\open\\command", nullptr, open);
-    registry.Set(kClasses + L"Applications\\mdpp.exe", L"FriendlyAppName", L"MD++");
-    registry.Set(kAbilities, L"ApplicationName", L"MD++");
-    registry.Set(kAbilities, L"ApplicationDescription", L"Write and read MDP, Markdown and other text");
-    registry.Set(std::wstring(kAbilities) + L"\\FileAssociations", L".mdp", kType);
-    for (const wchar_t* extension : kAlso) {
-        registry.Set(kClasses + extension + L"\\OpenWithProgids", kType, L"");
-        registry.Set(std::wstring(kAbilities) + L"\\FileAssociations", extension, kType);
-    }
-    registry.Set(L"RegisteredApplications", L"MD++", places.software + L"\\" + kAbilities);
+    const std::wstring app = (options.folder / kApp).wstring(), remover = (options.folder / kRemover).wstring();
+    if (InstalledFolder(places).empty()) OfferAll(places); // Not again: the user may have said no to some since.
+    Register(app, places);
+    Take(L".mdp", places); // Ours, so it opens here right away. The others are for the user to choose, in the app.
     registry.Set(kAppPath, nullptr, app);
 
     registry.Set(kUninstall, L"DisplayName", L"MD++");
@@ -199,12 +164,7 @@ std::wstring Remove(const fs::path& folder, bool withData, const Places& places)
     const std::wstring installed = registry.Get(kUninstall, L"InstallLocation");
     if (!installed.empty() && fs::path(installed) == folder) { // Not for a portable copy.
         for (const fs::path& link : {places.startMenu / kShortcut, places.desktop / kShortcut}) fs::remove(link, error);
-        if (registry.Get(kClasses + L".mdp", nullptr) == kType) registry.Drop(kClasses + L".mdp");
-        for (const wchar_t* extension : kAlso) registry.Drop(kClasses + extension + L"\\OpenWithProgids", kType);
-        registry.Drop(kClasses + kType);
-        registry.Drop(kClasses + L"Applications\\mdpp.exe");
-        registry.Drop(L"RegisteredApplications", L"MD++");
-        registry.Drop(L"MDPlusPlus");
+        Unregister(places);
         registry.Drop(kAppPath);
         registry.Drop(kUninstall);
         if (places.root == HKEY_CURRENT_USER) SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);

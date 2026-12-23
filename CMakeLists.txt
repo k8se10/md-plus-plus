@@ -99,10 +99,11 @@ add_library(mdpp_platform STATIC
     src/mcp/pipe.cpp
     src/mcp/protocol.cpp
     src/platform/win32.cpp
+    src/setup/file_types.cpp
     src/setup/install.cpp
     src/update/update.cpp)
 target_compile_definitions(mdpp_platform PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(mdpp_platform PUBLIC mdpp_core advapi32 shell32 ole32 bcrypt version winhttp crypt32 wintrust)
+target_link_libraries(mdpp_platform PUBLIC mdpp_core advapi32 shell32 ole32 bcrypt shlwapi version winhttp crypt32 wintrust)
 if(MSVC)
     target_compile_options(mdpp_platform PUBLIC /W4 /utf-8 /permissive-)
 endif()
@@ -141,6 +142,7 @@ add_executable(mdpp WIN32
     src/ui/command_layers.cpp
     src/ui/command_search.cpp
     src/ui/dialog.cpp
+    src/ui/file_types_window.cpp
     src/ui/glass.cpp
     src/ui/history_window.cpp
     src/ui/icons.cpp

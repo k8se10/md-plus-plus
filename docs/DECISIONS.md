@@ -160,6 +160,10 @@ MD++'s own (`src/update/README.md`). Nothing unsigned is ever installed.
 `mdpp-vN-setup.exe`, with a portable option, and it brings every prerequisite
 (`src/setup/README.md`). The C++ runtime is linked in.
 
+**File types (user, 2026-12-23):** a window inside the app, like Notepad++'s, asks which
+kinds of files open with MD++. `.mdp` is MD++'s by default. An app that the user chose in
+Windows is never overridden; MD++ opens Windows' settings for that.
+
 **Markdown variants (user, 2026-12-22):** GitHub's Markdown stays the target, but other
 variants are recognised with a confidence and shown and converted correctly. A
 construct is only converted when the variants that have it are together at least 80%

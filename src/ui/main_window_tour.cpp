@@ -203,7 +203,7 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     }
     steps.push_back(std::move(glass));
 
-    Step end{L"That is all", L"You know enough to start. To see this again, choose Help > Show Me Around."};
+    Step end{L"That is all", L"You know enough to start. File > Files That Open with MD++ makes your files open here. To see this again, choose Help > Show Me Around."};
     end.next = L"Start writing";
     steps.push_back(std::move(end));
     return steps;

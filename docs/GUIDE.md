@@ -138,6 +138,12 @@ goes to the AI app you chose, under that app's own terms.
 - **Install:** run the installer. It needs no administrator. **Portable copy**
   keeps everything in one folder instead. The app's font is put in a `fonts` folder,
   free to use anywhere.
+- **Open files with a double-click:** `.mdp` files open with MD++ once it is installed.
+  **File > Files That Open with MD++** asks which other kinds should, such as Markdown
+  or settings files, and takes any other ending you type. Untick one to give it back to
+  the app it had. Where you chose an app before, Windows lets only you change that, and
+  MD++ offers to open the right page of its settings. Works for a portable copy too:
+  untick everything before you delete it.
 - **From a script:** `mdpp-setup.exe --quiet [--to FOLDER] [--portable] [--desktop]`.
   A quiet portable copy needs `--to`.
 - **Update:** MD++ will look for a new version at the start and ask, once there are
