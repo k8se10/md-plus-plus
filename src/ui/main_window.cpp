@@ -630,7 +630,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
     }
     case WM_COPYDATA: {
         const auto& data = *reinterpret_cast<const COPYDATASTRUCT*>(l);
-        if (data.dwData != kOpenFilesMessage || !data.lpData) return FALSE;
+        if ((data.dwData != kOpenFilesMessage && data.dwData != kEditFilesMessage) || !data.lpData) return FALSE;
         const std::wstring all(static_cast<const wchar_t*>(data.lpData), data.cbData / sizeof(wchar_t));
         std::vector<std::wstring> paths;
         for (std::size_t begin = 0; begin < all.size();) {
@@ -639,7 +639,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
             begin = end + 1;
         }
         if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
-        OpenFiles(paths);
+        OpenFiles(paths, data.dwData == kEditFilesMessage);
         return TRUE;
     }
     case kViewStateMessage: // For the tests: which render is on screen.
@@ -941,7 +941,7 @@ bool MainWindow::CloseTab(std::size_t index) {
 
 // --- Files ----------------------------------------------------------------
 
-void MainWindow::OpenFiles(const std::vector<std::wstring>& paths) {
+void MainWindow::OpenFiles(const std::vector<std::wstring>& paths, bool edit) {
     for (const std::wstring& given : paths) {
         std::error_code error;
         const std::wstring path = std::filesystem::absolute(given, error).wstring();
@@ -952,9 +952,11 @@ void MainWindow::OpenFiles(const std::vector<std::wstring>& paths) {
         const auto open = std::ranges::find_if(tabs_, [&](const auto& tab) { return SamePath(tab->path, path); });
         if (open != tabs_.end()) {
             ShowTab(static_cast<std::size_t>(open - tabs_.begin()));
-            continue;
+            if (edit && Current().viewing) ToggleView();
+        } else {
+            OpenTab(path, {});
         }
-        OpenTab(path, {});
+        Current().editFirst = edit && Current().loading;
     }
 }
 
@@ -1082,12 +1084,13 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
     UpdateType();
     UpdateVariant();
     // A file that only looks like Markdown is still a text file first.
-    if (!tab.opened) tab.viewing = !tab.language.markdown && (IsMarkdown(tab) || InComments(tab)) && CanView(tab);
+    if (!tab.opened) tab.viewing = !tab.editFirst && !tab.language.markdown && (IsMarkdown(tab) || InComments(tab)) && CanView(tab);
     if (restore) {
-        tab.viewing = restore->viewing && CanView(tab);
+        tab.viewing = !tab.editFirst && restore->viewing && CanView(tab);
         tab.viewPosition = restore->viewPosition;
     }
     tab.opened = true;
+    tab.editFirst = false;
     ShowActiveView();
     StartHistory(tab, restore ? &*restore : nullptr);
     if (restore) editor_.MoveCaret(std::min(restore->caret, editor_.Text().size()));

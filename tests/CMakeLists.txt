@@ -149,3 +149,8 @@ if(MSVC AND MDPP_FUZZ)
     target_link_options(fuzz_app PRIVATE /DEBUG /INCREMENTAL:NO)
     target_link_libraries(fuzz_app PRIVATE mdpp_formats)
 endif()
+
+# Changes this PC while it runs, so it is only run by hand.
+add_executable(edit_menu_live edit_menu_live.cpp)
+target_link_libraries(edit_menu_live PRIVATE mdpp_platform)
+add_dependencies(edit_menu_live mdpp-menu)

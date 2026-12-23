@@ -63,6 +63,8 @@ build with `-DCMAKE_CXX_FLAGS="/fsanitize=address /EHsc"` and
 
 - Add a test to `CMakeLists.txt` here, and to this list.
 - Test files with real files, not only short strings. `fixtures/` is for samples.
+- `build/tests/Release/edit_menu_live.exe build/Release` tries the right-click menu with Windows
+  itself. It adds the entry for a stand-in app and removes it again.
 - `python tests/app_test.py build/Release/mdpp.exe FOLDER` also saves pictures of the app.
   Add the name of one of its functions to run only that.
 - `python tests/freeze_test.py build/Release/mdpp.exe 1 15` finds how long the window stops

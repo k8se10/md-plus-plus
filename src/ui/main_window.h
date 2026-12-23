@@ -44,7 +44,7 @@ namespace mdpp::ui {
 inline constexpr wchar_t kMainWindowClass[] = L"MDPlusPlusMainWindow";
 // WM_COPYDATA id used by a second launch to hand over its files, separated by
 // newlines.
-inline constexpr ULONG_PTR kOpenFilesMessage = 0x4D445050;
+inline constexpr ULONG_PTR kOpenFilesMessage = 0x4D445050, kEditFilesMessage = 0x4D445045;
 
 inline constexpr UINT kMixedMessage = WM_APP + 9; // Languages were found in a long text.
 inline constexpr UINT kUpdateMessage = WM_APP + 7; // From the thread that updates the app.
@@ -60,7 +60,7 @@ public:
     MainWindow& operator=(const MainWindow&) = delete;
 
     bool Create(int showCommand);
-    void OpenFiles(const std::vector<std::wstring>& paths);
+    void OpenFiles(const std::vector<std::wstring>& paths, bool edit = false); // Edit: not in View mode.
     void RestoreSession(); // What was open last time. Before the others.
     // Reopens work that a crash or power cut left unsaved.
     void RecoverUnsaved();
@@ -93,6 +93,7 @@ private:
         bool opened = false; // Has been loaded before; keep its mode on reload.
         bool inexact = false; // Saving would change bytes the user never touched.
         bool viewing = false; // Rendered View mode instead of the editor.
+        bool editFirst = false; // Asked for while it still loads.
         double viewPosition = 0;
         history::Recorder history;
         AiAccess aiAccess = AiAccess::None;

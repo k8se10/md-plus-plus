@@ -20,7 +20,7 @@ enum Command : int {
     kRegex, kFindStatus, kFindClose,
     kHistoryVersions = 320, kHistoryParts, kHistoryThen, kHistoryNow, kHistoryRestorePart, kHistoryRestoreAll,
     kAttachmentList = 330, kAttachmentAdd, kAttachmentSave, kAttachmentRemove,
-    kFileTypesOther = 340, kFileTypesFirst, // Plus the setup::FileKind.
+    kFileTypesMenu = 339, kFileTypesOther, kFileTypesFirst, // Plus the setup::FileKind.
     kRecentFirst = 400, kRecentLast = 499,
     kLayerFirst = 500, // Plus the layer's number, less one.
     kLayerKey = 600,   // Plus the letter: an Alt+letter command of the active layer.

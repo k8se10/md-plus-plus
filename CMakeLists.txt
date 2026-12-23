@@ -99,11 +99,12 @@ add_library(mdpp_platform STATIC
     src/mcp/pipe.cpp
     src/mcp/protocol.cpp
     src/platform/win32.cpp
+    src/setup/edit_menu.cpp
     src/setup/file_types.cpp
     src/setup/install.cpp
     src/update/update.cpp)
 target_compile_definitions(mdpp_platform PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(mdpp_platform PUBLIC mdpp_core advapi32 shell32 ole32 bcrypt shlwapi version winhttp crypt32 wintrust)
+target_link_libraries(mdpp_platform PUBLIC mdpp_core advapi32 shell32 ole32 bcrypt shlwapi version winhttp crypt32 wintrust runtimeobject oleaut32)
 if(MSVC)
     target_compile_options(mdpp_platform PUBLIC /W4 /utf-8 /permissive-)
 endif()
@@ -171,7 +172,18 @@ target_link_libraries(mdpp PRIVATE mdpp_formats mdpp_gpu scintilla lexilla comct
 # The rendered view's page is compiled in; rebuild when any part changes.
 set_source_files_properties(src/mdpp.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.html;${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/viewer.css;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame-run.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-renderer.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-worker.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-core.js")
-add_dependencies(mdpp mdpp-mcp) # It is started from the same folder.
+# "Edit with MD++" in Windows 11's right-click menu.
+add_library(mdpp-menu SHARED src/shell/edit_menu.cpp)
+target_compile_definitions(mdpp-menu PRIVATE UNICODE _UNICODE NOMINMAX)
+target_link_libraries(mdpp-menu PRIVATE ole32 oleaut32 runtimeobject shell32 shlwapi)
+if(MSVC)
+    target_compile_options(mdpp-menu PRIVATE /W4 /utf-8 /permissive- /wd4324) # 4324: in Windows' own header.
+endif()
+add_custom_command(TARGET mdpp-menu POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:mdpp-menu>/menu"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/src/shell/AppxManifest.xml" "${CMAKE_CURRENT_SOURCE_DIR}/src/shell/logo.png" "$<TARGET_FILE_DIR:mdpp-menu>/menu")
+
+add_dependencies(mdpp mdpp-mcp mdpp-menu) # It is started from the same folder.
 add_custom_command(TARGET mdpp POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/vendor/webview2/WebView2Loader.dll" "$<TARGET_FILE_DIR:mdpp>")
 
@@ -193,7 +205,7 @@ file(GLOB MDPP_FONT_FILES vendor/isotherm-sans/*)
 add_custom_command(OUTPUT "${MDPP_PAYLOAD}"
     COMMAND ${CMAKE_COMMAND} "-DBIN=$<TARGET_FILE_DIR:mdpp>" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/setup"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_payload.cmake"
-    DEPENDS mdpp mdpp-mcp mdp2md mdpp-uninstall tools/make_payload.cmake ${MDPP_FONT_FILES} LICENSE LICENSE-MIT VERBATIM)
+    DEPENDS mdpp mdpp-mcp mdpp-menu src/shell/AppxManifest.xml src/shell/logo.png mdp2md mdpp-uninstall tools/make_payload.cmake ${MDPP_FONT_FILES} LICENSE LICENSE-MIT VERBATIM)
 add_custom_target(mdpp_payload DEPENDS "${MDPP_PAYLOAD}")
 add_dependencies(mdpp-setup mdpp_payload)
 target_compile_definitions(mdpp-setup PRIVATE MDPP_PAYLOAD)

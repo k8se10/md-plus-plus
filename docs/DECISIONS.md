@@ -164,6 +164,16 @@ MD++'s own (`src/update/README.md`). Nothing unsigned is ever installed.
 kinds of files open with MD++. `.mdp` is MD++'s by default. An app that the user chose in
 Windows is never overridden; MD++ opens Windows' settings for that.
 
+**Right-click menu (user, 2026-12-23):** "Edit with MD++" on every file, in Windows 11's
+first menu, like Notepad++. Windows takes that only from a signed package or in developer mode;
+otherwise the entry is under "Show more options" (`src/shell/README.md`). Buying a
+certificate is not decided.
+
+**Rich documents in Version 2 (user, 2026-12-23):** planned, nothing built: MD++ opens and edits
+Word documents (`.docx`) and every other standard text or rich text format. To settle
+before building: the list of formats, and what an edit does to parts that MDP cannot hold.
+It is an app version; the MDP format's own version only rises if documents can say something new.
+
 **Markdown variants (user, 2026-12-22):** GitHub's Markdown stays the target, but other
 variants are recognised with a confidence and shown and converted correctly. A
 construct is only converted when the variants that have it are together at least 80%

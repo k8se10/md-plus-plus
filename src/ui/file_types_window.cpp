@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "../setup/edit_menu.h"
 #include "../setup/file_types.h"
 #include "commands.h"
 #include "dialog.h"
@@ -80,6 +81,17 @@ bool Apply(HWND dialog, const State& state) {
     if (wanted.empty() && setup::InstalledFolder(state.places).empty()) setup::Unregister(state.places); // A copy that was never installed leaves nothing.
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSH, nullptr, nullptr);
 
+    const std::wstring app = OwnPath();
+    const bool menu = IsDlgButtonChecked(dialog, kFileTypesMenu) == BST_CHECKED;
+    if (menu != setup::HasEditMenu(app, state.places)) {
+        const HCURSOR before = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+        if (!menu) setup::DropEditMenu(state.places);
+        else if (setup::AddEditMenu(app, state.places) == setup::MenuPlace::Second && state.places.software == setup::UsualPlaces().software && setup::HasFirstMenu()) {
+            ShowMessage(dialog, state.instance, L"\"Edit with MD++\" is under \"Show more options\" when you right-click a file.\n\nWindows 11 only lets apps with a paid signature into its first menu, or any app if developer mode is on.", MB_OK | MB_ICONINFORMATION);
+        }
+        SetCursor(before);
+    }
+
     std::wstring kept;
     const auto differs = [&](const std::vector<std::wstring>& all, bool here) {
         for (const std::wstring& each : all) {
@@ -113,8 +125,10 @@ INT_PTR CALLBACK Procedure(HWND dialog, UINT message, WPARAM w, LPARAM l) {
         for (const std::wstring& each : Others(state.places)) others += (others.empty() ? L"" : L" ") + each;
         AddControl(dialog, WC_STATICW, L"Others, such as .nfo .srt:", SS_NOPREFIX, {10, 137, 90, 10}, -1);
         AddControl(dialog, WC_EDITW, others, WS_TABSTOP | ES_AUTOHSCROLL, {102, 135, 196, 13}, kFileTypesOther, WS_EX_CLIENTEDGE);
-        AddControl(dialog, WC_BUTTONW, L"Done", WS_TABSTOP | BS_DEFPUSHBUTTON, {180, 158, 56, 15}, IDOK);
-        AddControl(dialog, WC_BUTTONW, L"Cancel", WS_TABSTOP, {242, 158, 56, 15}, IDCANCEL);
+        AddControl(dialog, WC_BUTTONW, L"Show \"Edit with MD++\" when I right-click a file", WS_TABSTOP | BS_AUTOCHECKBOX, {10, 154, 288, 13}, kFileTypesMenu);
+        CheckDlgButton(dialog, kFileTypesMenu, fresh || setup::HasEditMenu(OwnPath(), state.places) ? BST_CHECKED : BST_UNCHECKED);
+        AddControl(dialog, WC_BUTTONW, L"Done", WS_TABSTOP | BS_DEFPUSHBUTTON, {180, 177, 56, 15}, IDOK);
+        AddControl(dialog, WC_BUTTONW, L"Cancel", WS_TABSTOP, {242, 177, 56, 15}, IDCANCEL);
         SetFocus(GetDlgItem(dialog, kFileTypesFirst));
         return FALSE;
     }
@@ -129,7 +143,7 @@ INT_PTR CALLBACK Procedure(HWND dialog, UINT message, WPARAM w, LPARAM l) {
 
 void ShowFileTypes(HWND parent, HINSTANCE instance) {
     State state{instance, OurPlaces()};
-    Dialog(L"Files That Open with MD++", 308, 182).Run(instance, parent, Procedure, &state);
+    Dialog(L"Files That Open with MD++", 308, 201).Run(instance, parent, Procedure, &state);
 }
 
 } // namespace mdpp::ui

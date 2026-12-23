@@ -14,6 +14,7 @@
 
 #include "../platform/win32.h"
 #include "../update/update.h"
+#include "edit_menu.h"
 #include "file_types.h"
 #include "registry.h"
 
@@ -58,7 +59,9 @@ bool Link(const fs::path& at, const fs::path& target) {
 void TellWindows(const Options& options, const Places& places) {
     const Registry registry(places);
     const std::wstring app = (options.folder / kApp).wstring(), remover = (options.folder / kRemover).wstring();
-    if (InstalledFolder(places).empty()) OfferAll(places); // Not again: the user may have said no to some since.
+    const bool first = InstalledFolder(places).empty(); // Later, the user may have said no to some of this.
+    if (first) OfferAll(places);
+    if (first || HasEditMenu(app, places)) AddEditMenu(app, places);
     Register(app, places);
     Take(L".mdp", places); // Ours, so it opens here right away. The others are for the user to choose, in the app.
     registry.Set(kAppPath, nullptr, app);
@@ -148,6 +151,10 @@ std::wstring Remove(const fs::path& folder, bool withData, const Places& places)
     if (files.empty() || !fs::exists(folder / kApp, error)) return L"MD++ was not found in\n" + folder.wstring();
     // The app first: while it runs its file cannot be deleted, and then nothing is.
     if (!fs::remove(folder / kApp, error)) return L"MD++ is still open. Close it and try again.";
+    const Registry registry(places);
+    const std::wstring installed = registry.Get(kUninstall, L"InstallLocation");
+    const bool known = !installed.empty() && fs::path(installed) == folder; // Not a portable copy.
+    if (known) DropEditMenu(places); // Before its files go.
     for (const fs::path& file : files) {
         // The uninstaller that started this one may take a moment to end.
         for (int tries = 0; !fs::remove(folder / file, error) && error && tries < 30; ++tries) Sleep(100);
@@ -160,9 +167,7 @@ std::wstring Remove(const fs::path& folder, bool withData, const Places& places)
     }
     fs::remove(folder, error);
 
-    const Registry registry(places);
-    const std::wstring installed = registry.Get(kUninstall, L"InstallLocation");
-    if (!installed.empty() && fs::path(installed) == folder) { // Not for a portable copy.
+    if (known) {
         for (const fs::path& link : {places.startMenu / kShortcut, places.desktop / kShortcut}) fs::remove(link, error);
         Unregister(places);
         registry.Drop(kAppPath);

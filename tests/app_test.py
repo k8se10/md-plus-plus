@@ -1679,7 +1679,40 @@ def second_launch(exe, data, root):
     check("first launch", app.loaded("first launch.txt", 1))
     second = subprocess.run([exe, str(two)], env={**os.environ, "MDPP_DATA_DIR": str(data)}, timeout=20)
     check("second launch hands its file over", second.returncode == 0 and app.loaded("second launch.txt", 2))
+    # From the right-click menu: ready to type in. Windows may start MD++ once for each file.
+    three = root / "edit this.md"
+    three.write_bytes(b"333")
+    env = {**os.environ, "MDPP_DATA_DIR": str(data), "MDPP_REGISTRY": REGISTRY}
+    subprocess.run([exe, str(three)], env=env, timeout=20)
+    check("opened as usual, it is rendered", app.loaded("edit this.md", 3) and wait(lambda: not user32.IsWindowVisible(wintypes.HWND(app.editor))))
+    subprocess.run([exe, "--edit", str(three)], env=env, timeout=20)
+    check("opened to edit, it is not", wait(lambda: user32.IsWindowVisible(wintypes.HWND(app.editor))))
     check("closes after hand-over", app.close() == 0)
+    files = [root / f"together {i}.md" for i in range(5)]
+    for i, path in enumerate(files):
+        path.write_bytes(b"4" * (i + 1))
+    fresh = data / "together"
+    fresh.mkdir()
+    env["MDPP_DATA_DIR"] = str(fresh)
+    started = [subprocess.Popen([exe, "--edit", str(path)], env=env) for path in files]
+    wait(lambda: sum(each.poll() is None for each in started) == 1, 30)
+    running = [each for each in started if each.poll() is None]
+    check(f"five files at once make one window: {len(running)}", len(running) == 1)
+    windows = []
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def note(window, _):
+        name = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(wintypes.HWND(window), name, 64)
+        if name.value == "MDPlusPlusMainWindow":
+            windows.append(window)
+        return True
+    user32.EnumWindows(callback(note), 0)
+    for window in windows:
+        user32.PostMessageW(wintypes.HWND(window), 0x10, 0, 0)
+    if running:
+        running[0].wait(20)
+        session = "".join(path.read_text("utf-8", "replace") for path in fresh.rglob("session.ini"))
+        check("all five are open", all(path.name in session for path in files))
 
 
 def small_commands(exe, data, root):
@@ -1726,7 +1759,7 @@ def file_types(exe, data, root, shots):
     ours = "MDPlusPlus.Document"
     app = App(exe, data, [])
     box, item = window()
-    check("only .mdp is ticked at first", [ticked(item, i) for i in range(13)] == [True] + [False] * 12)
+    check("only .mdp and the right-click menu are ticked at first", [ticked(item, i) for i in range(-2, 13)] == [True, False, True] + [False] * 12)
     if shots:
         time.sleep(0.3)
         screenshot(app, shots / "app-file-types.png", box)
@@ -1738,6 +1771,8 @@ def file_types(exe, data, root, shots):
     close(box, 1)
     check("chosen types open here", [type_of(each) for each in (".mdp", ".md", ".markdown", ".nfo", ".srt", ".txt", ".exe")] == [ours] * 5 + [""] * 2)
     command = winreg.QueryValue(winreg.HKEY_CURRENT_USER, f"{REGISTRY}\\Classes\\{ours}\\shell\\open\\command")
+    menu = "*\\shell\\MDPlusPlus\\command"
+    check(f"right-click menu: {type_of(menu)}", type_of(menu).lower() == f'"{pathlib.Path(exe).resolve()}" --edit "%1"'.lower())
     check(f"with this app: {command}", command.lower() == f'"{pathlib.Path(exe).resolve()}" "%1"'.lower())
     box, item = window()
     text = ctypes.create_unicode_buffer(100)
@@ -1750,10 +1785,12 @@ def file_types(exe, data, root, shots):
     box, item = window()
     check("a no to .mdp is kept", not ticked(item, 0))
     tick(item, 1, 0)
+    check("the menu is still ticked", ticked(item, -2))
+    tick(item, -2, 0)
     write(item, "")
     close(box, 1)
     left = []
-    for each in ("MDPlusPlus", f"Classes\\{ours}", "Classes\\Applications\\mdpp.exe"):
+    for each in ("MDPlusPlus", f"Classes\\{ours}", "Classes\\Applications\\mdpp.exe", "Classes\\*\\shell\\MDPlusPlus"):
         try:
             winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"{REGISTRY}\\{each}"))
             left.append(each)

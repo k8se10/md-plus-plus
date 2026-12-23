@@ -11,8 +11,11 @@ The installer and the uninstaller: one program, `main.cpp`, built twice.
   open. What a type was before is kept in the registry and put back. Windows guards
   an app that the user chose themselves (`UserChoice`); MD++ never works around that,
   and opens Windows' settings instead.
+- **Right-click menu** (`edit_menu`, [`src/shell`](../shell/README.md)): "Edit with MD++",
+  added by the first install and by a tick in the same window. In Windows 11's first
+  menu where Windows allows it, else under "Show more options".
 - **Portable copy:** everything in one folder, nothing in the registry unless the user
-  chooses file types. A `data`
+  chooses file types or the right-click menu. A `data`
   folder beside `mdpp.exe` is what makes a copy portable
   (`platform::PortableFolder`).
 - **Prerequisites:** the C++ runtime is built in. WebView2, which Windows 11 has,

@@ -144,6 +144,10 @@ goes to the AI app you chose, under that app's own terms.
   the app it had. Where you chose an app before, Windows lets only you change that, and
   MD++ offers to open the right page of its settings. Works for a portable copy too:
   untick everything before you delete it.
+- **Right-click a file > Edit with MD++** opens it ready to type in, not rendered, and
+  works for several files at once. The installer adds it, and a tick in **File > Files
+  That Open with MD++** adds or removes it. If Windows 11 does not let it into the first
+  menu, it is under **Show more options**; MD++ says so when you tick it.
 - **From a script:** `mdpp-setup.exe --quiet [--to FOLDER] [--portable] [--desktop]`.
   A quiet portable copy needs `--to`.
 - **Update:** MD++ will look for a new version at the start and ask, once there are

@@ -14,6 +14,7 @@
 | [`mcp`](mcp/README.md) | Live editing with an AI | No | App |
 | [`update`](update/README.md) | New versions | No | App |
 | [`setup`](setup/README.md) | The installer and uninstaller | Only `main.cpp` | App |
+| [`shell`](shell/README.md) | "Edit with MD++" in Windows 11's right-click menu | No | App |
 | [`platform`](platform/README.md) | Small Windows helpers | No | App |
 | `tools` | The command-line programs `mdp2md` and `mdpp-mcp` | No | App |
 

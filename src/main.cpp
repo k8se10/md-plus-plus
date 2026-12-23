@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "editor/editor_view.h"
+#include "platform/win32.h"
 #include "ui/background.h"
 #include "ui/main_window.h"
 #include "ui/painter.h"
@@ -19,14 +20,14 @@
 
 namespace {
 
-constexpr wchar_t kNewWindow[] = L"--new-window";
+constexpr wchar_t kNewWindow[] = L"--new-window", kEdit[] = L"--edit"; // Edit: ready to type in, not rendered.
 
-bool SendToRunningWindow(const std::vector<std::wstring>& paths) {
+bool SendToRunningWindow(const std::vector<std::wstring>& paths, bool edit) {
     const HWND other = FindWindowW(mdpp::ui::kMainWindowClass, nullptr);
     if (!other) return false;
     std::wstring all;
     for (const std::wstring& path : paths) all += path + L"\n";
-    COPYDATASTRUCT data{mdpp::ui::kOpenFilesMessage, static_cast<DWORD>(all.size() * sizeof(wchar_t)), all.data()};
+    COPYDATASTRUCT data{edit ? mdpp::ui::kEditFilesMessage : mdpp::ui::kOpenFilesMessage, static_cast<DWORD>(all.size() * sizeof(wchar_t)), all.data()};
     DWORD process = 0;
     GetWindowThreadProcessId(other, &process);
     AllowSetForegroundWindow(process);
@@ -54,19 +55,25 @@ void StartAgain() {
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     std::vector<std::wstring> paths;
-    bool newWindow = false;
+    bool newWindow = false, edit = false;
     int count = 0;
     const std::unique_ptr<wchar_t*, decltype(&LocalFree)> arguments(CommandLineToArgvW(GetCommandLineW(), &count), LocalFree);
     for (int i = 1; arguments && i < count; ++i) {
         const std::wstring argument = arguments.get()[i];
         if (argument == kNewWindow) {
             newWindow = true;
+        } else if (argument == kEdit) {
+            edit = true;
         } else {
             std::error_code error;
             paths.push_back(std::filesystem::absolute(argument, error).wstring());
         }
     }
-    if (!newWindow && !paths.empty() && SendToRunningWindow(paths)) return 0;
+    // Windows starts MD++ once for each of several chosen files. The first makes the window, the others wait for it.
+    constexpr DWORD kLongestStart = 10000;
+    mdpp::platform::UniqueHandle starting(newWindow || paths.empty() ? nullptr : CreateMutexW(nullptr, FALSE, L"Local\\MDPlusPlusStart"));
+    if (starting) WaitForSingleObject(starting.get(), kLongestStart);
+    if (!newWindow && !paths.empty() && SendToRunningWindow(paths, edit)) return 0;
 
     mdpp::update::FinishEarlier(std::filesystem::path(OwnPath()).parent_path());
 
@@ -81,7 +88,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
         if (mdpp::editor::EditorView::RegisterWindowClass(instance) && window.Create(showCommand)) {
             window.RestoreSession();
             window.RecoverUnsaved();
-            window.OpenFiles(paths);
+            window.OpenFiles(paths, edit);
+            if (starting) ReleaseMutex(starting.get());
             if (paths.empty()) window.ShowTourIfNew(); // Whoever opened a file wants that file.
             result = window.Run();
             again = window.WantsRestart();

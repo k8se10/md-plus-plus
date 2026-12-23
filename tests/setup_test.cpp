@@ -9,6 +9,7 @@
 #include <iterator>
 #include <string>
 
+#include "../src/setup/edit_menu.h"
 #include "../src/setup/file_types.h"
 #include "../src/setup/install.h"
 #include "../src/update/update.h"
@@ -70,9 +71,15 @@ int wmain(int count, wchar_t** arguments) {
     const std::vector<std::wstring> read = setup::ReadExtensions(L"log, .NFO *.srt;.log .exe a.b \"x\" .bat  .");
     True("reads extensions, but no programs", read == std::vector<std::wstring>{L".log", L".nfo", L".srt"});
 
+    const auto menu = [&] { return Value(places, L"Classes\\*\\shell\\MDPlusPlus\\command", nullptr); };
+    True("adds itself to the right-click menu", menu() == L"\"" + (folder / L"mdpp.exe").wstring() + L"\" --edit \"%1\"" && setup::HasEditMenu(folder / L"mdpp.exe", places) && !setup::HasEditMenu(L"C:\\other\\mdpp.exe", places));
+    True("with what Windows 11 needs", fs::exists(folder / L"mdpp-menu.dll") && fs::exists(folder / L"menu" / L"AppxManifest.xml") && fs::exists(folder / L"menu" / L"logo.png"));
+    setup::DropEditMenu(places);
+
     std::ofstream(folder / L"my notes.md") << "mine";
     True("installs over itself", setup::Install(setup, {folder, false, false}, places).empty() && exists(folder / L"my notes.md"));
-    True("without offering again", !offered());
+    True("without offering again", !offered() && menu().empty());
+    setup::AddEditMenu(folder / L"mdpp.exe", places);
     setup::NoteVersion(folder, 7, places);
     True("notes an update", Value(places, L"Microsoft\\Windows\\CurrentVersion\\Uninstall\\MD++", L"DisplayVersion") == L"7");
 
@@ -86,6 +93,7 @@ int wmain(int count, wchar_t** arguments) {
     True("removes", setup::Remove(folder, false, places).empty() && !exists(folder / L"mdpp.exe") && !exists(folder / L"licenses") && !exists(folder / L"fonts"));
     True("but nothing of the user's", exists(folder / L"my notes.md") && exists(root / L"outside.txt"));
     True("and is forgotten", setup::InstalledFolder(places).empty() && !exists(places.startMenu / L"MD++.lnk") && Value(places, L"Classes\\.mdp", nullptr).empty());
+    True("the right-click menu too", menu().empty());
     True("types go back when it is removed", type(L".md") == L"other.app" && type(L".nfo") == L"third.app" && setup::Taken(places).empty() && Value(places, L"RegisteredApplications", L"MD++").empty());
 
     const fs::path stick = root / L"stick";
