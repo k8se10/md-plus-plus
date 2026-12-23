@@ -94,6 +94,7 @@ public:
     std::string Head(std::size_t bytes) const; // Cheap while typing, unlike Text().
 
     void ReplaceAllText(std::string_view utf8);
+    void ReplaceAllText(std::string_view utf8, LineEnding ending); // With any line endings. Quick for a long text too, unlike ConvertLineEndings.
     // Formatting commands. Each is one undo step.
     void ToggleMarks(std::string_view open, std::string_view close);
     void Restyle(LineStyle style); // The selected lines.

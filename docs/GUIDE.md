@@ -73,7 +73,7 @@ Some marks mean different things in two languages. MD++ then goes by what is aro
 and draws a **jagged yellow line** below, as if to ask "is this right?". Right-click it to
 choose the language. For anything else, select it and right-click.
 
-The yellow lines are not drawn in documents over 512 KB.
+In long documents the yellow lines come a moment after you stop typing.
 
 ## Other formats
 

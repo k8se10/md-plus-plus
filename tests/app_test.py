@@ -129,6 +129,18 @@ class App:
         user32.GetWindowTextW(wintypes.HWND(window), text, 256)
         return text.value
 
+    def words_of(self, window):
+        """All text in a window's controls."""
+        words = []
+
+        def visit(control, _):
+            words.append(self.text_of_window(control))
+            return True
+
+        if window:
+            user32.EnumChildWindows(wintypes.HWND(window), ENUM(visit), 0)
+        return words
+
     def set_text(self, id, value):
         buffer = ctypes.create_unicode_buffer(value)
         user32.SendMessageW(wintypes.HWND(user32.GetDlgItem(self.window, id)), WM_SETTEXT, 0, buffer)
@@ -1816,6 +1828,68 @@ def mixed_languages(exe, data, root, shots):
     check("closes after mixing", app.close() == 0)
 
 
+def beside_the_window(exe, data, root):
+    """Long work runs beside the window: it can be cancelled or left behind, and the window goes on."""
+    INDICATOR_AT, QUESTION, TEXTILE = 2507, 11, 3
+    long = root / "long.mdp"
+    line = b"Some **words** and [b]more[/b] of them, a [link](b.md) and `code`.\n\n"
+    long.write_bytes(VERSION.replace(b"\r\n", b"\n") + b"See \"the site\":https://example.com and *this* word.\n\n" + line * 60000)  # 4 MB
+    app = App(exe, data, [long])
+    check("a long document is shown", app.rendered())
+    app.command(TOGGLE_VIEW)
+    place = long.read_bytes().index(b"*this*")
+    asked = lambda at: app.sci(INDICATOR_AT, QUESTION, at)
+    check("guesses are marked in a long document", wait(lambda: asked(place) == TEXTILE, 30))
+    app.sci(SCI_GOTOPOS, 0)
+    for _ in range(20):  # Each one makes the search under way worthless.
+        app.type("x\n")
+        time.sleep(0.02)
+    grown = app.sci(SCI_GETLENGTH) - long.stat().st_size
+    check("and in the right place after typing", wait(lambda: asked(place + grown) == TEXTILE and asked(place + grown + 5) == TEXTILE and not asked(place + grown + 8), 30))
+    for _ in range(20):
+        app.command(UNDO)
+
+    target = root / "long.html"
+    working = lambda: wait(lambda: user32.IsWindowVisible(wintypes.HWND(app.find("#32770") or 0)) and any("Converting" in words for words in app.words_of(app.find("#32770"))))
+    user32.PostMessageW(app.window, WM_COMMAND, EXPORT, 0)
+    app.pick_file(target)
+    check("it says what it is doing", working())
+    check("and answers meanwhile", app.sci(SCI_GETLENGTH) > 0)
+    app.answer(IDCANCEL)
+    check("cancelled", wait(lambda: user32.IsWindowEnabled(wintypes.HWND(app.window))))
+    time.sleep(3)
+    check("a cancelled export writes nothing", not target.exists())
+    user32.PostMessageW(app.window, WM_COMMAND, EXPORT, 0)
+    app.pick_file(target)
+    check("a long export", wait(target.exists, 60) and wait(lambda: target.read_bytes().rstrip().endswith(b"</html>") or target.stat().st_size > 4000000))
+    wait(lambda: user32.IsWindowEnabled(wintypes.HWND(app.window)))
+
+    # Another format's page, with something else asked for before it is there.
+    post = root / "long.bbcode"
+    post.write_bytes(b"[b]bold[/b] and [i]more[/i]\n" * 200000)  # 5 MB
+    second_launch_file = root / "small one.txt"
+    second_launch_file.write_bytes(b"small\n")
+    check("nothing is left to save", app.close() == 0)
+    check("and nothing is taken for lost work", not [each for each in data.rglob("*.unsaved") if b"long.mdp" in each.read_bytes()])
+    app = App(exe, data, [second_launch_file, post])
+    check("a long bbcode file loads", app.loaded("long.bbcode", post.stat().st_size))
+    for pause in (0, 0.01, 0.05, 0.2, 0.5):  # To View and straight back.
+        app.command(TOGGLE_VIEW)
+        time.sleep(pause)
+        app.command(TOGGLE_VIEW)
+        check(f"back in the editor after {pause} s", not app.send(app.window, VIEW_STATE) and app.sci(SCI_GETREADONLY) == 0)
+    app.command(TOGGLE_VIEW)
+    app.command(NEXT_TAB)
+    check(f"another tab meanwhile: {app.title()}, {app.sci(SCI_GETLENGTH)}", "small one.txt" in app.title() and app.sci(SCI_GETLENGTH) == 6)
+    time.sleep(1.5)
+    check(f"is left alone by the page: {app.title()}", not app.send(app.window, VIEW_STATE) and user32.IsWindowVisible(wintypes.HWND(app.editor)))
+    app.command(NEXT_TAB)
+    check("the page is made in the end", wait(lambda: app.send(app.window, VIEW_STATE), 30))
+    app.command(TOGGLE_VIEW)
+    app.command(TOGGLE_VIEW)
+    check("closes with work under way", app.close() == 0)
+
+
 def app_status(app, part):
     """The text of one part of the status bar, read in the app's own memory."""
     bar = user32.GetDlgItem(app.window, 2)
@@ -1923,6 +1997,7 @@ def main():
         conversion(exe, data, root, shots)
         markdown_variants(exe, data, root, shots)
         mixed_languages(exe, data, root, shots)
+        beside_the_window(exe, data, root)
         packed_files(exe, data, root, shots)
         second_launch(exe, data, root)
         small_commands(exe, data, root)

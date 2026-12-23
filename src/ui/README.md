@@ -33,6 +33,10 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
   switch.
 - Dark menus use an undocumented Windows setting, looked up at run time in
   `theme.cpp`. Without it they are just light.
+- `background`: work that takes long, on a thread of its own. `Meanwhile` waits for it with
+  the window answering and a box that can cancel. The work owns a copy of the text and never
+  touches the window; its result comes back as a message or from `Meanwhile`, and is dropped
+  if something else is shown by then. Nobody waits for it when the app closes.
 - `web_view` and `view/`: View mode. The page and the renderer from `docs/` are
   compiled into the app and served to WebView2 at a made-up address. Documents
   are untrusted: full HTML shows in a sealed frame with a process of its own, its

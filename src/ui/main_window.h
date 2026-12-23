@@ -46,6 +46,7 @@ inline constexpr wchar_t kMainWindowClass[] = L"MDPlusPlusMainWindow";
 // newlines.
 inline constexpr ULONG_PTR kOpenFilesMessage = 0x4D445050;
 
+inline constexpr UINT kMixedMessage = WM_APP + 9; // Languages were found in a long text.
 inline constexpr UINT kUpdateMessage = WM_APP + 7; // From the thread that updates the app.
 inline constexpr UINT kAiMessage = WM_APP + 4; // An AI application asks for something.
 
@@ -186,11 +187,18 @@ private:
     // Languages mixed into MDP, in main_window_mixed.cpp.
     bool Mixes(const Tab& tab) const; // It is MDP, so other languages count in it.
     std::optional<std::string> WithVersion(const Tab& tab) const; // The shown text saying that it is MDP; nothing if it does.
-    void ShowMixed(); // Marks where the language is a guess.
+    void ShowMixed(); // Marks where the language is a guess. For a long text a moment later.
+    void PutQuestions(const std::vector<convert::MixedPart>& parts);
+    void MixedOutdated() { ++mixedJob_, mixedParts_.reset(); }
+    void MixedFound(unsigned job, std::unique_ptr<std::vector<convert::MixedPart>> parts);
     void OpenEditorMenu(POINT at, bool fromKeyboard);
     void ReadAs(convert::Markup language); // What the menu was opened on.
     std::wstring MixedStatus() const;      // For the caret; often empty.
-    std::string AsMdp(const Tab& tab, std::vector<std::string>* simplified = nullptr) const; // The shown tab, from whatever it is written in.
+    // Makes MDP of the shown tab, from whatever it is written in. It has a copy of the text,
+    // so it can run on any thread and at any time.
+    std::function<convert::Converted()> AsMdp(const Tab& tab) const;
+    void ShowPage(std::string_view text, bool html); // In View mode.
+    void HideEditor();
     std::optional<convert::Format> FormatOfTab(const Tab& tab) const; // By its name, or else by what is in it.
     void ShowAbout();
 
@@ -305,6 +313,11 @@ private:
     editor::FileWatcher watcher_;
     editor::EditorView editor_;
     WebView web_;
+    unsigned mixedJob_ = 0; // Counts texts, so that what was found in an older one is dropped.
+    bool mixedBusy_ = false, mixedAgain_ = false; // One search at a time.
+    std::optional<std::vector<convert::MixedPart>> mixedParts_; // In the shown text as it is now, once found.
+    unsigned viewJob_ = 0;     // Counts what was shown last, so that a page made for something else is dropped.
+    bool viewPending_ = false; // The page is being made.
     bool webFailed_ = false;
     std::wstring askedLink_; // Waiting for the user's answer.
     std::vector<std::unique_ptr<Tab>> tabs_;

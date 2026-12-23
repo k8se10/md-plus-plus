@@ -49,4 +49,7 @@ With `-DMDPP_CHECK=fuzz`, run `fuzz_core -max_len=1500 -dict=tests/core/mdp.dict
 - Test files with real files, not only short strings. `fixtures/` is for samples.
 - `python tests/app_test.py build/Release/mdpp.exe FOLDER` also saves pictures of the app.
   Add the name of one of its functions to run only that.
+- `python tests/freeze_test.py build/Release/mdpp.exe 1 15` finds how long the window stops
+  answering in each step, with files of so many MB. Not part of the suites, since the figures
+  depend on the PC.
 - A passing test doesn't replace looking: after a change to the window, use the app.

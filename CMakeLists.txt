@@ -125,6 +125,7 @@ add_executable(mdpp WIN32
     src/mdpp.manifest
     src/editor/editor_view.cpp
     src/ui/attachments_window.cpp
+    src/ui/background.cpp
     src/ui/command_deck.cpp
     src/ui/command_finder.cpp
     src/ui/command_layers.cpp

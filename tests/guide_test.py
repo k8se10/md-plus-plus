@@ -94,7 +94,7 @@ for number, title, table in re.findall(r'\{(\d), L"(\w+)", [^}]*, (k\w+)\},', la
         check(word.lower() == action.lower() and letter and letter[1].upper() == key, f'GUIDE.md says "{entry}" where the app has {action} ({key})')
 
 # Sizes that are named.
-for source, pattern, words in (("src/ui/main_window.cpp", r"kLargeFile = (\d+) \* 1024 \* 1024", "Files over {} MB"), ("src/ui/main_window_mixed.cpp", r"kMostText = (\d+) \* 1024", "over {} KB")):
+for source, pattern, words in (("src/ui/main_window.cpp", r"kLargeFile = (\d+) \* 1024 \* 1024", "Files over {} MB"),):
     found = re.search(pattern, read(source))
     check(found and words.format(found[1]) in plain, f"GUIDE.md should say: {words.format(found[1] if found else '?')}")
 

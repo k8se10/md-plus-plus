@@ -2,6 +2,7 @@
 // menu that settles it. The guessing itself is in src/markup/mixed.
 #include <algorithm>
 
+#include "background.h"
 #include "commands.h"
 #include "main_window.h"
 
@@ -9,7 +10,7 @@ namespace mdpp::ui {
 namespace {
 
 constexpr const wchar_t* kNames[convert::kMarkups] = {L"Markdown", L"BBCode", L"Textile", L"MediaWiki", L"reStructuredText"};
-constexpr std::size_t kMostText = 512 * 1024; // Beyond this, looking would hold up typing.
+constexpr std::size_t kQuickText = 128 * 1024; // Beyond this, looking would hold up typing, so it happens in the background.
 constexpr std::string_view kCloses = "<!--/mdp-->";
 
 bool IsEol(char c) { return c == '\n' || c == '\r'; }
@@ -33,14 +34,42 @@ std::optional<std::string> MainWindow::WithVersion(const Tab& tab) const {
 }
 
 void MainWindow::ShowMixed() {
-    std::vector<editor::EditorView::Question> questions;
-    if (const Tab& tab = Current(); !tab.viewing && !tab.loading && Mixes(tab)) {
-        const std::string_view text = editor_.OpenText();
-        if (text.size() <= kMostText) {
-            for (const auto& part : convert::FindMixed(text)) {
-                if (part.guessed) questions.push_back({part.begin, part.end, 1 + static_cast<int>(part.language)});
+    MixedOutdated();
+    const Tab& tab = Current();
+    if (tab.viewing || tab.loading || tab.large || !Mixes(tab)) {
+        PutQuestions({});
+    } else if (const std::string_view text = editor_.OpenText(); text.size() <= kQuickText) {
+        mixedParts_ = convert::FindMixed(text);
+        PutQuestions(*mixedParts_);
+    } else if (mixedBusy_) {
+        mixedAgain_ = true;
+    } else {
+        mixedBusy_ = true;
+        InBackground([text = std::string(text), window = window_, job = mixedJob_] {
+            std::unique_ptr<std::vector<convert::MixedPart>> parts;
+            try {
+                parts = std::make_unique<std::vector<convert::MixedPart>>(convert::FindMixed(text));
+            } catch (const std::bad_alloc&) { // Then nothing is marked.
             }
-        }
+            if (PostMessageW(window, kMixedMessage, job, reinterpret_cast<LPARAM>(parts.get()))) (void)parts.release();
+        });
+    }
+}
+
+void MainWindow::MixedFound(unsigned job, std::unique_ptr<std::vector<convert::MixedPart>> parts) {
+    mixedBusy_ = false;
+    if (job == mixedJob_ && parts) {
+        mixedParts_ = std::move(*parts);
+        PutQuestions(*mixedParts_);
+    } else if (std::exchange(mixedAgain_, false) && !tabs_.empty()) {
+        ShowMixed();
+    }
+}
+
+void MainWindow::PutQuestions(const std::vector<convert::MixedPart>& parts) {
+    std::vector<editor::EditorView::Question> questions;
+    for (const auto& part : parts) {
+        if (part.guessed) questions.push_back({part.begin, part.end, 1 + static_cast<int>(part.language)});
     }
     if (questions == questions_ && questionsIn_ == Current().id) return;
     editor_.ShowQuestions(questions);
@@ -59,11 +88,12 @@ void MainWindow::OpenEditorMenu(POINT at, bool fromKeyboard) {
     const HMENU menu = GetSubMenu(menu_, kEditMenu);
     UINT added = 0;
     asked_.reset();
-    if (const Tab& tab = Current(); Mixes(tab) && !editor_.ReadOnly() && editor_.OpenText().size() <= kMostText) {
+    if (const Tab& tab = Current(); Mixes(tab) && !tab.large && !editor_.ReadOnly()) {
         const std::string_view text = editor_.OpenText();
         const auto [from, to] = editor_.Selection();
         const std::optional<std::size_t> place = fromKeyboard ? std::optional(editor_.CaretOffset()) : editor_.OffsetAt(at);
-        for (const auto& part : convert::FindMixed(text)) { // The innermost one there.
+        if (!mixedParts_ && text.size() <= kQuickText) mixedParts_ = convert::FindMixed(text);
+        for (const auto& part : mixedParts_.value_or(std::vector<convert::MixedPart>())) { // The innermost one there.
             if (place && part.begin <= *place && *place < part.end) asked_ = part;
         }
         // What the user selected goes before what was found.

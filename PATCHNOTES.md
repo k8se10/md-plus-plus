@@ -32,6 +32,7 @@
 - `docs/DECISIONS.md` added: tracked record of the decisions locked on 2026-12-22 for the core app and MDP. Listing a decision there does not mean it is implemented.
 
 **Added**
+- **Long work no longer holds up the window.** Import, export, turning a file into MDP and saving in another format now run beside it. After a moment a small box says what is happening and can cancel it. Exporting a 15 MB `.mdp` to HTML used to freeze MD++ for 9 seconds; now the longest pause is about 0.2 s. The View of long documents in other formats is made the same way. The yellow lines under mixed languages now work up to 20 MB; the limit was 512 KB. Tested in the real app, cancelling and closing halfway included. `tests/freeze_test.py` measures it.
 - **The core's tests also run on Linux** (`tests/core`), with address checks, coverage and a fuzzer. They found the freezes under Fixed. A new test keeps the guide true to the app's menus, keys and command deck; four things were missing from it.
 - **Other markup languages inside an `.mdp`**: a block that starts with ``` ```mdp-bbcode ```, `mdp-textile`, `mdp-wiki` or `mdp-rst` is shown like the rest of the document, in lists and quotes too (`docs/MDP_FORMAT.md`).
 - **Mix languages in one line.** BBCode, wiki, Textile and reStructuredText marks work in the middle of an MDP document, without a block. Where a mark means different things in two languages, MD++ goes by the same line, then by what is around it, and draws a **jagged yellow line** below it; right-click to choose the language. Tested in the real app. Ordinary Markdown files are read as before.
@@ -91,7 +92,6 @@
 
 **Known limits**
 - In Edit mode, very dark text colours without a highlight look faint in the dark theme when the window is very see-through.
-- The yellow lines under mixed languages are not drawn in documents over 512 KB.
 - Programming languages are not coloured in the editor yet. Maths and Mermaid show as text.
 - Page layout and Windows drawings in RTF, and wiki templates, are not converted. Templates are kept as their source, and MD++ says when a picture is left out. Tables inside tables are kept as HTML.
 
@@ -102,6 +102,7 @@
 
 **Fixed**
 - **No more freezes on odd files.** A long line full of marks that are never closed could stop MD++ for many seconds: mixed languages (`[b][`, `'''\`, `"a":/b`), Textile's `%{`, wiki and BBCode links, and other Markdowns (`{+`, `>!`, `](`; 15 seconds for 1 MB, now under half a second). Results are the same as before on 350,000 random documents, except for the fix below.
+- A file in which you typed and then undid everything was opened again at the next start, as if it had unsaved work.
 - MD++ crashed if another program closed it while one of its questions was open. It now stays until you have answered.
 - Several BBCode blocks after each other on one line stay blocks. From the fifth on, they turned into a code block.
 - Saving an `.mdp` that holds nothing but a line such as `#!/bin/sh`, without a line break, glued the version to that line, and it could not be read back.

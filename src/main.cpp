@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "editor/editor_view.h"
+#include "ui/background.h"
 #include "ui/main_window.h"
 #include "ui/painter.h"
 #include "update/update.h"
@@ -89,5 +90,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     }
     OleUninitialize();
     if (again) StartAgain(); // Only now is the list of open documents free.
+    if (mdpp::ui::BackgroundBusy()) ExitProcess(static_cast<UINT>(result)); // Work that nobody waits for any more.
     return result;
 }

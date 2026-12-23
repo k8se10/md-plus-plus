@@ -168,23 +168,25 @@ void EditorView::StyleTo(std::size_t end) {
     constexpr std::size_t kMostStyled = 100'000; // Of one line; the rest of a longer one stays plain.
     // One line early: a new underline makes a heading of the line above.
     LRESULT line = std::max<LRESULT>(0, Send(SCI_LINEFROMPOSITION, Send(SCI_GETENDSTYLED)) - 1);
-    const LRESULT last = Send(SCI_LINEFROMPOSITION, end), lines = LineCount();
+    const LRESULT last = Send(SCI_LINEFROMPOSITION, end);
     const std::string_view text = Text();
-    const auto words = [&](LRESULT number) -> std::string_view {
-        if (number >= lines) return {};
-        const auto begin = static_cast<std::size_t>(Send(SCI_POSITIONFROMLINE, number)), stop = static_cast<std::size_t>(Send(SCI_GETLINEENDPOSITION, number));
-        return text.substr(begin, std::min(stop - begin, kMostStyled));
-    };
+    std::size_t at = static_cast<std::size_t>(Send(SCI_POSITIONFROMLINE, line));
+    const std::size_t stop = last + 1 < LineCount() ? static_cast<std::size_t>(Send(SCI_POSITIONFROMLINE, last + 1)) : text.size();
+    const auto endOf = [&](std::size_t from) { return std::min(text.find_first_of("\r\n", from), text.size()); };
     int state = line > 0 ? static_cast<int>(Send(SCI_GETLINESTATE, line - 1)) : 0;
-    std::vector<unsigned char> styles;
-    Send(SCI_STARTSTYLING, Send(SCI_POSITIONFROMLINE, line));
-    for (; line <= last; ++line) {
-        const std::string_view here = words(line);
-        styles.assign(static_cast<std::size_t>(Send(SCI_LINELENGTH, line)), 0);
-        if (!here.empty()) state = StyleMarkupLine(shown_->highlight_, here, words(line + 1), state, styles.data());
+    // All at once: after a jump far down there can be a great many lines above.
+    std::vector<unsigned char> styles(stop - at, 0);
+    const std::size_t begin = at;
+    for (std::size_t lineEnd = endOf(at); line <= last; ++line) {
+        const std::size_t next = std::min(lineEnd + (text.substr(lineEnd, 2) == "\r\n" ? 2 : 1), text.size()), nextEnd = endOf(next);
+        const auto words = [&](std::size_t from, std::size_t to) { return text.substr(from, std::min(to - from, kMostStyled)); };
+        if (lineEnd > at) state = StyleMarkupLine(shown_->highlight_, words(at, lineEnd), words(next, nextEnd), state, styles.data() + (at - begin));
         Send(SCI_SETLINESTATE, line, state);
-        if (!styles.empty()) Send(SCI_SETSTYLINGEX, styles.size(), reinterpret_cast<LPARAM>(styles.data()));
+        at = next;
+        lineEnd = nextEnd;
     }
+    Send(SCI_STARTSTYLING, begin);
+    if (!styles.empty()) Send(SCI_SETSTYLINGEX, styles.size(), reinterpret_cast<LPARAM>(styles.data()));
 }
 
 void EditorView::ShowTints() {
@@ -222,6 +224,20 @@ void EditorView::ReplaceAllText(std::string_view utf8) {
     Send(SCI_SETTARGETRANGE, 0, Send(SCI_GETLENGTH));
     Send(SCI_REPLACETARGET, utf8.size(), reinterpret_cast<LPARAM>(utf8.data()));
     UpdateLineNumberWidth();
+}
+
+void EditorView::ReplaceAllText(std::string_view utf8, LineEnding ending) {
+    const std::string_view mark = ending == LineEnding::CrLf ? "\r\n" : ending == LineEnding::Lf ? "\n" : "\r";
+    std::string text;
+    text.reserve(utf8.size() + utf8.size() / 16);
+    for (std::size_t at = 0; at < utf8.size();) {
+        const std::size_t end = std::min(utf8.find_first_of("\r\n", at), utf8.size());
+        text.append(utf8, at, end - at);
+        if (end < utf8.size()) text += mark;
+        at = end + (utf8.substr(end, 2) == "\r\n" ? 2 : 1);
+    }
+    ReplaceAllText(text);
+    Send(SCI_SETEOLMODE, EolMode(ending));
 }
 
 std::string EditorView::WithLineEndings(std::string_view markdown) const {

@@ -20,6 +20,7 @@
 #include "../convert/native_format.h"
 #include "../markdown/gfm.h"
 #include "attachments_window.h"
+#include "background.h"
 #include "command_finder.h"
 #include "command_layers.h"
 #include "command_search.h"
@@ -45,6 +46,7 @@ constexpr UINT kLoadedMessage = WM_APP + 1;
 constexpr UINT kFilesChangedMessage = WM_APP + 6;
 constexpr UINT kAskLinkMessage = WM_APP + 5;
 constexpr UINT kViewStateMessage = WM_APP + 3;
+constexpr UINT kPageMadeMessage = WM_APP + 8;
 constexpr UINT_PTR kHistoryTimer = 1, kMixedTimer = 2;
 constexpr UINT kMixedDelayMs = 250; // After the last key.
 constexpr UINT kHistoryDelayMs = 1000; // The most typing a crash can lose.
@@ -52,6 +54,7 @@ constexpr int kTabId = 1;
 constexpr int kStatusId = 2;
 constexpr std::size_t kHeadSize = 2048; // Enough to read what a document says about itself.
 constexpr std::size_t kLargeFile = 20 * 1024 * 1024; // No wrapping or highlighting above this.
+constexpr std::size_t kQuickPage = 200 * 1024; // Another format's page is made at once up to this, and beside the window above.
 constexpr int kStatusParts = 5;
 constexpr std::size_t kLargeAttachment = 10 * 1024 * 1024; // Text, history and rendering all carry it.
 
@@ -645,6 +648,24 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
     case kLoadedMessage:
         FinishLoading(std::unique_ptr<Loaded>(reinterpret_cast<Loaded*>(l)));
         return 0;
+    case kMixedMessage:
+        MixedFound(static_cast<unsigned>(w), std::unique_ptr<std::vector<convert::MixedPart>>(reinterpret_cast<std::vector<convert::MixedPart>*>(l)));
+        return 0;
+    case kPageMadeMessage: {
+        const std::unique_ptr<std::string> page(reinterpret_cast<std::string*>(l));
+        if (w != viewJob_ || !viewPending_) return 0; // Something else is shown by now.
+        viewPending_ = false;
+        if (page) {
+            const bool focused = GetFocus() == window_;
+            ShowPage(*page, false);
+            if (focused) web_.Focus();
+        } else {
+            ToggleView();
+            Ask(L"There is not enough memory to show this document as a page.", MB_OK | MB_ICONERROR);
+        }
+        UpdateStatus();
+        return 0;
+    }
     case WM_CLOSE:
         if (!IsWindowEnabled(window_)) return 0; // A question is open, and whoever asked it goes on afterwards.
         RecordChanges();
@@ -657,6 +678,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         for (auto& tab : tabs_) {
             // The user said not to save it, or it was emptied again.
             if (tab->Dirty() ? !KeptForNextTime(*tab) : tab->path.empty()) tab->history.Discard();
+            else if (!tab->Dirty()) tab->history.DropLeftBehind(); // Everything was undone again.
         }
         SaveSession(false); // Again only if an answer changed something.
         settings_.SaveWindow(window_);
@@ -678,6 +700,8 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         loaders_.clear();
         MSG pending;
         while (PeekMessageW(&pending, window_, kLoadedMessage, kLoadedMessage, PM_REMOVE)) delete reinterpret_cast<Loaded*>(pending.lParam);
+        while (PeekMessageW(&pending, window_, kPageMadeMessage, kPageMadeMessage, PM_REMOVE)) delete reinterpret_cast<std::string*>(pending.lParam);
+        while (PeekMessageW(&pending, window_, kMixedMessage, kMixedMessage, PM_REMOVE)) delete reinterpret_cast<std::vector<convert::MixedPart>*>(pending.lParam);
         for (auto& tab : tabs_) editor_.Forget(tab->buffer);
         tabs_.clear();
         PostQuitMessage(0);
@@ -871,7 +895,7 @@ void MainWindow::UpdateStatus() {
     std::wstring position = L"Line " + std::to_wstring(caret.line) + L", column " + std::to_wstring(caret.column);
     if (caret.selected) position += L" (" + std::to_wstring(caret.selected) + L" bytes selected)";
     const std::wstring texts[kStatusParts] = {
-        !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_.ReadOnly() ? L"Read-only"
+        !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : viewPending_ ? L"Making the page..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_.ReadOnly() ? L"Read-only"
             : LanguageOf(tab) ? L"Ctrl+P, mdp: turn into MDP" : MixedStatus(),
         tab.viewing ? L"" : position,
         !tab.type.type.empty() ? DescribeType(tab.type) : IsMdp(NameOf(tab)) && IsMarkdown(tab) ? DescribeVersion(tab.type) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
@@ -891,6 +915,7 @@ bool MainWindow::CloseTab(std::size_t index) {
     if (!ConfirmClose(index)) return false;
     RecordChanges();
     if (tabs_[index]->Dirty()) tabs_[index]->history.Discard();
+    else tabs_[index]->history.DropLeftBehind(); // Everything was undone again.
     if (tabs_.size() == 1) {
         if (tabs_[0]->path.empty() && !tabs_[0]->Dirty() && editor_.Text().empty()) return true;
         NewTab();
@@ -1081,6 +1106,18 @@ void MainWindow::OpenDialog() {
     OpenFiles(paths);
 }
 
+namespace {
+
+// MDP in another format, or as it is. Lists all that was lost on the way.
+convert::Converted Written(convert::Converted mdp, std::optional<convert::Format> to) {
+    if (!to) return mdp;
+    convert::Converted written = convert::FromMdp(mdp.text, *to);
+    written.simplified.insert(written.simplified.begin(), mdp.simplified.begin(), mdp.simplified.end());
+    return written;
+}
+
+} // namespace
+
 bool MainWindow::Save(std::size_t index, bool askForName) {
     if (index != current_) ShowTab(index);
     Tab& tab = *tabs_[index];
@@ -1113,13 +1150,9 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
     const bool changesLanguage = !sameFile && !tab.large && (from || IsMarkdown(tab)) && (to || IsMarkdown(target)) && (from != to || (variant && !HasVariant(target)));
     bool converted = false;
     if (changesLanguage) {
-        convert::Converted text;
-        text.text = AsMdp(tab, &text.simplified);
-        if (to) {
-            convert::Converted written = convert::FromMdp(text.text, *to);
-            written.simplified.insert(written.simplified.begin(), text.simplified.begin(), text.simplified.end());
-            text = std::move(written);
-        }
+        auto made = Meanwhile(window_, instance_, L"Converting " + tab.name + L"...", [work = AsMdp(tab), to] { return Written(work(), to); });
+        if (!made || Current().id != tab.id) return false;
+        const convert::Converted text = std::move(*made);
         const std::wstring now = from ? FormatName(*from) : variant ? platform::ToWide(convert::VariantName(tab.variant.Best())) + L" Markdown" : L"MDP", next = to ? FormatName(*to) : L"MDP";
         std::wstring question = L"This document is written in " + now + L". Convert it to " + next + L"?\n\nNo saves the text exactly as it is.";
         if (!text.simplified.empty()) {
@@ -1130,10 +1163,7 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
         if (answer != IDYES && answer != IDNO) return false;
         if (answer == IDYES) {
             RecordChanges();
-            editor_.Group([&] {
-                editor_.ReplaceAllText(text.text);
-                editor_.ConvertLineEndings(tab.format.lineEnding);
-            });
+            editor_.ReplaceAllText(text.text, tab.format.lineEnding);
             converted = true;
         }
     }
@@ -1223,8 +1253,7 @@ void MainWindow::OpenAsMdp(const std::wstring& name, const convert::Converted& m
     NewTab();
     Tab& tab = Current();
     tab.name = std::filesystem::path(name).stem().wstring() + L".mdp"; // Offered when saving.
-    editor_.ReplaceAllText(made.text);
-    editor_.ConvertLineEndings(tab.format.lineEnding);
+    editor_.ReplaceAllText(made.text, tab.format.lineEnding);
     HidePackedFiles();
     RecordChanges();
     if (view && CanView(tab)) ToggleView();
@@ -1235,14 +1264,16 @@ void MainWindow::OpenAsMdp(const std::wstring& name, const convert::Converted& m
 void MainWindow::Import() {
     const auto path = PickImport(window_);
     if (!path) return;
-    const editor::ReadResult file = editor::ReadWholeFile(*path);
+    editor::ReadResult file = editor::ReadWholeFile(*path);
     if (!file.error.empty() || file.bytes.size() > kLargeFile) {
         Ask(L"Could not import " + *path + L"\n\n" + (file.error.empty() ? L"Files over 20 MB cannot be converted." : file.error), MB_OK | MB_ICONERROR);
         return;
     }
     const convert::Format format = FormatOf(*path).value_or(convert::Format::PlainText);
     // RTF states its own encoding; the rest is ordinary text.
-    OpenAsMdp(FileName(*path), convert::ToMdp(format == convert::Format::Rtf ? file.bytes : editor::Decode(file.bytes, std::nullopt).utf8, format), true);
+    const auto made = Meanwhile(window_, instance_, L"Converting " + FileName(*path) + L"...", [bytes = std::move(file.bytes), format] { return convert::ToMdp(format == convert::Format::Rtf ? bytes : editor::Decode(bytes, std::nullopt).utf8, format); });
+    if (!made) return;
+    OpenAsMdp(FileName(*path), *made, true);
     Current().folder = std::filesystem::path(*path).parent_path().wstring();
     if (Current().viewing) ShowActiveView(); // Now it can find the pictures beside the file.
 }
@@ -1252,12 +1283,11 @@ void MainWindow::Export() {
     if (tab.loading || tab.large) return;
     const auto target = PickExport(window_, tab.name);
     if (!target) return;
-    std::vector<std::string> simplified;
-    const std::string source = AsMdp(tab, &simplified);
-    const convert::Converted result = convert::FromMdp(source, target->format);
-    simplified.insert(simplified.end(), result.simplified.begin(), result.simplified.end());
-    if (!simplified.empty()) {
-        if (Ask(FormatName(target->format) + L" cannot hold everything in this document:\n" + AsList(simplified) + L"\n\nExport it anyway? The document itself is not changed.",
+    const auto made = Meanwhile(window_, instance_, L"Converting " + tab.name + L" to " + FormatName(target->format) + L"...", [work = AsMdp(tab), to = target->format] { return Written(work(), to); });
+    if (!made) return;
+    const convert::Converted& result = *made;
+    if (!result.simplified.empty()) {
+        if (Ask(FormatName(target->format) + L" cannot hold everything in this document:\n" + AsList(result.simplified) + L"\n\nExport it anyway? The document itself is not changed.",
                 MB_OKCANCEL | MB_ICONWARNING) != IDOK) {
             return;
         }
@@ -1955,9 +1985,10 @@ void MainWindow::ExpandIntoMdp(bool view) {
     if (tab.loading || tab.large) return;
     const std::wstring folder = tab.path.empty() ? tab.folder : std::filesystem::path(tab.path).parent_path().wstring();
     const double position = tab.viewing ? tab.viewPosition : editor_.ScrollPosition();
-    convert::Converted made;
-    made.text = AsMdp(tab, &made.simplified);
-    OpenAsMdp(std::wstring(tab.name), made, view); // A copy of the name: the new tab may move this one.
+    const unsigned id = tab.id;
+    const auto made = Meanwhile(window_, instance_, L"Converting " + tab.name + L"...", AsMdp(tab));
+    if (!made || Current().id != id) return;
+    OpenAsMdp(std::wstring(tab.name), *made, view); // A copy of the name: the new tab may move this one.
     Current().folder = folder;
     if (!view) editor_.SetScrollPosition(position);
     else if (Current().viewing) ShowActiveView(); // Now it can find the pictures.
@@ -1974,12 +2005,14 @@ bool MainWindow::Mixes(const Tab& tab) const { return IsMarkdown(tab) && !HasVar
 
 bool MainWindow::HasVariant(const Tab& tab) const { return IsMarkdown(tab) && !tab.path.empty() && !tab.large && !PathMatchSpecW(tab.path.c_str(), L"*.mdp"); }
 
-std::string MainWindow::AsMdp(const Tab& tab, std::vector<std::string>* simplified) const {
+std::function<convert::Converted()> MainWindow::AsMdp(const Tab& tab) const {
+    if (InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab))) {
+        auto stated = WithVersion(tab);
+        return [text = stated ? std::move(*stated) : std::string(editor_.Text())] { return convert::Converted{text, {}}; };
+    }
     std::string text(editor_.Text());
-    if (InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab))) return WithVersion(tab).value_or(std::move(text));
-    convert::Converted made = HasVariant(tab) ? convert::VariantToMdp(text, tab.variant) : convert::ToMdp(text, FormatOfTab(tab).value_or(convert::Format::PlainText));
-    if (simplified) *simplified = std::move(made.simplified);
-    return std::move(made.text);
+    if (HasVariant(tab)) return [text = std::move(text), variant = tab.variant] { return convert::VariantToMdp(text, variant); };
+    return [text = std::move(text), format = FormatOfTab(tab).value_or(convert::Format::PlainText)] { return convert::ToMdp(text, format); };
 }
 
 // When a file is loaded and each time it is shown rendered, so not while typing.
@@ -2082,6 +2115,8 @@ void MainWindow::ToggleView() {
 
 void MainWindow::ShowActiveView() {
     Tab& tab = Current();
+    ++viewJob_;
+    viewPending_ = false;
     // View mode is a safety gate: nothing may change the text behind it.
     editor_.SetReadOnly(tab.viewing || tab.loading || tab.inexact);
     UpdateDeck();
@@ -2092,6 +2127,42 @@ void MainWindow::ShowActiveView() {
         return;
     }
     if (findVisible_) ShowFindBar(false);
+    const bool html = LanguageOf(tab) == convert::Format::Html; // Shown as it is.
+    UpdateVariant();
+    if (html || InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab))) {
+        const std::optional<std::string> stated = WithVersion(tab);
+        ShowPage(stated ? std::string_view(*stated) : editor_.Text(), html);
+    } else if (editor_.Text().size() <= kQuickPage) {
+        ShowPage(AsMdp(tab)().text, false);
+    } else {
+        viewPending_ = true;
+        if (GetFocus() == editor_.Window()) SetFocus(window_);
+        web_.Hide();
+        HideEditor();
+        InBackground([work = AsMdp(tab), window = window_, job = viewJob_] {
+            std::unique_ptr<std::string> page;
+            try {
+                page = std::make_unique<std::string>(work().text);
+            } catch (const std::bad_alloc&) { // Said by sending nothing.
+            }
+            if (PostMessageW(window, kPageMadeMessage, job, reinterpret_cast<LPARAM>(page.get()))) (void)page.release();
+        });
+    }
+}
+
+// Away and painted over: the page is see-through, and once it is there Windows no longer
+// paints below it.
+void MainWindow::HideEditor() {
+    if (!IsWindowVisible(editor_.Window())) return;
+    RECT area;
+    GetWindowRect(editor_.Window(), &area);
+    MapWindowPoints(nullptr, window_, reinterpret_cast<POINT*>(&area), 2);
+    ShowWindow(editor_.Window(), SW_HIDE);
+    RedrawWindow(window_, &area, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+}
+
+void MainWindow::ShowPage(std::string_view text, bool html) {
+    const Tab& tab = Current();
     WebView::Events events;
     events.failed = [this] {
         webFailed_ = true;
@@ -2110,25 +2181,13 @@ void MainWindow::ShowActiveView() {
     events.shortcut = [this](UINT key) { return HandleShortcut(key); };
     events.alt = [this](bool down) { HoldAlt(down); };
     const std::wstring folder = tab.path.empty() ? tab.folder : std::filesystem::path(tab.path).parent_path().wstring();
-    const bool html = LanguageOf(tab) == convert::Format::Html; // Shown as it is.
-    UpdateVariant();
-    const bool asItIs = html || InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab));
-    const std::optional<std::string> stated = WithVersion(tab);
-    const std::string converted = asItIs ? stated.value_or(std::string()) : AsMdp(tab);
-    // Away and painted over first: the page is see-through, and once it is there
-    // Windows no longer paints below it.
-    if (IsWindowVisible(editor_.Window())) {
-        RECT area;
-        GetWindowRect(editor_.Window(), &area);
-        MapWindowPoints(nullptr, window_, reinterpret_cast<POINT*>(&area), 2);
-        ShowWindow(editor_.Window(), SW_HIDE);
-        RedrawWindow(window_, &area, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
-    }
-    web_.Show(window_, std::move(events), asItIs && !stated ? editor_.Text() : converted, folder, tab.viewPosition, html, settings_.pictures);
+    HideEditor();
+    web_.Show(window_, std::move(events), text, folder, tab.viewPosition, html, settings_.pictures);
 }
 
 void MainWindow::FocusActiveView() {
-    if (Current().viewing) web_.Focus();
+    if (viewPending_) SetFocus(window_); // The page takes it when it is there.
+    else if (Current().viewing) web_.Focus();
     else SetFocus(editor_.Window());
 }
 
@@ -2547,7 +2606,7 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
     case SCN_MODIFIED:
         editor_.NoteChange(reinterpret_cast<const SCNotification&>(header));
         NoteForAi(reinterpret_cast<const SCNotification&>(header));
-        if (reinterpret_cast<const SCNotification&>(header).modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) SetTimer(window_, kMixedTimer, kMixedDelayMs, nullptr);
+        if (reinterpret_cast<const SCNotification&>(header).modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) MixedOutdated(), SetTimer(window_, kMixedTimer, kMixedDelayMs, nullptr);
         if (reinterpret_cast<const SCNotification&>(header).linesAdded != 0) editor_.UpdateLineNumberWidth();
         break;
     default: break;

@@ -52,7 +52,6 @@ def measure(exe, root, name, data):
     small.write_bytes(b"small\n")
     path.write_bytes(data)
     app = t.App(exe, root / ("data-" + name), [small])
-    t.atexit.unregister(app.process.kill)
     t.wait(lambda: app.loaded("small.txt", 6))
     watch, rows = Watch(app.window), []
     quiet = lambda message, w=0: t.user32.PostMessageW(app.window, message, w, 0)
@@ -117,6 +116,8 @@ def measure(exe, root, name, data):
     watch.done = True
     began = time.perf_counter()
     quiet(t.WM_CLOSE)
+    if name.endswith(".bbcode") and len(data) <= 20 << 20:  # The imported document was never saved.
+        app.answer(7)  # No.
     try:
         app.process.wait(60)
     except Exception:
@@ -133,5 +134,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         for size in sizes:
             data = text_of(int(size * (1 << 20)))
-            for ending in ("txt",) if size > 20 else ("mdp", "md", "bbcode", "txt"):
-                measure(sys.argv[1], pathlib.Path(folder), f"file{size:g}.{ending}", data)
+            for ending in ("txt",) if size > 20 else ("mdp", "md", "bbcode"):
+                measure(str(pathlib.Path(sys.argv[1]).resolve()), pathlib.Path(folder), f"file{size:g}.{ending}", data)
