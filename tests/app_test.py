@@ -1930,6 +1930,8 @@ def main():
         walkthrough(exe, root)
 
         app = App(exe, data, [root / "missing.txt"])
+        wait(lambda: app.find("#32770"))
+        user32.PostMessageW(app.window, WM_CLOSE, 0, 0)  # Another program may ask for this under a question. It used to crash.
         app.answer(IDCANCEL)
         check("missing file is reported", app.process.poll() is None)
         app.command(NEW)

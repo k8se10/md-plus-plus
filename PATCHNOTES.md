@@ -102,6 +102,7 @@
 
 **Fixed**
 - **No more freezes on odd files.** A long line full of marks that are never closed could stop MD++ for many seconds: mixed languages (`[b][`, `'''\`, `"a":/b`), Textile's `%{`, wiki and BBCode links, and other Markdowns (`{+`, `>!`, `](`; 15 seconds for 1 MB, now under half a second). Results are the same as before on 350,000 random documents, except for the fix below.
+- MD++ crashed if another program closed it while one of its questions was open. It now stays until you have answered.
 - Several BBCode blocks after each other on one line stay blocks. From the fifth on, they turned into a code block.
 - Saving an `.mdp` that holds nothing but a line such as `#!/bin/sh`, without a line break, glued the version to that line, and it could not be read back.
 - **Text added after the packed files no longer breaks them.** It is part of the document now, and MD++ puts the packed files last again when it next writes them. Git conflict marks, a file packed twice and a cut-off record no longer cost the other files either.

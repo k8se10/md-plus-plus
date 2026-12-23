@@ -646,6 +646,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         FinishLoading(std::unique_ptr<Loaded>(reinterpret_cast<Loaded*>(l)));
         return 0;
     case WM_CLOSE:
+        if (!IsWindowEnabled(window_)) return 0; // A question is open, and whoever asked it goes on afterwards.
         RecordChanges();
         tour_.Stop();
         SaveSession(true);
