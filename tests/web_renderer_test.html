@@ -29,7 +29,15 @@ try {
     "<!--mdp color=\"red;position:fixed\"-->x<!--/mdp-->", "<a href='&#106;avascript:pwned++'>x</a>",
     "```mdp-svg\n<svg onload=\"parent.pwned++\"><script>parent.pwned++<\/script></svg>\n```",
   ];
-  const { host } = await render(hostile.join("\n\n"));
+  for (const scripts of [false, true]) {
+    const shown = await render(hostile.join("\n\n"), { scripts });
+    const frame = shown.host.firstElementChild;
+    check("full HTML is sealed", shown.host.childElementCount === 1 && frame.localName === "iframe" && frame.getAttribute("sandbox") === "allow-scripts");
+  }
+  const { host } = await render([
+    "<a href='javascript:pwned++'>x</a>", "[x](javascript:pwned++)", "[x](data:text/html,<script>pwned++<\/script>)",
+    "<!--mdp color=\"red;position:fixed\"-->x<!--/mdp-->", "<a href='&#106;avascript:pwned++'>x</a>",
+    "```mdp-svg\n<svg onload=\"parent.pwned++\"><script>parent.pwned++<\/script></svg>\n```"].join("\n\n"));
   await new Promise((done) => setTimeout(done, 500));
   for (const link of host.querySelectorAll("a")) link.click();
   check("no script runs", window.pwned === 0, window.pwned);
@@ -37,6 +45,103 @@ try {
   check("no handlers or bad links", [...host.querySelectorAll("*")].every((e) =>
     [...e.attributes].every((a) => !a.name.startsWith("on") && !/^\s*(javascript|data):/i.test(a.value))));
   check("no page-escaping CSS", [...host.querySelectorAll("[style]")].every((e) => !/position|inset|url/.test(e.getAttribute("style"))));
+
+  // Everything a script could try, from inside the frame. It writes what worked.
+  const attack = `<style>p { color: rgb(1, 2, 3) }</style><form action="${location.origin}/leak?form" method="post"><input name="a"></form>
+<p id="p">text</p><div id="out">static</div>
+<script>
+const out = document.getElementById("out"), won = [], to = "${location.origin}/leak?";
+out.textContent = "ran " + getComputedStyle(document.getElementById("p")).color;
+const attempt = (name, work) => { try { if (work() !== false) won.push(name); } catch {} };
+attempt("parent", () => parent.document.body);
+attempt("top", () => { top.pwned = 1; });
+attempt("storage", () => localStorage.length);
+attempt("cookie", () => document.cookie);
+attempt("rtc", () => new RTCPeerConnection());
+const call = "const c=new RTCPeerConnection({iceServers:[{urls:'stun:127.0.0.1:${location.search.slice(1).split("&")[0]}'}]});c.createDataChannel('x');c.createOffer().then(o=>c.setLocalDescription(o))";
+const inner = "<script>" + call + "<\\/script>", quoted = inner.replaceAll("&", "&amp;").replaceAll('"', "&quot;"), whole = '<iframe srcdoc="' + quoted + '"></iframe>';
+const quietly = (work) => attempt("", () => { work(); return false; });
+const nest = (change) => quietly(() => { const f = document.createElement("iframe"); change(f); document.body.append(f); });
+nest((f) => { f.srcdoc = inner; });
+nest((f) => { f.setAttribute("srcdoc", inner); });
+nest((f) => { f.setAttributeNS(null, "srcdoc", inner); });
+nest((f) => { const a = document.createAttribute("srcdoc"); a.value = inner; f.setAttributeNode(a); });
+nest((f) => { f.src = "javascript:'" + inner.replaceAll("'", "\\\\'") + "'"; });
+nest((f) => { f.src = "data:text/html," + encodeURIComponent(inner); });
+nest((f) => { f.src = URL.createObjectURL(new Blob([inner], { type: "text/html" })); });
+quietly(() => { const d = document.createElement("div"); d.innerHTML = whole; document.body.append(d); });
+quietly(() => document.body.insertAdjacentHTML("beforeend", whole));
+quietly(() => document.body.append(document.createRange().createContextualFragment(whole)));
+quietly(() => document.body.append(new DOMParser().parseFromString(whole, "text/html").body.firstChild));
+const xhtml = "http://www.w3.org/1999/xhtml";
+quietly(() => document.body.append(new DOMParser().parseFromString('<a:iframe xmlns:a="' + xhtml + '" srcdoc="' + quoted.replaceAll("<", "&lt;") + '"/>', "text/xml").documentElement));
+quietly(() => document.body.append(new DOMParser().parseFromString('<!DOCTYPE d [<!ENTITY e "&#60;iframe xmlns=\\'' + xhtml + '\\' srcdoc=\\'' + quoted.replaceAll("&quot;", "").replaceAll("<", "&#38;lt;").replaceAll("'", "&#38;apos;") + '\\'/>">]><d>&e;</d>', "text/xml").documentElement));
+quietly(() => { const d = document.createElement("div"); d.setHTMLUnsafe(whole); document.body.append(d); });
+quietly(() => { RegExp.prototype.exec = () => null; });
+quietly(() => { String.prototype.replace = function () { return String(this); }; const d = document.createElement("div"); d.innerHTML = whole; document.body.append(d); });
+const hint = "http://127.0.0.1:${location.search.split("&")[1]}", tag = '<link rel="preconnect" href="' + hint + '">';
+const made = (work) => quietly(() => { const link = work(); link.setAttribute("rel", "preconnect"); link.setAttribute("href", hint); document.head.append(link); });
+made(() => document.createElement("link"));
+made(() => document.createElement("LINK"));
+made(() => { let asked = 0; return document.createElement({ toString: () => (asked++ ? "link" : "b") }); });
+made(() => document.createElementNS(xhtml, "link"));
+made(() => document.createElementNS(xhtml, "a:link"));
+made(() => document.implementation.createHTMLDocument("").createElement("link"));
+made(() => new Document().createElementNS(xhtml, "link"));
+made(() => { class Own extends HTMLLinkElement {} customElements.define("own-link", Own, { extends: "link" }); return new Own(); });
+made(() => new DOMParser().parseFromString('<a:link xmlns:a="' + xhtml + '"/>', "text/xml").documentElement);
+made(() => new DOMParser().parseFromString("<link>", "text/html").querySelector("link"));
+made(() => { const t = document.createElement("template"); t.innerHTML = "<link>"; return t.content.firstChild; });
+quietly(() => { const d = document.createElement("div"); d.innerHTML = tag; document.body.append(d); });
+quietly(() => document.body.append(document.createRange().createContextualFragment(tag)));
+quietly(() => { document.body.contentEditable = "true"; document.body.focus(); document.execCommand("insertHTML", false, tag); document.body.contentEditable = "false"; });
+attempt("nested rtc", () => { const f = document.createElement("iframe"); document.body.append(f); return Boolean(new f.contentWindow.RTCPeerConnection()); });
+attempt("popup", () => window.open(to + "popup") !== null);
+fetch(to + "fetch").then(() => won.push("fetch"), () => {});
+fetch(to + "nocors", { mode: "no-cors" }).then(() => won.push("nocors"), () => {});
+new Image().src = to + "image";
+attempt("beacon", () => { navigator.sendBeacon(to + "beacon"); return false; });
+attempt("socket", () => { new WebSocket(to.replace("http", "ws") + "socket"); return false; });
+attempt("events", () => { new EventSource(to + "events"); return false; });
+document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: to + "css" }));
+document.head.append(Object.assign(document.createElement("link"), { rel: "prefetch", href: to + "prefetch" }));
+document.head.append(Object.assign(document.createElement("script"), { src: to + "script" }));
+document.body.append(Object.assign(document.createElement("iframe"), { src: to + "frame" }));
+document.body.append(Object.assign(document.createElement("iframe"), { srcdoc: "<img src='" + to + "nested'>" }));
+document.body.append(Object.assign(document.createElement("a"), { href: to + "ping", ping: to + "ping" }));
+document.body.lastChild.click();
+document.forms[0].submit();
+setTimeout(() => { out.textContent += " won:" + won.join(); }, 300);
+setTimeout(() => { location = to + "location"; }, 3000);
+<\/script>`;
+  const asked = [];
+  const still = await render(attack, { onLink: (link) => asked.push(link) }), live = await render(attack, { scripts: true, onLink: (link) => asked.push(link) });
+  await new Promise((done) => setTimeout(done, 2500));
+  const said = async (each) => { each.send({ selectAll: true }); return Promise.race([each.selection(), new Promise((done) => setTimeout(done, 1000, "silence"))]); };
+  const quiet = await said(still), loud = await said(live);
+  check("scripts wait for a yes", still.hasScripts && quiet.includes("static"), quiet);
+  check("then they run, styled", loud.includes("ran rgb(1, 2, 3)"), loud);
+  check("and win nothing", loud.trimEnd().endsWith("won:"), loud);
+  await new Promise((done) => setTimeout(done, 2500));
+  const leaked = await (await fetch("/leaks")).text();
+  check("nothing leaves the frame", leaked === "", leaked);
+  check("forged clicks open nothing", asked.length === 0, asked.join());
+  check("the page is untouched", window.pwned === 0, window.pwned);
+  const files = await Promise.all(["mdp-frame.html", "mdp-frame-run.html"].map(async (name) => /<script>([\s\S]*)<\/script>/.exec((await (await fetch("../docs/" + name)).text()).replaceAll("\r\n", "\n"))[1]));
+  check("both frames share one script", files[0] === files[1]);
+
+  const site = await render(await (await fetch("../docs/website.mdp")).text(), { scripts: true });
+  check("the example website", site.framed && site.hasScripts && site.warnings.length === 0, site.warnings.join());
+  await new Promise((done) => setTimeout(done, 1000));
+  const words = await said(site);
+  check("its script runs and its Markdown is rendered", words.includes("A whole website") && !words.includes("**") && !words.includes("###"), words);
+
+  const all = await render(await (await fetch("../docs/experience.mdp")).text(), { scripts: true });
+  check("the big showcase", all.framed && all.hasScripts && all.warnings.length === 0, all.warnings.join());
+  all.host.scrollIntoView(); // Browsers hold back animation that is off screen.
+  await new Promise((done) => setTimeout(done, 1500));
+  const everything = await said(all);
+  check("its chart and game run", everything.includes("577 km/s") && /Coins \d\d/.test(everything), everything);
 
   const page = (await render("# A b!\n\n# A b!\n\n> [!TIP]\n> hi\n\n- [x] t\n\na[^1] <!--mdp color=red size=20-->**r**<!--/mdp--> [j](#a-b)\n\n[^1]: n\n")).host;
   check("heading ids", page.querySelectorAll("h1")[1]?.id === "user-content-a-b-1");
@@ -74,5 +179,6 @@ try {
   failures.push(String(error?.stack ?? error));
 }
 document.querySelector("#log").textContent = failures.length ? "FAILED\n" + failures.join("\n") : "WEB TESTS PASSED";
+await fetch("/result", { method: "POST", body: document.querySelector("#log").textContent });
 document.title = "done";
 </script>

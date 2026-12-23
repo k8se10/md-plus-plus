@@ -203,6 +203,28 @@ bool IsSafePath(std::string_view path) {
     return true;
 }
 
+std::string WriteDataBlock(const std::vector<Attachment>& attachments) {
+    if (attachments.empty()) return {};
+    constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    constexpr std::size_t kBytesPerLine = 57;
+    std::string out = std::string(kHeader) + std::string(kSupportedVersion) + "\n";
+    for (const Attachment& file : attachments) {
+        out += "file path=\"" + file.path + "\" size=" + std::to_string(file.bytes.size()) +
+               " sha256=" + Sha256Hex(file.bytes) + " encoding=base64\n";
+        for (std::size_t i = 0; i < file.bytes.size(); i += 3) {
+            const std::size_t have = std::min<std::size_t>(3, file.bytes.size() - i);
+            unsigned bits = 0;
+            for (std::size_t j = 0; j < 3; ++j) {
+                bits = bits << 8 | (j < have ? static_cast<unsigned char>(file.bytes[i + j]) : 0u);
+            }
+            for (std::size_t j = 0; j < 4; ++j) out += j <= have ? kDigits[bits >> (18 - 6 * j) & 63] : '=';
+            if ((i + 3) % kBytesPerLine == 0 || i + 3 >= file.bytes.size()) out += '\n';
+        }
+        out += "end\n";
+    }
+    return out + "-->\n";
+}
+
 SplitDocument SplitDataBlock(std::string_view source) {
     SplitDocument result;
     result.body = source;

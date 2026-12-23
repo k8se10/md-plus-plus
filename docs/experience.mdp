@@ -1,0 +1,667 @@
+<!--mdp-type mixed-->
+<style>
+:root { color-scheme: dark; --x-ink: #e8f0fb; --x-soft: #a9bad3; --x-glass: rgb(148 190 255 / .09); --x-edge: rgb(170 205 255 / .22); --x-blue: #4aa8ff; --x-cyan: #3fd8e6; }
+body { background: radial-gradient(60rem 40rem at 85% -5%, #0b4f9c88, transparent), radial-gradient(50rem 40rem at 0% 45%, #0a5f7a66, transparent), #050b18; background-repeat: no-repeat; background-attachment: fixed; color: var(--x-ink); }
+main { max-width: 1040px; margin: 0 auto; padding: 20px 28px 80px; }
+main a { color: var(--x-blue); }
+main section { margin-top: 84px; }
+main h2 { border: 0 !important; font-size: 32px !important; margin: 0 0 6px !important; }
+main h2 + p { color: var(--x-soft); font-size: 17px; margin-top: 0; }
+main table { display: table; width: 100%; } main tr, main th, main td { background: transparent !important; border-color: var(--x-edge) !important; }
+main pre { background: #081225 !important; border: 1px solid var(--x-edge); }
+.glass { background: linear-gradient(160deg, rgb(255 255 255 / .11), var(--x-glass) 35%, rgb(255 255 255 / .03)); border: 1px solid var(--x-edge); border-radius: 20px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 18px 50px rgb(0 0 0 / .35); }
+.go { position: sticky; top: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 18px 0; padding: 7px; background: #0b1930ee; }
+.go a { padding: 6px 13px; border-radius: 12px; color: var(--x-ink); text-decoration: none; font-size: 14px; }
+.go a:hover, .go a:focus-visible { background: rgb(74 168 255 / .25); }
+.hero { position: relative; overflow: hidden; margin-top: 22px; padding: 90px 40px; text-align: center; }
+.hero h1 { font-size: clamp(38px, 8vw, 84px); line-height: 1; border: 0; margin: 0 0 18px; letter-spacing: -.03em; background: linear-gradient(100deg, #fff 20%, #8fd0ff 45%, #3fd8e6 60%, #fff 85%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 9s linear infinite; }
+.hero p { font-size: 20px; color: var(--x-soft); max-width: 620px; margin: 0 auto !important; }
+.aurora { position: absolute; inset: -40%; filter: blur(60px); opacity: .5; z-index: -1; background: conic-gradient(from 0deg, transparent 0 20%, #0a6dff88, transparent 45% 60%, #1fd1c188, transparent 85%); animation: turn 40s linear infinite; }
+@keyframes shine { to { background-position: -220% 0; } }
+@keyframes turn { to { transform: rotate(1turn); } }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+.card { padding: 14px 22px 12px; } .same, .chart, details.card { margin: 16px 0 !important; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 12px; }
+.tabs input, .shop input.pick { position: absolute; opacity: 0; }
+.tabs label { padding: 7px 15px; border: 1px solid var(--x-edge); border-radius: 12px; cursor: pointer; }
+.tabs input:checked + label { background: var(--x-blue); color: #04142a; font-weight: 600; }
+.tabs input:focus-visible + label { outline: 2px solid #fff; outline-offset: 2px; }
+.lang { display: none; } .same { padding: 14px 24px; }
+main:has(#l1:checked) .l1, main:has(#l2:checked) .l2, main:has(#l3:checked) .l3, main:has(#l4:checked) .l4, main:has(#l5:checked) .l5, main:has(#l6:checked) .l6, main:has(#l7:checked) .l7 { display: block; }
+.shop { overflow: hidden; background: #fbf7f0; color: #33291d; border-radius: 16px; border: 1px solid var(--x-edge); }
+.shop .chrome { display: flex; align-items: center; gap: 7px; padding: 10px 14px; background: #e9e1d5; } .shop .chrome i { width: 11px; height: 11px; border-radius: 50%; background: #cbbfae; }
+.shop .chrome span { margin-left: 12px; padding: 3px 16px; border-radius: 99px; background: #fbf7f0; font-size: 13px; color: #6d5e4b; }
+.shop .top { display: grid; grid-template-columns: 1.1fr .9fr; align-items: center; padding: 40px; gap: 20px; }
+.shop h3 { font: 600 clamp(30px, 5vw, 50px)/1.05 Georgia, serif; margin: 0 0 14px; color: #33291d; } .shop p { color: #6d5e4b; }
+.shop .buy { display: inline-block; padding: 11px 22px; border: 0; border-radius: 99px; background: #a83e10; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.lamp { width: 100%; } .lamp .light { animation: day 8s ease-in-out infinite alternate; transform-origin: 150px 92px; } @keyframes day { from { opacity: .15; transform: rotate(-16deg); } to { opacity: .95; transform: rotate(16deg); } }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; padding: 0 40px; } .plans > div { padding: 16px 20px; border: 1px solid #ddd0bd; border-radius: 14px; background: #fff; } .plans b { font-size: 26px; }
+.plans .year { display: none; } .shop:has(#yearly:checked) .year { display: inline; } .shop:has(#yearly:checked) .month { display: none; }
+.shop .switch { display: inline-block; margin: 0 40px 16px; padding: 6px 14px; border: 1px solid #ddd0bd; border-radius: 99px; cursor: pointer; } .shop:has(#yearly:checked) .switch { background: #a83e10; color: #fff; }
+.shop .switch:has(+ *):focus-within { outline: 2px solid #a83e10; }
+.shop .more { padding: 26px 40px 36px; } .shop details { border-bottom: 1px solid #ddd0bd; padding: 10px 0; } .shop summary { cursor: pointer; font-weight: 600; }
+.shop form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; } .shop input[type=email] { flex: 1; min-width: 200px; padding: 10px 14px; border: 2px solid #ddd0bd; border-radius: 99px; background: #fff; color: #33291d; font: inherit; } .shop input:user-invalid { border-color: #c0261c; } .shop input:user-valid { border-color: #2c7a43; }
+.need { padding: 14px 20px; border-left: 3px solid var(--x-blue); } .on .need { display: none; } .live { display: none; } .on .live { display: block; }
+.game { padding: 14px; } .game canvas { display: block; width: 100%; border-radius: 12px; background: #071021; }
+.board { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 12px 8px 2px; font-variant-numeric: tabular-nums; } .board b { font-size: 20px; } .board .keys { margin-left: auto; }
+.board button { padding: 7px 14px; border: 1px solid var(--x-edge); border-radius: 10px; background: rgb(255 255 255 / .08); color: var(--x-ink); font: inherit; cursor: pointer; } .board button:hover { background: rgb(74 168 255 / .3); }
+.chart { position: relative; padding: 18px 20px 10px; } .chart svg { display: block; width: 100%; height: auto; overflow: visible; } .chart text { fill: var(--x-soft); font: 12px system-ui, sans-serif; }
+.tip { position: absolute; pointer-events: none; padding: 6px 10px; border-radius: 9px; background: #0b1930; border: 1px solid var(--x-edge); font-size: 13px; transform: translate(-50%, -125%); white-space: nowrap; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 16px 0; } .figures > div { padding: 14px 18px; } .figures b { display: block; font-size: 30px; } .figures span { color: var(--x-soft); }
+@media (max-width: 720px) { .shop .top { grid-template-columns: 1fr; padding: 26px; } .plans, .shop .more { padding-inline: 26px; } .hero { padding: 60px 22px; } }
+@media (prefers-reduced-motion: reduce) { .hero h1, .aurora, .lamp .light { animation: none; } }
+</style>
+
+<main>
+<div class="hero glass" id="start">
+<div class="aurora"></div>
+
+# One document. Everything.
+
+A page, a website, a game that plays itself, moving drawings, data and the files behind it. You are reading one plain text file.
+
+</div>
+
+<nav class="go glass" aria-label="Sections"><a href="#words">Words</a><a href="#languages">Languages</a><a href="#motion">Motion</a><a href="#website">Website</a><a href="#arcade">Arcade</a><a href="#observatory">Observatory</a><a href="#working">Working files</a></nav>
+
+<section id="words">
+
+## It starts as writing
+
+Everything in these two boxes is Markdown with a little colour. Any Markdown tool can still read it.
+
+<div class="row">
+<div class="glass card">
+
+### A field note
+
+The light arrived at <!--mdp color=#3fd8e6-->**04:12**<!--/mdp-->, first <!--mdp color=#7ee0a1-->green<!--/mdp-->, then <!--mdp color=#c9a2ff-->violet<!--/mdp-->, then <!--mdp font=Georgia size=24-->*everything at once*<!--/mdp-->.
+
+Nobody spoke. ~~We took notes.~~ We forgot to take notes.[^1]
+
+> [!TIP]
+> Styles nest: <!--mdp background=#0d3b66-->a marked line with <!--mdp color=#ffd479-->one gold word<!--/mdp--> inside<!--/mdp-->.
+
+</div>
+<div class="glass card">
+
+### Packing list
+
+- [x] Camera and two lenses
+- [x] Flask, H<sub>2</sub>O at 90 °C
+- [ ] Gloves that still work at -20 °C
+
+| Night | Sky | Worth it |
+| :--- | :---: | ---: |
+| Monday | Cloud | 2/10 |
+| Tuesday | Clear | 9/10 |
+| Wednesday | **Aurora** | 11/10 |
+
+</div>
+</div>
+
+[^1]: This is a real footnote. Its number and the link back are made for you.
+
+</section>
+
+<section id="languages">
+
+## Seven languages, one result
+
+Pick a language. MD++ reads and writes all of them, with MDP in the middle.
+
+<div class="tabs">
+<input type="radio" name="lang" id="l1" checked><label for="l1">MDP</label>
+<input type="radio" name="lang" id="l2"><label for="l2">BBCode</label>
+<input type="radio" name="lang" id="l3"><label for="l3">HTML</label>
+<input type="radio" name="lang" id="l4"><label for="l4">Textile</label>
+<input type="radio" name="lang" id="l5"><label for="l5">MediaWiki</label>
+<input type="radio" name="lang" id="l6"><label for="l6">reStructuredText</label>
+<input type="radio" name="lang" id="l7"><label for="l7">RTF</label>
+</div>
+
+<div class="lang l1">
+
+```markdown
+### The *northern* lights
+
+They are **not** rare, only <!--mdp color=#7ee0a1-->shy<!--/mdp-->. To see them you need:
+
+- a dark sky
+- [a forecast](https://example.com/forecast)
+- patience
+```
+
+</div>
+
+<div class="lang l2">
+
+```bbcode
+[size=4][b]The [i]northern[/i] lights[/b][/size]
+
+They are [b]not[/b] rare, only [color=#7ee0a1]shy[/color]. To see them you need:
+
+[list]
+[*]a dark sky
+[*][url=https://example.com/forecast]a forecast[/url]
+[*]patience
+[/list]
+```
+
+</div>
+
+<div class="lang l3">
+
+```html
+<!doctype html>
+<html>
+<head><meta charset="utf-8"></head>
+<body><h3>The <em>northern</em> lights</h3>
+<p>They are <strong>not</strong> rare, only <span style="color:#7ee0a1;">shy</span>. To see them you need:</p>
+<ul>
+<li>a dark sky</li>
+<li><a href="https://example.com/forecast">a forecast</a></li>
+<li>patience</li>
+</ul>
+</body>
+</html>
+```
+
+</div>
+
+<div class="lang l4">
+
+```textile
+h3. The _northern_ lights
+
+They are *not* rare, only %{color:#7ee0a1;}shy%. To see them you need:
+
+* a dark sky
+* "a forecast":https://example.com/forecast
+* patience
+```
+
+</div>
+
+<div class="lang l5">
+
+```mediawiki
+=== The ''northern'' lights ===
+
+They are '''not''' rare, only <span style="color:#7ee0a1;">shy</span>. To see them you need:
+
+* a dark sky
+* [https://example.com/forecast a forecast]
+* patience
+```
+
+</div>
+
+<div class="lang l6">
+
+```rst
+The *northern* lights
+~~~~~~~~~~~~~~~~~~~~~
+
+They are **not** rare, only shy. To see them you need:
+
+- a dark sky
+- `a forecast <https://example.com/forecast>`__
+- patience
+```
+
+</div>
+
+<div class="lang l7">
+
+```rtf
+{\rtf1\ansi\ansicpg1252\uc1\deff0{\fonttbl{\f0 Segoe UI;}{\f1 Consolas;}}{\colortbl;\red126\green224\blue161;}\fs22
+\pard\sa160\keepn {\b\fs28 The {\i northern} lights}\par
+\pard\sa160 They are {\b not} rare, only {\cf1 shy}. To see them you need:\par
+\pard\sa160\li360\fi-360 \bullet\tab a dark sky\par
+\pard\sa160\li360\fi-360 \bullet\tab {\field{\*\fldinst HYPERLINK "https://example.com/forecast"}{\fldrslt a forecast}}\par
+\pard\sa160\li360\fi-360 \bullet\tab patience\par
+}
+```
+
+</div>
+
+<div class="glass same">
+
+### The *northern* lights
+
+They are **not** rare, only <!--mdp color=#7ee0a1-->shy<!--/mdp-->. To see them you need:
+
+- a dark sky
+- [a forecast](https://example.com/forecast)
+- patience
+
+</div>
+
+These are MD++'s own conversions of the text above. reStructuredText has no colours, and BBCode and RTF have no headings, only large bold text. MD++ lists what a language cannot hold before it saves.
+
+</section>
+
+<section id="motion">
+
+## Drawings that move
+
+A small solar system, written as text in the document. No video, no image file, sharp at any size.
+
+```mdp-svg name=orbits alt="Planets circling a sun, with a comet passing" width=100%
+<svg viewBox="0 0 960 420" font-family="Segoe UI, system-ui, sans-serif">
+<defs>
+<radialGradient id="sun"><stop offset="0" stop-color="#fff7d6"/><stop offset=".45" stop-color="#ffc552"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient>
+<linearGradient id="tail"><stop offset="0" stop-color="#bfe9ff" stop-opacity="0"/><stop offset="1" stop-color="#e8f8ff"/></linearGradient>
+</defs>
+<rect width="960" height="420" rx="20" fill="#060d1d"/>
+<g fill="#cfe3ff"><circle cx="647" cy="140" r="1" opacity="0.8"/><circle cx="871" cy="388" r="0.6" opacity="0.5"/><circle cx="804" cy="137" r="0.6" opacity="0.3"/><circle cx="125" cy="200" r="1.4" opacity="0.3"/><circle cx="399" cy="288" r="0.6" opacity="0.8"/><circle cx="265" cy="16" r="0.8" opacity="0.5"/><circle cx="296" cy="103" r="1.4" opacity="0.3"/><circle cx="790" cy="46" r="0.8" opacity="0.8"/><circle cx="642" cy="237" r="0.8" opacity="0.3"/><circle cx="11" cy="12" r="0.8" opacity="0.3"/><circle cx="179" cy="95" r="1" opacity="0.5"/><circle cx="213" cy="286" r="0.8" opacity="0.3"/><circle cx="717" cy="110" r="1.4" opacity="0.5"/><circle cx="32" cy="194" r="1.4" opacity="0.3"/><circle cx="159" cy="145" r="0.6" opacity="0.5"/><circle cx="318" cy="318" r="0.6" opacity="0.8"/><circle cx="704" cy="372" r="1" opacity="0.3"/><circle cx="327" cy="191" r="1" opacity="0.5"/><circle cx="723" cy="171" r="0.8" opacity="0.5"/><circle cx="493" cy="370" r="0.8" opacity="0.3"/><circle cx="272" cy="21" r="1" opacity="0.5"/><circle cx="28" cy="291" r="1.4" opacity="0.5"/><circle cx="395" cy="306" r="0.6" opacity="0.5"/><circle cx="57" cy="372" r="0.8" opacity="0.8"/><circle cx="211" cy="70" r="0.8" opacity="0.5"/><circle cx="362" cy="272" r="1" opacity="0.8"/><circle cx="266" cy="407" r="1.4" opacity="0.3"/><circle cx="613" cy="393" r="1" opacity="0.5"/><circle cx="47" cy="231" r="0.6" opacity="0.3"/><circle cx="358" cy="272" r="1" opacity="0.3"/><circle cx="358" cy="151" r="0.6" opacity="0.5"/><circle cx="712" cy="172" r="1" opacity="0.3"/><circle cx="827" cy="50" r="0.8" opacity="0.8"/><circle cx="715" cy="168" r="1.4" opacity="0.3"/><circle cx="747" cy="34" r="0.6" opacity="0.8"/><circle cx="556" cy="217" r="0.6" opacity="0.3"/><circle cx="768" cy="314" r="1" opacity="0.5"/><circle cx="476" cy="343" r="1.4" opacity="0.3"/><circle cx="67" cy="336" r="0.6" opacity="0.5"/><circle cx="352" cy="116" r="0.8" opacity="0.8"/><circle cx="587" cy="77" r="1.4" opacity="0.3"/><circle cx="182" cy="232" r="1" opacity="0.3"/><circle cx="70" cy="225" r="1" opacity="0.3"/><circle cx="474" cy="327" r="0.8" opacity="0.8"/><circle cx="474" cy="259" r="1" opacity="0.5"/><circle cx="290" cy="159" r="1.4" opacity="0.5"/><circle cx="933" cy="85" r="0.6" opacity="0.5"/><circle cx="851" cy="282" r="0.8" opacity="0.8"/><circle cx="521" cy="183" r="0.8" opacity="0.3"/><circle cx="513" cy="149" r="1" opacity="0.3"/><circle cx="814" cy="406" r="1" opacity="0.8"/><circle cx="611" cy="349" r="0.6" opacity="0.5"/><circle cx="382" cy="296" r="1" opacity="0.5"/><circle cx="281" cy="404" r="1" opacity="0.5"/><circle cx="675" cy="101" r="0.6" opacity="0.5"/><circle cx="570" cy="406" r="1" opacity="0.5"/><circle cx="697" cy="150" r="1.4" opacity="0.5"/><circle cx="846" cy="266" r="1" opacity="0.5"/><circle cx="290" cy="339" r="1" opacity="0.8"/><circle cx="858" cy="219" r="1" opacity="0.3"/><circle cx="900" cy="362" r="1.4" opacity="0.5"/><circle cx="352" cy="275" r="0.8" opacity="0.8"/><circle cx="180" cy="111" r="1" opacity="0.5"/><circle cx="299" cy="364" r="0.6" opacity="0.8"/><circle cx="696" cy="383" r="1.4" opacity="0.3"/><circle cx="641" cy="409" r="1.4" opacity="0.5"/><circle cx="648" cy="293" r="1" opacity="0.8"/><circle cx="38" cy="110" r="0.8" opacity="0.8"/><circle cx="461" cy="329" r="0.8" opacity="0.3"/><circle cx="787" cy="361" r="0.8" opacity="0.8"/></g>
+<g fill="none" stroke="#4aa8ff" stroke-opacity=".28">
+<ellipse cx="480" cy="210" rx="110" ry="42"/><ellipse cx="480" cy="210" rx="200" ry="82"/><ellipse cx="480" cy="210" rx="310" ry="126"/><ellipse cx="480" cy="210" rx="420" ry="172"/>
+</g>
+<circle cx="480" cy="210" r="62" fill="url(#sun)"><animate attributeName="r" values="58;68;58" dur="5s" repeatCount="indefinite"/></circle>
+<circle r="7" fill="#e9b18a"><animateMotion dur="6s" repeatCount="indefinite" path="M590 210a110 42 0 1 1-220 0a110 42 0 1 1 220 0"/></circle>
+<g><circle r="12" fill="#4aa8ff"/><circle r="12" fill="#7ee0a1" fill-opacity=".45" cx="3" cy="-3"/><circle r="3" fill="#dfe8f5"><animateMotion dur="2.4s" repeatCount="indefinite" path="M22 0a22 9 0 1 1-44 0a22 9 0 1 1 44 0"/></circle><animateMotion dur="11s" begin="-3s" repeatCount="indefinite" path="M680 210a200 82 0 1 1-400 0a200 82 0 1 1 400 0"/></g>
+<circle r="10" fill="#ff7b5a"><animateMotion dur="18s" begin="-7s" repeatCount="indefinite" path="M790 210a310 126 0 1 1-620 0a310 126 0 1 1 620 0"/></circle>
+<g><ellipse rx="34" ry="9" fill="none" stroke="#e8d3a2" stroke-width="4" transform="rotate(-18)"/><circle r="18" fill="#d9b36c"/><path d="M-33 9A34 9 -18 0 0 33 -9" fill="none" stroke="#f4e3ba" stroke-width="4"/><animateMotion dur="30s" begin="-12s" repeatCount="indefinite" path="M900 210a420 172 0 1 1-840 0a420 172 0 1 1 840 0"/></g>
+<g><rect x="-110" y="-1.5" width="110" height="3" fill="url(#tail)"/><circle r="4" fill="#fff"/><animateMotion dur="9s" repeatCount="indefinite" rotate="auto" path="M-120 60C300 -40 700 120 1100 40"/></g>
+</svg>
+```
+
+</section>
+
+<section id="website">
+
+## A website inside the document
+
+Its own colours, layout, prices, questions and a form that checks what you type. No scripts are needed. The lamp is invented.
+
+<div class="shop">
+<div class="chrome"><i></i><i></i><i></i><span>dawnlamp.example</span></div>
+<div class="top">
+<div>
+<h3>Wake up with the sun, whenever you like.</h3>
+<p>Dawn turns with the day: low and warm in the morning, bright at noon, gone by night.</p>
+<a class="buy" href="#prices">See prices</a>
+</div>
+<svg class="lamp" viewBox="0 0 300 260" role="img" aria-label="A lamp whose light turns slowly">
+<path class="light" d="M150 92L40 250H260Z" fill="#ffd27a"/>
+<path d="M108 96Q150 34 192 96Z" fill="#c4501b"/><circle cx="150" cy="98" r="11" fill="#fff3d0"/><path d="M150 68V14" stroke="#33291d" stroke-width="5"/><path d="M118 14H182" stroke="#33291d" stroke-width="7" stroke-linecap="round"/>
+</svg>
+</div>
+<label class="switch" id="prices"><input type="checkbox" class="pick" id="yearly"> Pay yearly, save two months</label>
+<div class="plans">
+<div>Desk<br><b><span class="month">€9</span><span class="year">€90</span></b> <span class="month">a month</span><span class="year">a year</span><p>One lamp, one room.</p></div>
+<div>Home<br><b><span class="month">€19</span><span class="year">€190</span></b> <span class="month">a month</span><span class="year">a year</span><p>Four lamps that move together.</p></div>
+<div>Studio<br><b><span class="month">€49</span><span class="year">€490</span></b> <span class="month">a month</span><span class="year">a year</span><p>Twelve lamps and a plan for each day.</p></div>
+</div>
+<div class="more">
+<details><summary>Does it work when it is cloudy?</summary><p>It follows the clock, not the sky.</p></details>
+<details><summary>Can my cat turn it off?</summary><p>Yes. We could not prevent this.</p></details>
+<form onsubmit="return false"><input type="email" required placeholder="you@example.com" aria-label="Email address"><button class="buy">Tell me when it is ready</button></form>
+<small>Nothing is sent. This page has no way out.</small>
+</div>
+</div>
+
+</section>
+
+<section id="arcade">
+
+## A game that plays itself
+
+The computer earns coins, chooses where to build and what to improve, and holds out for as long as it can.
+
+<p class="need glass">The game needs scripts. Press <b>Run scripts</b> above the document. They run sealed off, with no way to your files or the internet.</p>
+<div class="game glass live">
+<canvas id="field" width="960" height="460" role="img" aria-label="A tower defence game playing itself"></canvas>
+<div class="board">
+<span>Wave <b id="wave">1</b></span><span>Score <b id="score">0</b></span><span>Coins <b id="coins">0</b></span><span>Lives <b id="lives">20</b></span><span>Best <b id="best">0</b></span>
+<span class="keys"><button id="pause" type="button">Pause</button> <button id="speed" type="button">Speed 1×</button> <button id="again" type="button">New game</button></span>
+</div>
+</div>
+
+</section>
+
+<section id="observatory">
+
+## Data, and the files behind it
+
+One night of solar wind. The numbers are invented for this page. The chart draws itself from the table below it, so changing a number in the text changes the line.
+
+<p class="need glass">With <b>Run scripts</b> on, a chart appears here. The table works either way.</p>
+<div class="live">
+<div class="figures"><div class="glass"><span>Fastest</span><b id="top"></b></div><div class="glass"><span>Average</span><b id="mean"></b></div><div class="glass"><span>Hours above 500 km/s</span><b id="above"></b></div></div>
+<div class="chart glass" id="chart"></div>
+</div>
+
+<details class="glass card"><summary>The numbers</summary>
+<div id="numbers">
+
+| Hour | Speed, km/s |
+| :--- | ---: |
+| 18:00 | 397 |
+| 19:00 | 406 |
+| 20:00 | 407 |
+| 21:00 | 385 |
+| 22:00 | 419 |
+| 23:00 | 417 |
+| 00:00 | 484 |
+| 01:00 | 518 |
+| 02:00 | 564 |
+| 03:00 | 577 |
+| 04:00 | 558 |
+| 05:00 | 524 |
+| 06:00 | 455 |
+| 07:00 | 421 |
+| 08:00 | 416 |
+| 09:00 | 403 |
+| 10:00 | 427 |
+| 11:00 | 491 |
+| 12:00 | 511 |
+| 13:00 | 487 |
+| 14:00 | 437 |
+| 15:00 | 403 |
+| 16:00 | 407 |
+| 17:00 | 392 |
+
+</div>
+</details>
+
+Two files travel inside this one, each checked against its SHA-256 when it is opened:
+
+<div class="row">
+<div class="glass card">
+
+**[solar-wind.csv](mdp:data/solar-wind.csv)**, the same numbers for a spreadsheet:
+
+```csv
+hour,speed_km_s
+18:00,397
+19:00,406
+20:00,407
+21:00,385
+22:00,419
+...
+```
+
+</div>
+<div class="glass card">
+
+**[star-map.svg](mdp:images/star-map.svg)**, shown here from inside the document:
+
+![Seven bright stars joined into a dipper, among many faint ones](mdp:images/star-map.svg)
+
+</div>
+</div>
+
+</section>
+
+<section id="working">
+
+## A document that is also the program
+
+An `.mdp` can be a working file in another language. This one is a real settings file: programs read the settings, people read the manual in its comments.
+
+```ini
+; <!--mdp-type config lang=ini-->
+; # Observatory
+;
+; Restart the dome after **any** change.
+
+[dome]
+opens=21:30
+; Close it above 50 km/h. <!--mdp color=red-->Really.<!--/mdp-->
+max_wind=50
+```
+
+The same works for Python, PowerShell, shell scripts, YAML, TOML, JavaScript, C++ and SQL.
+
+</section>
+
+<section>
+<div class="hero glass">
+<div class="aurora"></div>
+
+## That was one text file.
+
+Press `Ctrl+E` in MD++ and look: the writing, the shop, the planets and the game are all there to read and change.
+
+</div>
+</section>
+</main>
+
+<script>
+document.documentElement.classList.add("on");
+const $ = (id) => document.getElementById(id), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// The chart.
+{
+  const rows = [...$("numbers").querySelectorAll("tbody tr")].map((row) => [...row.cells].map((cell) => cell.textContent.trim())).map(([hour, speed]) => ({ hour, speed: Number(speed) }));
+  const W = 960, H = 300, left = 44, right = 14, top = 14, bottom = 30, low = 300, high = 700;
+  const x = (i) => left + (W - left - right) * i / (rows.length - 1), y = (v) => top + (H - top - bottom) * (high - v) / (high - low);
+  const points = rows.map((row, i) => x(i).toFixed(1) + " " + y(row.speed).toFixed(1));
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Solar wind speed by hour. The table has the numbers."><text x="' + left + '" y="4">km/s</text>';
+  for (let v = low; v <= high; v += 100) svg += '<path d="M' + left + " " + y(v) + "H" + (W - right) + '" stroke="#a9bad3" stroke-opacity=".16"/><text x="' + (left - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + "</text>";
+  rows.forEach((row, i) => { if (i % 3 === 0) svg += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + row.hour + "</text>"; });
+  svg += '<path d="M' + points.join("L") + "L" + x(rows.length - 1) + " " + y(low) + "L" + left + " " + y(low) + 'Z" fill="#4aa8ff" fill-opacity=".1"/><path d="M' + points.join("L") + '" fill="none" stroke="#4aa8ff" stroke-width="2" stroke-linejoin="round"/>';
+  svg += '<g id="mark" visibility="hidden"><path id="hair" stroke="#a9bad3" stroke-opacity=".6"/><circle id="dot" r="5" fill="#4aa8ff" stroke="#0a1528" stroke-width="2"/></g></svg><div class="tip" id="tip" hidden></div>';
+  $("chart").innerHTML = svg;
+  const drawing = $("chart").firstChild;
+  drawing.addEventListener("pointermove", (event) => {
+    const box = drawing.getBoundingClientRect(), i = Math.max(0, Math.min(rows.length - 1, Math.round(((event.clientX - box.left) / box.width * W - left) / (W - left - right) * (rows.length - 1))));
+    $("mark").setAttribute("visibility", "visible");
+    $("hair").setAttribute("d", "M" + x(i) + " " + top + "V" + y(low));
+    $("dot").setAttribute("cx", x(i)); $("dot").setAttribute("cy", y(rows[i].speed));
+    $("tip").hidden = false;
+    $("tip").textContent = rows[i].hour + "  " + rows[i].speed + " km/s";
+    $("tip").style.left = drawing.offsetLeft + x(i) / W * box.width + "px"; $("tip").style.top = drawing.offsetTop + y(rows[i].speed) / H * box.height + "px";
+  });
+  drawing.addEventListener("pointerleave", () => { $("mark").setAttribute("visibility", "hidden"); $("tip").hidden = true; });
+  const speeds = rows.map((row) => row.speed);
+  $("top").textContent = Math.max(...speeds) + " km/s";
+  $("mean").textContent = Math.round(speeds.reduce((a, b) => a + b, 0) / speeds.length) + " km/s";
+  $("above").textContent = speeds.filter((v) => v > 500).length;
+}
+
+// The game.
+{
+  const pen = $("field").getContext("2d"), W = 960, H = 460;
+  const road = [[-30, 90], [190, 90], [190, 330], [400, 330], [400, 130], [620, 130], [620, 370], [810, 370], [810, 170], [990, 170]];
+  const spots = [[110, 180], [270, 170], [270, 270], [110, 390], [320, 400], [480, 240], [330, 70], [510, 60], [540, 210], [700, 80], [700, 290], [540, 330], [720, 430], [890, 270], [890, 90], [740, 210]];
+  const kinds = {
+    dart: { price: 50, reach: 125, wait: .42, hurt: 9, colour: "#4aa8ff" },
+    frost: { price: 80, reach: 105, wait: .9, hurt: 5, colour: "#8ff0ff", slow: 1.6 },
+    blast: { price: 120, reach: 145, wait: 1.5, hurt: 26, colour: "#ffb454", area: 58 },
+  };
+  let game, best = 0, speed = 1, paused = calm;
+  const start = () => { game = { wave: 0, score: 0, coins: 170, lives: 20, foes: [], shots: [], sparks: [], towers: [], queue: [], rest: 1, think: 0, over: 0 }; };
+
+  function along(distance) {
+    for (let i = 1; i < road.length; i++) {
+      const [ax, ay] = road[i - 1], [bx, by] = road[i], length = Math.hypot(bx - ax, by - ay);
+      if (distance <= length) return [ax + (bx - ax) * distance / length, ay + (by - ay) * distance / length];
+      distance -= length;
+    }
+    return null;
+  }
+  // How much road each spot can see: that is what the computer goes by.
+  const view = (spot, reach) => { let seen = 0; for (let d = 0, at; (at = along(d)); d += 12) if (Math.hypot(at[0] - spot[0], at[1] - spot[1]) < reach) seen++; return seen; };
+
+  function think() {
+    const free = spots.filter((spot) => !game.towers.some((tower) => tower.spot === spot)), count = (kind) => game.towers.filter((tower) => tower.kind === kind).length;
+    const kind = count("dart") < 2 ? "dart" : count("frost") * 4 < game.towers.length ? "frost" : count("blast") * 3 < game.towers.length ? "blast" : "dart";
+    const weakest = [...game.towers].sort((a, b) => a.level - b.level || b.sees - a.sees)[0];
+    const better = weakest && 45 + weakest.level * 45;
+    if (free.length && (game.towers.length < 4 || Math.random() < .55 || !weakest || weakest.level > 4)) {
+      if (game.coins < kinds[kind].price) return;
+      const worth = (at) => view(at, kinds[kind].reach) + (960 - at[0]) / 160; // Early on the road is a little better.
+      const spot = free.sort((a, b) => worth(b) - worth(a))[0];
+      game.coins -= kinds[kind].price;
+      game.towers.push({ spot, kind, level: 1, ready: 0, turn: 0, sees: view(spot, kinds[kind].reach), born: 0 });
+    } else if (weakest && weakest.level < 6 && game.coins >= better) {
+      game.coins -= better; weakest.level++; weakest.born = 0;
+    }
+  }
+  function nextWave() {
+    game.wave++;
+    const boss = game.wave % 5 === 0, number = 7 + game.wave * 2;
+    for (let i = 0; i < number; i++) {
+      const fast = i % 4 === 3, health = (20 + 9 * game.wave ** 1.38) * (fast ? .6 : 1);
+      game.queue.push({ gap: fast ? .35 : .6, foe: { at: 0, health, full: health, pace: fast ? 105 : 62, size: fast ? 8 : 11, colour: fast ? "#ff8fb8" : "#c9a2ff", cold: 0, worth: 7 } });
+    }
+    if (boss) { const health = 260 * (game.wave / 5) ** 1.7; game.queue.push({ gap: 1.5, foe: { at: 0, health, full: health, pace: 40, size: 20, colour: "#ff6b5e", cold: 0, worth: 90, boss } }); }
+  }
+  function burst(x, y, colour, number) { for (let i = 0; i < number && game.sparks.length < 300; i++) { const way = Math.random() * 7, force = 30 + Math.random() * 120; game.sparks.push({ x, y, dx: Math.cos(way) * force, dy: Math.sin(way) * force, left: .5, colour }); } }
+
+  function step(time) {
+    if (game.over) { if ((game.over -= time) <= 0) start(); return; }
+    if ((game.think -= time) <= 0) { game.think = .5; think(); }
+    if (!game.queue.length && !game.foes.length && (game.rest -= time) <= 0) { nextWave(); game.rest = 2; }
+    if (game.queue.length && (game.queue[0].gap -= time) <= 0) game.foes.push(game.queue.shift().foe);
+    for (const foe of game.foes) {
+      foe.cold = Math.max(0, foe.cold - time);
+      foe.at += foe.pace * (foe.cold ? .5 : 1) * time;
+      foe.place = along(foe.at);
+      if (!foe.place) { foe.gone = true; game.lives -= foe.boss ? 5 : 1; }
+    }
+    game.foes = game.foes.filter((foe) => !foe.gone);
+    for (const tower of game.towers) {
+      const kind = kinds[tower.kind], [x, y] = tower.spot, reach = kind.reach + tower.level * 7;
+      tower.ready -= time; tower.born += time;
+      const foe = game.foes.filter((each) => Math.hypot(each.place[0] - x, each.place[1] - y) < reach).sort((a, b) => (tower.kind === "frost" ? a.cold - b.cold : 0) || b.at - a.at)[0];
+      if (!foe) continue;
+      tower.turn = Math.atan2(foe.place[1] - y, foe.place[0] - x);
+      if (tower.ready <= 0) { tower.ready = kind.wait; game.shots.push({ x: x + Math.cos(tower.turn) * 18, y: y + Math.sin(tower.turn) * 18, foe, kind, hurt: kind.hurt * (1 + (tower.level - 1) * .6) }); }
+    }
+    for (const shot of game.shots) {
+      const [tx, ty] = shot.foe.place ?? [shot.x, shot.y], far = Math.hypot(tx - shot.x, ty - shot.y), go = 460 * time;
+      if (far > go) { shot.x += (tx - shot.x) / far * go; shot.y += (ty - shot.y) / far * go; continue; }
+      shot.done = true;
+      const hit = shot.kind.area ? game.foes.filter((foe) => Math.hypot(foe.place[0] - tx, foe.place[1] - ty) < shot.kind.area) : [shot.foe];
+      if (shot.kind.area) burst(tx, ty, shot.kind.colour, 12);
+      for (const foe of hit) {
+        if (foe.health <= 0 || !foe.place) continue; // Beaten already, or got away.
+        foe.health -= shot.hurt;
+        if (shot.kind.slow) foe.cold = shot.kind.slow;
+        if (foe.health <= 0) { game.score += foe.worth * 10; game.coins += foe.worth; burst(...foe.place, foe.colour, foe.boss ? 60 : 9); }
+      }
+    }
+    game.shots = game.shots.filter((shot) => !shot.done);
+    game.foes = game.foes.filter((foe) => foe.health > 0);
+    for (const spark of game.sparks) { spark.x += spark.dx * time; spark.y += spark.dy * time; spark.left -= time; }
+    game.sparks = game.sparks.filter((spark) => spark.left > 0);
+    best = Math.max(best, game.score);
+    if (game.lives <= 0) { game.lives = 0; game.over = 3; }
+  }
+
+  const disc = (x, y, size, colour) => { pen.fillStyle = colour; pen.beginPath(); pen.arc(x, y, size, 0, 7); pen.fill(); };
+  function draw() {
+    pen.clearRect(0, 0, W, H);
+    pen.lineJoin = "round"; pen.lineCap = "round";
+    for (const [width, colour] of [[46, "#16304f"], [40, "#0d1f38"]]) { pen.lineWidth = width; pen.strokeStyle = colour; pen.beginPath(); road.forEach(([x, y]) => pen.lineTo(x, y)); pen.stroke(); }
+    pen.lineWidth = 2; pen.strokeStyle = "#27507f"; pen.setLineDash([4, 16]); pen.beginPath(); road.forEach(([x, y]) => pen.lineTo(x, y)); pen.stroke(); pen.setLineDash([]);
+    for (const [x, y] of spots) { pen.strokeStyle = "#1c3558"; pen.lineWidth = 1.5; pen.beginPath(); pen.roundRect(x - 18, y - 18, 36, 36, 9); pen.stroke(); }
+    for (const tower of game.towers) {
+      const kind = kinds[tower.kind], [x, y] = tower.spot, grow = Math.min(1, tower.born * 4);
+      if (tower.born < .7) { pen.globalAlpha = .7 - tower.born; pen.strokeStyle = kind.colour; pen.beginPath(); pen.arc(x, y, (kind.reach + tower.level * 7) * grow, 0, 7); pen.stroke(); pen.globalAlpha = 1; }
+      pen.fillStyle = "#1a3a62"; pen.beginPath(); pen.roundRect(x - 18, y - 18, 36, 36, 9); pen.fill();
+      pen.strokeStyle = kind.colour; pen.lineWidth = 7; pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x + Math.cos(tower.turn) * 19, y + Math.sin(tower.turn) * 19); pen.stroke();
+      disc(x, y, 9.5 * grow, kind.colour);
+      for (let i = 1; i < tower.level; i++) disc(x - 16 + i * 6.4, y + 24, 2, "#ffffff");
+    }
+    for (const foe of game.foes) {
+      const [x, y] = foe.place;
+      disc(x, y, foe.size, foe.cold ? "#8ff0ff" : foe.colour); disc(x - foe.size * .3, y - foe.size * .35, foe.size * .3, "#ffffff88");
+      if (foe.health < foe.full) { pen.fillStyle = "#000a"; pen.fillRect(x - 13, y - foe.size - 9, 26, 4); pen.fillStyle = "#7ee0a1"; pen.fillRect(x - 13, y - foe.size - 9, 26 * foe.health / foe.full, 4); }
+    }
+    for (const shot of game.shots) disc(shot.x, shot.y, shot.kind.area ? 5 : 3, shot.kind.colour);
+    for (const spark of game.sparks) { pen.globalAlpha = spark.left * 2; disc(spark.x, spark.y, 2.2, spark.colour); } pen.globalAlpha = 1;
+    if (game.over || paused) { pen.fillStyle = "#050b18aa"; pen.fillRect(0, 0, W, H); pen.fillStyle = "#e8f0fb"; pen.textAlign = "center"; pen.font = "600 34px system-ui, sans-serif"; pen.fillText(game.over ? "Wave " + game.wave + " was too much. Trying again." : "Paused", W / 2, H / 2); }
+    for (const name of ["score", "coins", "lives"]) $(name).textContent = game[name];
+    $("wave").textContent = Math.max(1, game.wave); $("best").textContent = best;
+  }
+  const label = () => { $("pause").textContent = paused ? "Play" : "Pause"; };
+  $("pause").onclick = () => { paused = !paused; label(); };
+  $("speed").onclick = () => { speed = speed === 4 ? 1 : speed * 2; $("speed").textContent = "Speed " + speed + "×"; };
+  $("again").onclick = start;
+  let before = 0;
+  const frame = (now) => {
+    const passed = Math.min(.05, (now - before) / 1000); before = now;
+    if (!paused) for (let i = 0; i < speed; i++) step(passed);
+    draw(); requestAnimationFrame(frame);
+  };
+  label(); start(); requestAnimationFrame(frame);
+}
+</script>
+
+<!--mdp-data 1
+file path="data/solar-wind.csv" size=256 sha256=f1370094e3c105159a040530783ad013a811f9d05883a8dcf20bd2abb18481fe encoding=base64
+aG91cixzcGVlZF9rbV9zCjE4OjAwLDM5NwoxOTowMCw0MDYKMjA6MDAsNDA3CjIxOjAwLDM4NQoy
+MjowMCw0MTkKMjM6MDAsNDE3CjAwOjAwLDQ4NAowMTowMCw1MTgKMDI6MDAsNTY0CjAzOjAwLDU3
+NwowNDowMCw1NTgKMDU6MDAsNTI0CjA2OjAwLDQ1NQowNzowMCw0MjEKMDg6MDAsNDE2CjA5OjAw
+LDQwMwoxMDowMCw0MjcKMTE6MDAsNDkxCjEyOjAwLDUxMQoxMzowMCw0ODcKMTQ6MDAsNDM3CjE1
+OjAwLDQwMwoxNjowMCw0MDcKMTc6MDAsMzkyCg==
+end
+file path="images/star-map.svg" size=3371 sha256=98648d059cee33413a57758352876499d995089acc67dceb527265b5948e37d0 encoding=base64
+PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MDAg
+MjIwIj48cmVjdCB3aWR0aD0iNTAwIiBoZWlnaHQ9IjIyMCIgcng9IjEyIiBmaWxsPSIjMDcxMDIx
+Ii8+PGcgZmlsbD0iI2NmZTNmZiI+PGNpcmNsZSBjeD0iMTYyIiBjeT0iMzIiIHI9IjEiIG9wYWNp
+dHk9IjAuNyIvPjxjaXJjbGUgY3g9IjI3MCIgY3k9Ijk0IiByPSIxLjMiIG9wYWNpdHk9IjAuNSIv
+PjxjaXJjbGUgY3g9IjE4OCIgY3k9IjQxIiByPSIxIiBvcGFjaXR5PSIwLjUiLz48Y2lyY2xlIGN4
+PSI0MjQiIGN5PSIxNTIiIHI9IjEuMyIgb3BhY2l0eT0iMC43Ii8+PGNpcmNsZSBjeD0iMTk3IiBj
+eT0iMTI3IiByPSIwLjciIG9wYWNpdHk9IjAuMyIvPjxjaXJjbGUgY3g9IjMxMyIgY3k9IjEwNSIg
+cj0iMS4zIiBvcGFjaXR5PSIwLjUiLz48Y2lyY2xlIGN4PSIxMDkiIGN5PSI0MiIgcj0iMS4zIiBv
+cGFjaXR5PSIwLjMiLz48Y2lyY2xlIGN4PSIxODciIGN5PSIxNzciIHI9IjAuNyIgb3BhY2l0eT0i
+MC41Ii8+PGNpcmNsZSBjeD0iNjMiIGN5PSI5MSIgcj0iMS4zIiBvcGFjaXR5PSIwLjciLz48Y2ly
+Y2xlIGN4PSIyODQiIGN5PSI0NCIgcj0iMSIgb3BhY2l0eT0iMC43Ii8+PGNpcmNsZSBjeD0iNDU2
+IiBjeT0iMTUyIiByPSIxIiBvcGFjaXR5PSIwLjUiLz48Y2lyY2xlIGN4PSIyMjkiIGN5PSI2NSIg
+cj0iMSIgb3BhY2l0eT0iMC41Ii8+PGNpcmNsZSBjeD0iMjUzIiBjeT0iMTg5IiByPSIxIiBvcGFj
+aXR5PSIwLjUiLz48Y2lyY2xlIGN4PSI0NDUiIGN5PSI0OCIgcj0iMS4zIiBvcGFjaXR5PSIwLjci
+Lz48Y2lyY2xlIGN4PSIxNDEiIGN5PSIxOTciIHI9IjEiIG9wYWNpdHk9IjAuNSIvPjxjaXJjbGUg
+Y3g9IjEzNiIgY3k9IjExNCIgcj0iMC43IiBvcGFjaXR5PSIwLjUiLz48Y2lyY2xlIGN4PSI0OTEi
+IGN5PSI4NiIgcj0iMSIgb3BhY2l0eT0iMC41Ii8+PGNpcmNsZSBjeD0iODEiIGN5PSIxMzAiIHI9
+IjAuNyIgb3BhY2l0eT0iMC4zIi8+PGNpcmNsZSBjeD0iMzQ1IiBjeT0iMTY3IiByPSIxIiBvcGFj
+aXR5PSIwLjMiLz48Y2lyY2xlIGN4PSIxNTgiIGN5PSIxOCIgcj0iMC43IiBvcGFjaXR5PSIwLjUi
+Lz48Y2lyY2xlIGN4PSIxNCIgY3k9IjEzMCIgcj0iMS4zIiBvcGFjaXR5PSIwLjciLz48Y2lyY2xl
+IGN4PSIxNDgiIGN5PSI3MCIgcj0iMSIgb3BhY2l0eT0iMC4zIi8+PGNpcmNsZSBjeD0iMTMzIiBj
+eT0iMTMzIiByPSIxIiBvcGFjaXR5PSIwLjMiLz48Y2lyY2xlIGN4PSIzNzciIGN5PSI4MSIgcj0i
+MSIgb3BhY2l0eT0iMC41Ii8+PGNpcmNsZSBjeD0iMzE5IiBjeT0iMTI5IiByPSIxLjMiIG9wYWNp
+dHk9IjAuNyIvPjxjaXJjbGUgY3g9IjQ1MCIgY3k9IjE2MiIgcj0iMS4zIiBvcGFjaXR5PSIwLjMi
+Lz48Y2lyY2xlIGN4PSIxNiIgY3k9IjIwMiIgcj0iMC43IiBvcGFjaXR5PSIwLjUiLz48Y2lyY2xl
+IGN4PSIxNTIiIGN5PSIxNDQiIHI9IjEuMyIgb3BhY2l0eT0iMC41Ii8+PGNpcmNsZSBjeD0iMzIy
+IiBjeT0iODMiIHI9IjEuMyIgb3BhY2l0eT0iMC43Ii8+PGNpcmNsZSBjeD0iMjEiIGN5PSIxMjYi
+IHI9IjEiIG9wYWNpdHk9IjAuNSIvPjxjaXJjbGUgY3g9IjM1NyIgY3k9IjE5OCIgcj0iMS4zIiBv
+cGFjaXR5PSIwLjMiLz48Y2lyY2xlIGN4PSIyNiIgY3k9IjgiIHI9IjEiIG9wYWNpdHk9IjAuNyIv
+PjxjaXJjbGUgY3g9IjI0MSIgY3k9IjE4MyIgcj0iMC43IiBvcGFjaXR5PSIwLjciLz48Y2lyY2xl
+IGN4PSIyODciIGN5PSI1NiIgcj0iMC43IiBvcGFjaXR5PSIwLjUiLz48Y2lyY2xlIGN4PSI0MDYi
+IGN5PSIxMTciIHI9IjEuMyIgb3BhY2l0eT0iMC43Ii8+PGNpcmNsZSBjeD0iMzYwIiBjeT0iMTg5
+IiByPSIxLjMiIG9wYWNpdHk9IjAuNyIvPjxjaXJjbGUgY3g9IjI1NCIgY3k9IjEwNiIgcj0iMSIg
+b3BhY2l0eT0iMC41Ii8+PGNpcmNsZSBjeD0iMzU3IiBjeT0iMTkyIiByPSIwLjciIG9wYWNpdHk9
+IjAuNSIvPjxjaXJjbGUgY3g9IjI0NiIgY3k9IjIwMiIgcj0iMC43IiBvcGFjaXR5PSIwLjUiLz48
+Y2lyY2xlIGN4PSI0MzYiIGN5PSI4IiByPSIxLjMiIG9wYWNpdHk9IjAuNSIvPjxjaXJjbGUgY3g9
+IjMwNiIgY3k9IjgxIiByPSIxLjMiIG9wYWNpdHk9IjAuNSIvPjxjaXJjbGUgY3g9IjQ3NCIgY3k9
+Ijg3IiByPSIwLjciIG9wYWNpdHk9IjAuMyIvPjxjaXJjbGUgY3g9IjI1MiIgY3k9IjE4NSIgcj0i
+MS4zIiBvcGFjaXR5PSIwLjUiLz48Y2lyY2xlIGN4PSIxNzciIGN5PSIxNDUiIHI9IjAuNyIgb3Bh
+Y2l0eT0iMC41Ii8+PGNpcmNsZSBjeD0iMzA3IiBjeT0iMTQ2IiByPSIwLjciIG9wYWNpdHk9IjAu
+MyIvPjxjaXJjbGUgY3g9IjM4MyIgY3k9IjY2IiByPSIxIiBvcGFjaXR5PSIwLjMiLz48Y2lyY2xl
+IGN4PSI0MTMiIGN5PSIyNCIgcj0iMS4zIiBvcGFjaXR5PSIwLjMiLz48Y2lyY2xlIGN4PSIxNzgi
+IGN5PSIxOTIiIHI9IjEiIG9wYWNpdHk9IjAuMyIvPjxjaXJjbGUgY3g9IjIxNSIgY3k9IjE4NyIg
+cj0iMSIgb3BhY2l0eT0iMC4zIi8+PGNpcmNsZSBjeD0iNzEiIGN5PSIzOSIgcj0iMC43IiBvcGFj
+aXR5PSIwLjciLz48Y2lyY2xlIGN4PSIzMzgiIGN5PSIzNiIgcj0iMS4zIiBvcGFjaXR5PSIwLjMi
+Lz48Y2lyY2xlIGN4PSIxNTciIGN5PSIxODgiIHI9IjEiIG9wYWNpdHk9IjAuMyIvPjxjaXJjbGUg
+Y3g9IjEwMSIgY3k9IjE2NCIgcj0iMC43IiBvcGFjaXR5PSIwLjUiLz48Y2lyY2xlIGN4PSI0MTgi
+IGN5PSI0OSIgcj0iMC43IiBvcGFjaXR5PSIwLjciLz48Y2lyY2xlIGN4PSIxMTciIGN5PSIxOSIg
+cj0iMS4zIiBvcGFjaXR5PSIwLjMiLz48Y2lyY2xlIGN4PSIzNDYiIGN5PSIxMDUiIHI9IjEuMyIg
+b3BhY2l0eT0iMC4zIi8+PGNpcmNsZSBjeD0iMTUxIiBjeT0iMjIiIHI9IjEuMyIgb3BhY2l0eT0i
+MC43Ii8+PGNpcmNsZSBjeD0iNjgiIGN5PSIxOTgiIHI9IjEiIG9wYWNpdHk9IjAuNyIvPjxjaXJj
+bGUgY3g9Ijc2IiBjeT0iMTAiIHI9IjEiIG9wYWNpdHk9IjAuMyIvPjxjaXJjbGUgY3g9IjE2OSIg
+Y3k9IjE4MyIgcj0iMS4zIiBvcGFjaXR5PSIwLjUiLz48L2c+PHBhdGggZD0iTTcwIDYwTDE1MCA0
+OEwyMTUgNzVMMjkwIDkyTDMwNSAxNjBMNDIwIDE3NUw0NDAgMTAwTDI5MCA5MiIgZmlsbD0ibm9u
+ZSIgc3Ryb2tlPSIjNGFhOGZmIiBzdHJva2Utb3BhY2l0eT0iLjYiLz48ZyBmaWxsPSIjZmZmIj48
+Y2lyY2xlIGN4PSI3MCIgY3k9IjYwIiByPSI0Ii8+PGNpcmNsZSBjeD0iMTUwIiBjeT0iNDgiIHI9
+IjQiLz48Y2lyY2xlIGN4PSIyMTUiIGN5PSI3NSIgcj0iNCIvPjxjaXJjbGUgY3g9IjI5MCIgY3k9
+IjkyIiByPSI0Ii8+PGNpcmNsZSBjeD0iMzA1IiBjeT0iMTYwIiByPSI0Ii8+PGNpcmNsZSBjeD0i
+NDIwIiBjeT0iMTc1IiByPSI0Ii8+PGNpcmNsZSBjeD0iNDQwIiBjeT0iMTAwIiByPSI0Ii8+PC9n
+Pjwvc3ZnPgo=
+end
+-->

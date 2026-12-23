@@ -5,8 +5,11 @@
 //   const { fragment, warnings } = await renderMdp(text, { baseUrl });
 //   document.querySelector("#here").replaceChildren(fragment);
 //
-// Documents are untrusted: scripts, event handlers, forms, frames and
-// page-escaping CSS never reach the returned fragment. Needs mdp-core.js.
+// Documents are untrusted. Ordinary ones are rebuilt from an allowlist. One that
+// uses more of HTML (styles, forms, SVG, scripts...) is shown whole in a sealed
+// frame, which cannot reach this page, its storage or its cookies. Its scripts run
+// only if you pass { scripts: true }, and then nothing loads from the network.
+// Needs mdp-core.js, and mdp-frame.html and mdp-frame-run.html for full HTML.
 import loadCore from "./mdp-core.js";
 
 const TAGS = new Set(("a abbr b blockquote br caption cite code col colgroup dd del details dfn div dl dt em figcaption " +
@@ -14,10 +17,13 @@ const TAGS = new Set(("a abbr b blockquote br caption cite code col colgroup dd 
   "strike strong sub summary sup table tbody td tfoot th thead time tr tt ul var").split(" "));
 const DROP_WITH_CONTENT = new Set(["script", "style", "iframe", "object", "embed", "template", "noscript", "svg", "math",
   "textarea", "select", "title", "form", "button", "audio", "video"]);
+const FULL_HTML = "script,style,iframe,frame,object,embed,noscript,svg,math,textarea,select,form,button,audio,video,canvas," +
+  "dialog,fieldset,meter,progress,output,marquee,map,input:not([type=checkbox])";
 const ATTRIBUTES = new Set(["align", "alt", "colspan", "rowspan", "dir", "height", "width", "lang", "open", "start",
   "title", "valign", "datetime", "reversed", "media", "aria-label", "aria-hidden", "data-footnote-ref",
   "data-footnote-backref", "data-footnotes"]);
 const STYLES = ["color", "background-color", "font-size", "font-family"];
+const UNSAFE_VALUE = /url|image|var|\\/i;
 const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
   avif: "image/avif", svg: "image/svg+xml" };
 const ASSET = "mdp-asset/";
@@ -44,6 +50,8 @@ function open(c, text, styled) {
   return {
     html: string(c._mdp_html(), c._mdp_html_size()),
     markdown: string(c._mdp_markdown(), c._mdp_markdown_size()),
+    type: string(c._mdp_type(), c._mdp_type_size()),
+    language: string(c._mdp_language(), c._mdp_language_size()),
     assets,
     simplified: notes.filter((n) => n[0] === "S").map((n) => n.slice(1)),
     warnings: notes.filter((n) => n[0] === "W").map((n) => n.slice(1)),
@@ -60,9 +68,25 @@ export async function convertMdp(text) {
  * Renders .mdp or Markdown text to a safe DocumentFragment.
  * baseUrl resolves relative links and images. Call dispose() once the fragment
  * is no longer shown, to release its embedded files.
+ *
+ * For a document in a sealed frame the result also has framed: true, hasScripts,
+ * and send(), and these options apply:
+ *   scripts     run the document's scripts; ask the reader first
+ *   position    where to start, 0 to 1
+ *   onPosition  called with 0 to 1 as the reader scrolls
+ *   onLink      called with an address the reader clicked; by default it opens in
+ *               a new tab, after a question if scripts are running
  */
-export async function renderMdp(text, { baseUrl } = {}) {
-  const { html, assets, simplified, warnings } = open(await core(), text, true);
+export async function renderMdp(text, options = {}) {
+  const { baseUrl } = options;
+  const { html, assets, simplified, warnings, language } = open(await core(), text, true);
+  if (language === "html") return renderHtml(text, options); // The file is a page itself.
+  const whole = new DOMParser().parseFromString(html, "text/html"); // Inert: nothing in it runs or loads.
+  if (needsFrame(whole)) {
+    addAlerts(whole.body);
+    addHeadingIds(whole.body, "");
+    return { ...await sealed(whole, assets, options, false), simplified, warnings };
+  }
   const urls = [];
   const assetUrl = (path, asImage) => {
     const bytes = assets.get(path);
@@ -75,12 +99,80 @@ export async function renderMdp(text, { baseUrl } = {}) {
     urls.push(url);
     return url;
   };
-  const source = new DOMParser().parseFromString(html, "text/html").body;
+  const source = whole.body;
   const fragment = document.createDocumentFragment();
   copyChildren(source, fragment, { assetUrl, baseUrl });
   addAlerts(fragment);
   addHeadingIds(fragment);
   return { fragment, simplified, warnings, dispose: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
+}
+
+/** Shows an HTML file in the same sealed frame. Options and result as above. */
+export async function renderHtml(html, options = {}) {
+  const whole = new DOMParser().parseFromString(html, "text/html");
+  return { ...await sealed(whole, new Map(), options, true), simplified: [], warnings: [] };
+}
+
+function needsFrame(whole) {
+  if (whole.querySelector(FULL_HTML)) return true;
+  for (const element of whole.querySelectorAll("*")) {
+    if (element.localName.includes("-")) return true;
+    if (!element.hasAttributes()) continue;
+    for (const { name } of element.attributes) if (name.startsWith("on")) return true;
+    if (element.hasAttribute("style")) for (const name of element.style) {
+      if (!STYLES.includes(name) || UNSAFE_VALUE.test(element.style.getPropertyValue(name))) return true;
+    }
+  }
+  return false;
+}
+
+const hasScripts = (whole) => whole.querySelector("script") !== null || [...whole.querySelectorAll("*")].some((element) =>
+  [...element.attributes].some(({ name, value }) => name.startsWith("on") || /^\s*javascript:/i.test(value)));
+
+let stylePromise;
+const documentStyle = () => (stylePromise ??= fetch(new URL("viewer.css", import.meta.url)).then((r) => (r.ok ? r.text() : ""), () => ""));
+
+async function sealed(whole, assets, { baseUrl, frames, clear = false, scripts = false, position = 0, onPosition, onLink }, page) {
+  const active = hasScripts(whole), run = scripts && active;
+  // A page that brings its own looks keeps them.
+  const css = page && whole.querySelector("style,[style],body[bgcolor]") ? "" : await documentStyle() + (clear ? "body{background:none}" : ""); // clear: show what is behind the frame.
+  const frame = document.createElement("iframe");
+  frame.className = "mdp-frame";
+  frame.title = "Document";
+  // No allow-same-origin, ever: that is what keeps it apart from this page.
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.referrerPolicy = "no-referrer";
+  // Another site, if given one, also means another process: see src/web/README.md.
+  frame.src = new URL(run ? "mdp-frame-run.html" : "mdp-frame.html", frames ?? import.meta.url).href;
+  const { port1: port, port2 } = new MessageChannel();
+  const openLink = onLink ?? ((address) => {
+    if (!run || confirm("This document wants to open:\n\n" + address)) window.open(address, "_blank", "noopener,noreferrer");
+  });
+  const selections = [];
+  port.onmessage = ({ data }) => { // From a document: believe nothing.
+    if (typeof data?.position === "number") onPosition?.(Math.min(1, Math.max(0, data.position || 0)));
+    if (typeof data?.selection === "string") selections.shift()?.(data.selection);
+    if (typeof data?.link === "string" && data.link.length < 4096 && ["https:", "http:", "mailto:"].includes(URL.parse(data.link)?.protocol)) openLink(data.link, run);
+    if (typeof data?.asset === "string" && assets.has(data.asset)) {
+      const url = URL.createObjectURL(new Blob([assets.get(data.asset)], { type: "application/octet-stream" }));
+      Object.assign(document.createElement("a"), { href: url, download: data.asset.split("/").pop() }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }
+  };
+  frame.addEventListener("load", () => {
+    const files = new Map([...assets].map(([path, bytes]) => [path, { bytes, type: IMAGE_TYPES[path.split(".").pop().toLowerCase()] ?? "application/octet-stream" }]));
+    const html = page ? whole.documentElement.outerHTML : "<head>" + whole.head.innerHTML + "</head><body>" + whole.body.innerHTML + "</body>";
+    // Its origin is opaque, so no narrower target exists.
+    frame.contentWindow.postMessage({ run, html, css, base: baseUrl, assets: files, page, position }, "*", [port2]);
+  }, { once: true });
+  const fragment = document.createDocumentFragment();
+  fragment.append(frame);
+  return {
+    fragment, framed: true, hasScripts: active,
+    send: (message) => port.postMessage(message),
+    selection: () => new Promise((done) => { selections.push(done); port.postMessage({ selection: true }); }),
+    dispose: () => port.close(),
+  };
 }
 
 // Builds new nodes from an allowlist instead of deleting bad ones in place.
@@ -89,9 +181,9 @@ function copyChildren(from, to, context) {
   const work = [[from, to]];
   while (work.length) {
     const [source, target] = work.pop();
-    for (const node of source.childNodes) {
+    for (let node = source.firstChild; node; node = node.nextSibling) {
       if (node.nodeType === Node.TEXT_NODE) {
-        target.append(node.data);
+        target.appendChild(document.createTextNode(node.data));
       } else if (node.nodeType === Node.ELEMENT_NODE) {
         const tag = node.localName;
         if (tag === "input" && node.type === "checkbox") {
@@ -100,8 +192,8 @@ function copyChildren(from, to, context) {
           target.append(box);
         } else if (TAGS.has(tag)) {
           const copy = copyElement(node, tag, context);
-          target.append(copy);
-          work.push([node, copy]);
+          target.appendChild(copy);
+          if (node.firstChild) work.push([node, copy]);
         } else if (!DROP_WITH_CONTENT.has(tag)) {
           const place = document.createElement("span");
           target.append(place);
@@ -114,12 +206,13 @@ function copyChildren(from, to, context) {
 
 function copyElement(node, tag, { assetUrl, baseUrl }) {
   const copy = document.createElement(tag);
+  if (!node.hasAttributes()) return copy; // Most elements; keeps large documents fast.
   for (const { name, value } of node.attributes) {
     if (ATTRIBUTES.has(name)) copy.setAttribute(name, value);
   }
-  for (const name of STYLES) {
+  if (node.hasAttribute("style")) for (const name of STYLES) {
     const value = node.style.getPropertyValue(name);
-    if (value && !/url|image|var|\\/i.test(value)) copy.style.setProperty(name, value);
+    if (value && !UNSAFE_VALUE.test(value)) copy.style.setProperty(name, value);
   }
   if (node.id) copy.id = ID + node.id;
   const language = tag === "code" && /(?:^|\s)(language-[\w+#.-]+)/.exec(node.className);
@@ -183,13 +276,13 @@ function addAlerts(root) {
   }
 }
 
-function addHeadingIds(root) {
+function addHeadingIds(root, prefix = ID) {
   const used = new Map();
   for (const heading of root.querySelectorAll("h1,h2,h3,h4,h5,h6")) {
     if (heading.id) continue;
     const slug = heading.textContent.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "").replace(/ /g, "-");
     const count = used.get(slug) ?? 0;
     used.set(slug, count + 1);
-    heading.id = ID + slug + (count ? "-" + count : "");
+    heading.id = prefix + slug + (count ? "-" + count : "");
   }
 }

@@ -1,0 +1,159 @@
+<style>
+:root { --teal: #14b8a6; --ink: light-dark(#0f172a, #e6edf3); --card: light-dark(#f6f8fa, #161b22); --edge: light-dark(#d1d9e0, #30363d); }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 32px 64px; }
+.bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 12px 0; background: light-dark(#fff, #0d1117); border-bottom: 1px solid var(--edge); }
+.bar b { margin-right: auto; font-size: 20px; }
+.bar input { position: absolute; opacity: 0; }
+.bar label { padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+.bar label:hover { background: var(--card); }
+.bar input:checked + label { background: var(--teal); color: #04211e; font-weight: 600; }
+.bar input:focus-visible + label { outline: 2px solid var(--teal); outline-offset: 2px; }
+.page { display: none; }
+body:has(#go-home:checked) .home, body:has(#go-parts:checked) .parts, body:has(#go-play:checked) .play { display: block; animation: appear .35s ease; }
+@keyframes appear { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .page, .hero * { animation: none !important; } }
+.hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 32px; align-items: center; padding: 32px 0; }
+.hero h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.05; border: 0; }
+.hero svg { width: 100%; height: auto; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+.cards > div { padding: 4px 20px; background: var(--card); border: 1px solid var(--edge); border-top: 3px solid var(--teal); border-radius: 12px; }
+.panel { padding: 20px; background: var(--card); border: 1px solid var(--edge); border-radius: 12px; }
+.panel input[type=range] { width: 100%; accent-color: var(--teal); }
+#dots { display: block; width: 100%; height: 260px; border-radius: 8px; background: #0b1220; touch-action: none; }
+#off { padding: 10px 14px; border-left: 4px solid #d29922; }
+@media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
+</style>
+
+<nav class="bar" aria-label="Pages">
+<b>One File</b>
+<input type="radio" name="page" id="go-home" checked><label for="go-home">Home</label>
+<input type="radio" name="page" id="go-parts"><label for="go-parts">What it is made of</label>
+<input type="radio" name="page" id="go-play"><label for="go-play">Play</label>
+</nav>
+
+<section class="page home">
+<div class="hero">
+<div>
+
+# A whole website. One document.
+
+Three pages, a layout, an animation and a small program, all in a single <!--mdp color=teal-->**.mdp**<!--/mdp--> file you can open, read and edit as text.
+
+</div>
+<svg viewBox="0 0 400 300" role="img" aria-label="Sheets joining into one document">
+<style>
+.sheet { animation: join 6s ease-in-out infinite alternate; transform-origin: 200px 150px; }
+@keyframes join { 0%, 15% { transform: var(--from); opacity: .55; } 70%, 100% { transform: none; opacity: 1; } }
+</style>
+<g fill="none" stroke-width="4" stroke-linejoin="round">
+<rect class="sheet" style="--from: translate(-110px, -40px) rotate(-14deg)" x="130" y="50" width="140" height="190" rx="12" fill="#0ea5e9" fill-opacity=".25" stroke="#0ea5e9"/>
+<rect class="sheet" style="--from: translate(110px, -30px) rotate(12deg)" x="130" y="50" width="140" height="190" rx="12" fill="#a855f7" fill-opacity=".25" stroke="#a855f7"/>
+<rect class="sheet" style="--from: translate(0, 60px)" x="130" y="50" width="140" height="190" rx="12" fill="#14b8a6" fill-opacity=".3" stroke="#14b8a6"/>
+</g>
+<text x="200" y="156" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="34" font-weight="700" fill="#14b8a6">MDP</text>
+</svg>
+</div>
+
+<div class="cards">
+<div>
+
+### Written in Markdown
+
+Headings, lists, tables and links are plain text. Nothing here needs a build step.
+
+</div>
+<div>
+
+### Shaped with CSS
+
+The layout, dark mode and page switching are a style sheet at the top. The pages change even with scripts off.
+
+</div>
+<div>
+
+### Sealed when it runs
+
+Scripts wait for your yes, then run cut off from your files and other sites.
+
+</div>
+</div>
+</section>
+
+<section class="page parts">
+
+## What it is made of
+
+| Part | Language | Where to look |
+| --- | --- | --- |
+| Words, this table, the list below | Markdown | Everywhere |
+| Coloured words | MDP marks | ".mdp" on Home |
+| Layout and page switching | CSS | The top of the file |
+| Structure | HTML | Between the paragraphs |
+| The moving sheets | SVG | Home |
+| Falling dots | JavaScript and canvas | Play |
+
+- [x] One file
+- [x] Light and dark
+- [x] Works on a narrow screen
+- [ ] Your page here
+
+> [!TIP]
+> Press `Ctrl+E` in MD++ to see and change the source of this very page.
+
+```js
+// Code samples stay samples. This one is only shown, never run.
+document.title = "just an example";
+```
+
+</section>
+
+<section class="page play">
+
+## Play
+
+<p id="off">This part needs scripts. Press <b>Run scripts</b> above, then come back to this page.</p>
+<div class="panel" id="game" hidden>
+<canvas id="dots" aria-label="Dots falling under gravity"></canvas>
+<p><label for="pull">Gravity: <output id="amount">50</output>%</label><br>
+<input id="pull" type="range" min="-100" max="100" value="50"></p>
+<p><button id="more" type="button">Drop 20 more</button> <span id="count" role="status"></span></p>
+</div>
+
+</section>
+
+<script>
+const canvas = document.getElementById("dots"), pen = canvas.getContext("2d");
+const pull = document.getElementById("pull"), amount = document.getElementById("amount"), count = document.getElementById("count");
+const colours = ["#14b8a6", "#0ea5e9", "#a855f7", "#f59e0b"], dots = [];
+document.getElementById("off").hidden = true;
+document.getElementById("game").hidden = false;
+function drop(number, x) {
+  for (let i = 0; i < number && dots.length < 400; i++) {
+    dots.push({ x: x ?? Math.random() * canvas.width, y: 10, dx: Math.random() * 4 - 2, dy: 0, size: 4 + Math.random() * 7, colour: colours[dots.length % colours.length] });
+  }
+  count.textContent = dots.length + " dots";
+}
+function fit() { canvas.width = canvas.clientWidth || 600; canvas.height = canvas.clientHeight || 260; }
+new ResizeObserver(fit).observe(canvas);
+fit();
+function step() {
+  pen.clearRect(0, 0, canvas.width, canvas.height);
+  for (const dot of dots) {
+    dot.dy += pull.value / 250;
+    dot.x += dot.dx;
+    dot.y += dot.dy;
+    if (dot.x < dot.size || dot.x > canvas.width - dot.size) { dot.dx *= -1; dot.x = Math.min(Math.max(dot.x, dot.size), canvas.width - dot.size); }
+    if (dot.y < dot.size || dot.y > canvas.height - dot.size) { dot.dy *= -0.82; dot.y = Math.min(Math.max(dot.y, dot.size), canvas.height - dot.size); }
+    pen.fillStyle = dot.colour;
+    pen.beginPath();
+    pen.arc(dot.x, dot.y, dot.size, 0, 7);
+    pen.fill();
+  }
+  requestAnimationFrame(step);
+}
+pull.addEventListener("input", () => { amount.textContent = pull.value; });
+document.getElementById("more").addEventListener("click", () => drop(20));
+canvas.addEventListener("pointerdown", (event) => drop(5, event.offsetX));
+drop(40);
+step();
+</script>

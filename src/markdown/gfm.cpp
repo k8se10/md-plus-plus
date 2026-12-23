@@ -37,7 +37,7 @@ Parsed Parse(std::string_view text) {
     Parsed out;
     out.parser.reset(cmark_parser_new(kOptions));
     if (!out.parser) throw std::bad_alloc();
-    for (const char* name : {"table", "strikethrough", "autolink", "tagfilter", "tasklist"}) {
+    for (const char* name : {"table", "strikethrough", "autolink", "tasklist"}) {
         if (auto* extension = cmark_find_syntax_extension(name)) {
             cmark_parser_attach_syntax_extension(out.parser.get(), extension);
         }

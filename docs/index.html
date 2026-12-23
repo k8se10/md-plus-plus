@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src blob: https: http://localhost:* http://127.0.0.1:*; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src blob: https: http://localhost:* http://127.0.0.1:*; frame-src 'self'; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <title>MDP viewer</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="viewer.css">
@@ -28,6 +28,8 @@
 </main>
 <footer>
   Files are read in your browser and are not uploaded.
+  <a href="?src=experience.mdp">One document, everything</a> ·
+  <a href="?src=website.mdp">Example website</a> ·
   <a href="https://github.com/k8se10/md-plus-plus">MD++ on GitHub</a> ·
   <a href="https://github.com/k8se10/md-plus-plus/blob/master/docs/MDP_FORMAT.md">Format</a> ·
   <a href="LICENSES.txt">Licences</a>

@@ -30,8 +30,10 @@ function status(messages) {
   $("status").hidden = messages.length === 0;
 }
 
-async function show(text, name, baseUrl, id) {
-  const rendered = await renderMdp(text, { baseUrl });
+const OWN = ["showcase.mdp", "experience.mdp", "website.mdp", "settings.mdp"]; // Documents beside this page.
+
+async function show(text, name, baseUrl, id, scripts = false) {
+  const rendered = await renderMdp(text, { baseUrl, scripts });
   if (id !== request) return rendered.dispose();
   dispose();
   dispose = rendered.dispose;
@@ -39,6 +41,17 @@ async function show(text, name, baseUrl, id) {
   $("source").textContent = text;
   document.title = name + " · MDP viewer";
   status(rendered.warnings);
+  document.body.classList.toggle("framed", rendered.framed === true);
+  if (rendered.hasScripts) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: scripts ? "Stop scripts" : "Run scripts" });
+    button.addEventListener("click", () => show(text, name, baseUrl, id, !scripts));
+    const line = Object.assign(document.createElement("span"), { textContent: scripts
+      ? "This document's scripts are running, sealed off from this site and the network."
+      : "This document has scripts. They are off." });
+    line.append(button);
+    $("status").append(line);
+    $("status").hidden = false;
+  }
   document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
 }
 
@@ -59,7 +72,7 @@ async function load(address) {
   try {
     let url;
     try {
-      url = address ? rawUrl(address) : new URL("showcase.mdp", location.href).href;
+      url = OWN.includes(address) ? new URL(address, location.href).href : address ? rawUrl(address) : new URL(OWN[0], location.href).href;
     } catch {
       return status(["Paste the link of a file on github.com."]);
     }

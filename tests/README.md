@@ -1,26 +1,32 @@
 # tests/
 
-**Status:** CTest runs the vendored parser's CommonMark/GFM spec, extension,
-regression and pathological suites. MD++'s own modules have no tests yet.
-
 ```
+cmake -B build -S . -DBUILD_TESTING=ON
+cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Python 3 is required (configure with `-DBUILD_TESTING=OFF` to skip tests).
+Needs Python 3, and takes about three minutes. **`app` opens and drives the real app**, so
+it needs a signed-in desktop, and it is best to leave the PC alone meanwhile. To run
+only one, add `-R name`.
 
-Per `CLAUDE.md`/`AGENTS.md` §8:
+| Test | Covers |
+|---|---|
+| `app` | The real app: files, encodings, View, history, formats, the deck, the walkthrough, a 100 MB file |
+| `web_renderer` | The renderer in Microsoft Edge, and documents that try to break out of their frame |
+| `setup`, `update` | Installing, removing and updating, in a scratch folder and without a network |
+| `formats` | The converters, both ways, with random and repeated input |
+| `markdown_variants` | Telling Obsidian, Pandoc and others apart, and leaving GitHub's alone |
+| `mdp_to_markdown`, `mdp2md_cli` | MDP to Markdown: the whole GitHub spec, mangled files, unsafe paths |
+| `document_type` | Type lines, and files in other languages |
+| `text_file` | Encodings, and saving without losing anything |
+| `history` | The log, damaged ones included, and comparing versions |
+| `markdown_edits`, `markup_colors` | Formatting commands, and colours while editing |
+| `change_set`, `mcp` | An AI and a user editing together, and how much an AI has to read |
+| `command_search`, `glass`, `editor_component` | Ctrl+P, drawing on glass, Scintilla with every bundled language |
+| `gfm_spec`, `gfm_extensions`, `gfm_regressions`, `gfm_pathological` | The Markdown parser's own suites |
 
-- Markdown parsing/rendering (`src/markdown/`) and the format converters
-  (`src/convert/`) are the areas best suited to real automated tests —
-  write them as those modules gain real implementation. Cover normal input
-  and the CommonMark/GFM spec's own published edge cases.
-- `fixtures/` should hold **real-world `.md` files**, not just synthetic
-  small strings — different encodings (UTF-8 with/without BOM, UTF-16,
-  legacy codepages), sizes, and line-ending styles, for exercising
-  `src/editor/`'s file I/O correctness.
-- Manual verification (a real running UI) is reserved for what genuinely
-  requires it — editor core, file I/O, and rendering changes still need
-  live re-testing per §8, automated tests here don't replace that.
-
-New tests register with CTest in `tests/CMakeLists.txt`.
+- Add a test to `CMakeLists.txt` here, and to this list.
+- Test files with real files, not only short strings. `fixtures/` is for samples.
+- `python tests/app_test.py build/Release/mdpp.exe FOLDER` also saves pictures of the app.
+- A passing test doesn't replace looking: after a change to the window, use the app.

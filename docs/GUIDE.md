@@ -1,0 +1,155 @@
+# MD++ guide
+
+Everything the app does and how to reach it. If you'd rather be shown, use
+**Help > Show Me Around**.
+
+[Find anything](#find-anything) · [View and Edit](#view-and-edit) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+
+## Find anything
+
+Press `Ctrl+P` and type. The box finds every command, open document, recent file,
+heading and line number. Everyday words work: "todo" finds Tasks.
+
+## View and Edit
+
+Markdown and MDP files open as a page. Press `Ctrl+E`, or use the switch at the top
+right, to change to the text and back. Other text files open in the editor; the
+markup formats can be shown as a page with `Ctrl+E` too.
+
+- **Before your first change** to a file in another markup format, Markdown
+  included, MD++ asks: keep that format, or start an MDP document from it? The
+  original stays as it is. **View > Ask About Formats Again** forgets remembered
+  answers.
+- **Scripts in a document** are off until you press **Run scripts**, each time you
+  open it. They get no network and none of your files.
+
+## The command deck
+
+The bar above the text. Click a command, or hold `Alt` and press its letter.
+`Alt` and a number switches to another set. Tap `Alt` to use the arrow keys and
+`Enter` instead. A command that already applies to your text is lit, and running it
+again takes the formatting off.
+
+| Set | Commands |
+|---|---|
+| **1 Text** | **B**old, **I**talic, **U**nderline, **S**trike, **C**ode, Lin**k** (K), Colour (**T**), Highlight (**M**), Size (**X**), Fo**n**t (N), Raised (**P**), Lowere**d** (D) |
+| **2 Blocks** | Heading 1, 2, 3 (**A**, **S**, **D**), **P**aragraph, **B**ullets, **N**umbers, **T**asks, **Q**uote |
+| **3 Insert** | **A**ttach file, **T**able, **C**ode block, **I**mage, **N**ote, Spoiler (**D**), Line (**R**), Drawin**g** (G) |
+| **4 Lines** | Move **u**p, Move dow**n** (N), **D**uplicate, Delete (**X**), **J**oin, **S**ort, **I**ndent, Unindent (**W**), Upper case (**K**), **L**ower case, **T**rim ends |
+| **5 File** | **N**ew, Open (**D**), **S**ave, Save **a**s, Histo**r**y (R), **P**acked files, **I**mport, E**x**port (X), To MDP (**C**) |
+
+In View the first set is **Reading**: Edit (**D**), Find (**S**), **C**opy, Select
+**a**ll, Zoom **i**n, Zoom o**u**t (U), Actual size (**R**).
+
+**Change a letter:** right-click the command. **View > Reset Command Keys** brings
+the usual ones back. `Alt` with F, E, V, O and H opens the menus.
+
+## MDP extras
+
+- **Colour, highlight, size, font:** select words, then use set 1.
+- **Pack a file inside:** set 3, Attach file. **File > Packed Files** lists, saves
+  out and removes them.
+- **Draw:** set 3, Drawing, puts in a small animated SVG to change.
+- **Say what the document is:** **Format > Document Type**. With a language, such as
+  INI, the file stays a working file in that language and the MDP lives in its
+  comments. Formatting commands are off there, since they would break it.
+
+The rules of the format are in [MDP_FORMAT.md](MDP_FORMAT.md).
+
+## Other formats
+
+| To | Do this |
+|---|---|
+| Start a BBCode, HTML, Textile, MediaWiki, reStructuredText or RTF file | **File > New in Another Format** |
+| Bring one into MDP | **File > Import into MDP**, or open it and use **Convert This File to MDP** |
+| Get a copy in another format | **File > Export a Copy** |
+| Change what an open document is saved as | **File > Save As**, with another file type |
+
+MD++ lists what the other format can't hold before it saves.
+
+**Which Markdown is this?** The status bar says, with how sure MD++ is, such as
+"Obsidian 97%". Click it to choose another. A file that looks like GitHub's is shown
+exactly as GitHub shows it.
+
+## History
+
+`Ctrl+Shift+H` opens it. Pick a version to compare it with the text you have now,
+then restore one part or everything. Restoring can be undone like any other change.
+
+- Closing MD++ keeps your open documents and unsaved text. Closing a **tab** asks
+  about unsaved changes. **View > Reopen Documents at Start** turns this off.
+- **File > Keep History** switches it off, and **Clear History of This
+  File** deletes what is there.
+- Files over 20 MB have no history, colours, wrapping or View.
+- It is stored in `%LOCALAPPDATA%\MD++`, or in the `data` folder of a portable copy.
+  It contains text you deleted, so clear it before you give that folder to someone.
+
+## Encodings and line endings
+
+The status bar shows both; click them to change them. **Format > Reopen with
+Encoding** reads the file again another way when letters look wrong. **Save with
+Encoding** changes the file, and warns if a letter can't be stored that way.
+
+## Look
+
+![MD++ in the light theme](../assets/readme/app-light.png)
+
+- **View > Theme:** like Windows, light or dark.
+- **View > Theme > Glass Tint:** how much shows through. 100% is solid.
+- See-through windows need Windows 11 22H2 or later with transparency effects on.
+  Otherwise the window is solid.
+- `Ctrl` with `+`, `-` and `0` zooms the text.
+
+## Work with an AI
+
+1. Turn on **AI > Let AI Apps Connect**.
+2. **AI > How to Connect an AI App** shows the program to add. For Claude Code:
+   `claude mcp add mdpp -- "C:\path\to\mdpp-mcp.exe"`
+3. Ask your AI app to work in the document you have open. MD++ asks you before it
+   reads or changes it.
+
+Its changes are marked. **Show**, **Keep** or **Undo** each one, or all of them, and
+**Pause** or **Stop** it at any time. It works only on this PC. What the AI reads
+goes to the AI app you chose, under that app's own terms.
+
+## Install, update, remove
+
+- **Install:** run the installer. It needs no administrator. **Portable copy**
+  keeps everything in one folder instead. The app's font is put in a `fonts` folder,
+  free to use anywhere.
+- **From a script:** `mdpp-setup.exe --quiet [--to FOLDER] [--portable] [--desktop]`.
+  A quiet portable copy needs `--to`.
+- **Update:** MD++ will look for a new version at the start and ask, once there are
+  releases. **Help > Check at Every Start** turns that off.
+- **Remove:** in Windows' **Installed apps**. Delete the folder of a portable copy.
+  Your own documents stay.
+
+## Shortcuts
+
+| Keys | What they do |
+|---|---|
+| `Ctrl+P` | Do anything |
+| `Ctrl+E` | View or Edit |
+| `Ctrl+N`, `Ctrl+O`, `Ctrl+S` | New, open, save |
+| `Ctrl+Alt+S`, `Ctrl+Shift+S` | Save as, save all |
+| `Ctrl+W` | Close the tab |
+| `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next tab, previous tab |
+| `Ctrl+F`, `Ctrl+H`, `F3`, `Shift+F3` | Find, replace, next, previous |
+| `Ctrl+G` | Go to line |
+| `Ctrl+B`, `Ctrl+I`, `Ctrl+U`, `Ctrl+K` | Bold, italic, underline, link |
+| `Ctrl+Z`, `Ctrl+Y` | Undo, redo |
+| `Ctrl+Shift+H` | History |
+| `Alt+Z` | Word wrap |
+| `F5` | Reload from disk |
+
+## If something is wrong
+
+| What you see | What to try |
+|---|---|
+| View isn't available | It needs Microsoft's WebView2 Runtime, which Windows 11 has. Editing works without it |
+| The window isn't see-through | Turn on **Transparency effects** in Windows' settings, and lower the glass tint |
+| Letters look wrong | **Format > Reopen with Encoding** |
+| A page is missing its game, chart or buttons | Press **Run scripts** above it |
+| Maths or a Mermaid diagram shows as text | They aren't drawn yet |
+
+Anything else? [Open an issue](https://github.com/k8se10/md-plus-plus/issues).

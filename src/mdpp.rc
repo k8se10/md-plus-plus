@@ -1,0 +1,49 @@
+#include <winver.h>
+
+#include "ui/resources.h"
+
+#define MDPP_QUOTE(text) #text
+#define MDPP_TEXT(text) MDPP_QUOTE(text)
+
+IDI_APP ICON "ui/app.ico"
+IDI_DOCUMENT ICON "ui/document.ico"
+
+// 10 is RT_RCDATA.
+IDR_VIEW_HTML 10 "ui/view/view.html"
+IDR_VIEW_JS 10 "ui/view/view.js"
+IDR_VIEWER_CSS 10 "../docs/viewer.css"
+IDR_RENDERER_JS 10 "../docs/mdp-renderer.js"
+IDR_CORE_JS 10 "../docs/mdp-core.js"
+IDR_FRAME_HTML 10 "../docs/mdp-frame.html"
+IDR_FRAME_RUN_HTML 10 "../docs/mdp-frame-run.html"
+
+IDR_FONT_UI 10 "../vendor/isotherm-sans/IsothermSans-UI.ttf"
+IDR_FONT_MEDIUM 10 "../vendor/isotherm-sans/IsothermSans-Medium.ttf"
+IDR_FONT_BOLD 10 "../vendor/isotherm-sans/IsothermSans-Bold.ttf"
+IDR_FONT_REGULAR 10 "../vendor/isotherm-sans/IsothermSans-Regular.ttf"
+IDR_FONT_ITALIC 10 "../vendor/isotherm-sans/IsothermSans-Italic.ttf"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION MDPP_VERSION, 0, 0, 0
+PRODUCTVERSION MDPP_VERSION, 0, 0, 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Kye Savage"
+            VALUE "FileDescription", "MD++"
+            VALUE "FileVersion", MDPP_TEXT(MDPP_VERSION)
+            VALUE "InternalName", "mdpp"
+            VALUE "OriginalFilename", "mdpp.exe"
+            VALUE "ProductName", "MD++"
+            VALUE "ProductVersion", MDPP_TEXT(MDPP_VERSION)
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -18,3 +18,7 @@ CMakeLists.txt text
 
 # Generated WebAssembly bundle: never convert line endings.
 docs/mdp-core.js -text linguist-generated
+
+# Vendored sources stay byte-exact.
+vendor/scintilla/** -text linguist-vendored
+vendor/lexilla/** -text linguist-vendored

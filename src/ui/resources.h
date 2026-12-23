@@ -1,0 +1,16 @@
+#pragma once
+
+#define IDI_APP 1
+#define IDI_DOCUMENT 2
+#define IDR_VIEW_HTML 101
+#define IDR_VIEW_JS 102
+#define IDR_VIEWER_CSS 103
+#define IDR_RENDERER_JS 104
+#define IDR_CORE_JS 105
+#define IDR_FRAME_HTML 106
+#define IDR_FRAME_RUN_HTML 107
+#define IDR_FONT_UI 120
+#define IDR_FONT_MEDIUM 121
+#define IDR_FONT_BOLD 122
+#define IDR_FONT_REGULAR 123
+#define IDR_FONT_ITALIC 124
