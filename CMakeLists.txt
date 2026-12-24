@@ -82,6 +82,7 @@ add_library(mdpp_formats STATIC
     src/convert/formats.cpp
     src/convert/docx.cpp
     src/convert/odt.cpp
+    src/convert/print_page.cpp
     src/convert/rich_text.cpp
     src/convert/zip.cpp
     src/convert/light_markup.cpp
@@ -91,6 +92,13 @@ add_library(mdpp_formats STATIC
     src/convert/restructuredtext.cpp
     src/convert/rtf.cpp
     src/convert/textile.cpp)
+
+# Lessons, without the window that shows them. App licence too.
+add_library(mdpp_learn STATIC src/learn/courses.cpp src/learn/data_text.cpp src/learn/lessons.cpp)
+target_link_libraries(mdpp_learn PUBLIC mdpp_formats)
+if(MSVC)
+    target_compile_options(mdpp_learn PRIVATE /W4 /utf-8 /permissive-)
+endif()
 
 # Windows-only building blocks, testable without the app window.
 add_library(mdpp_platform STATIC
@@ -157,9 +165,12 @@ add_executable(mdpp WIN32
     src/ui/history_window.cpp
     src/ui/icons.cpp
     src/ui/key_bubble.cpp
+    src/ui/lesson_panel.cpp
     src/ui/import_export.cpp
     src/ui/main_window.cpp
     src/ui/main_window_ai.cpp
+    src/ui/main_window_learn.cpp
+    src/ui/print_window.cpp
     src/ui/main_window_mixed.cpp
     src/ui/main_window_tour.cpp
     src/ui/main_window_update.cpp
@@ -177,7 +188,7 @@ add_executable(mdpp WIN32
     src/ui/web_view.cpp
     src/mdpp.rc)
 target_include_directories(mdpp PRIVATE vendor/webview2)
-target_link_libraries(mdpp PRIVATE mdpp_formats mdpp_gpu scintilla lexilla comctl32 comdlg32 dwmapi gdiplus shlwapi user32 uxtheme)
+target_link_libraries(mdpp PRIVATE mdpp_learn mdpp_formats mdpp_gpu scintilla lexilla comctl32 comdlg32 dwmapi gdiplus shlwapi user32 uxtheme)
 # The rendered view's page is compiled in; rebuild when any part changes.
 set_source_files_properties(src/mdpp.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.html;${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/viewer.css;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame-run.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-renderer.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-worker.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-core.js")

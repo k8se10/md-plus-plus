@@ -126,6 +126,24 @@ void Painter::Text(std::wstring_view text, RECT box, HFONT font, COLORREF color,
     SelectObject(dc_, before);
 }
 
+void Painter::Paragraph(std::wstring_view text, RECT box, HFONT font, COLORREF color) {
+    const HGDIOBJ before = SelectObject(dc_, font);
+    SetTextColor(dc_, color);
+    DrawTextW(dc_, text.data(), static_cast<int>(text.size()), &box, DT_WORDBREAK | DT_NOPREFIX | DT_EXPANDTABS);
+    SelectObject(dc_, before);
+}
+
+int ParagraphHeight(std::wstring_view text, HFONT font, int width) {
+    if (text.empty()) return 0;
+    const HDC dc = GetDC(nullptr);
+    const HGDIOBJ before = SelectObject(dc, font);
+    RECT box{0, 0, width, 0};
+    DrawTextW(dc, text.data(), static_cast<int>(text.size()), &box, DT_WORDBREAK | DT_NOPREFIX | DT_EXPANDTABS | DT_CALCRECT);
+    SelectObject(dc, before);
+    ReleaseDC(nullptr, dc);
+    return box.bottom;
+}
+
 void Painter::Picture(HICON icon, const RECT& box, int size) {
     if (icon) DrawIconEx(dc_, (box.left + box.right - size) / 2, (box.top + box.bottom - size) / 2, icon, size, size, 0, nullptr, DI_NORMAL);
 }

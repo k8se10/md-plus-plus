@@ -21,6 +21,12 @@ public:
         std::function<void()> act;
         bool scenery = false; // Nothing later needs it, so it is left out when someone goes on early.
     };
+    struct Step;
+    struct Choice { // Instead of going on: other steps, or an end with something after it.
+        std::wstring text;
+        std::function<std::vector<Step>()> steps;
+        std::function<void()> after;
+    };
     struct Step {
         std::wstring title, text;
         std::vector<std::wstring> keys;  // Drawn as key caps.
@@ -28,6 +34,7 @@ public:
         std::vector<Beat> beats;
         std::function<bool()> done;      // The user's turn: Alt keys and the mouse reach the app until this says yes.
         std::wstring next = L"Next";
+        std::vector<Choice> choices;     // One below the other. The keys 1 to 9 choose too.
     };
 
     Tour();
@@ -46,11 +53,12 @@ private:
         double at = 0, speed = 0;
         bool Move(double target, double seconds); // False once it has arrived.
     };
-    enum class Hit { None, Next, Skip };
+    enum class Hit { None, Next, Skip, First }; // First and up: the choices.
     static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l);
     LRESULT Handle(UINT message, WPARAM w, LPARAM l);
     void Go(std::size_t step);
     void Next();
+    void Choose(std::size_t choice);
     void Tick();
     RECT Around() const; // The app's window, on screen.
     RECT Target() const;
@@ -72,6 +80,7 @@ private:
     Spring hole_[4], place_[2], opacity_, words_;
     SIZE size_{};
     RECT next_{}, skip_{}; // In the card.
+    std::vector<RECT> choices_;
     Hit hot_ = Hit::None;
     RECT veiled_{};
 };

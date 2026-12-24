@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 #include "../convert/native_format.h"
@@ -14,7 +15,7 @@ namespace {
 
 using convert::Format;
 
-enum class Make { Table, Bullets, Numbers, Tasks, Heading, Quote, Note, Code, Link, Image, Spoiler, Rule, Date, Formula, Diagram, Chart, Marks };
+enum class Make { Table, Bullets, Numbers, Tasks, Heading, Quote, Note, Code, Link, Image, Spoiler, Rule, Date, Formula, Diagram, Chart, Marks, Keys, Progress, Calendar, Timeline, Page };
 
 struct Element {
     Make make;
@@ -66,6 +67,25 @@ constexpr Element kElements[] = {
     {Make::Formula, L"Formula", L"formula|equation|maths|math", L"formula a^2 + b^2 = c^2", Icon::Raised},
     {Make::Diagram, L"Diagram", L"diagram|flowchart|flow chart|flow|process", L"diagram Order, Pack, Send", Icon::Drawing},
     {Make::Chart, L"Pie chart", L"pie chart|chart|pie|graph", L"chart Rent 60, Food 25, Fun 15", Icon::Drawing},
+    {Make::Timeline, L"Timeline", L"timeline|milestones", L"timeline 1969 Moon landing, 1989 The web", Icon::Drawing},
+    {Make::Progress, L"Progress bar", L"progress|progress bar|bar|percent|meter", L"progress 70 Painting the shed", Icon::Drawing},
+    {Make::Calendar, L"Calendar", L"calendar|month", L"calendar   or   calendar March 2027", Icon::Table},
+    {Make::Keys, L"Keys to press", L"keys|key|shortcut|keyboard|hotkey", L"keys Ctrl+Shift+P", Icon::Code},
+    // Whole pages to fill in. {} is what was typed after the name.
+    {Make::Page, L"Letter", L"letter|formal letter", L"letter Dear Kim", Icon::Page, false,
+     "[Your name]  \n[Your address]\n\n{date}\n\n{Dear Sir or Madam},\n\n[What you want to say]\n\nYours sincerely,\n\n[Your name]"},
+    {Make::Page, L"Meeting notes", L"meeting notes|meeting|minutes|notes from a meeting", L"meeting Garden party", Icon::Page, false,
+     "# {Meeting}\n\n**Date:** {date}  \n**There:** [names]\n\n## What we talked about\n\n- [first thing]\n\n## What we decided\n\n- [decision]\n\n## Who does what\n\n- [ ] [task and name]"},
+    {Make::Page, L"Recipe", L"recipe|cooking recipe", L"recipe Pancakes", Icon::Page, false,
+     "# {Recipe}\n\n**For:** [4] people  \n**Takes:** [30] minutes\n\n## You need\n\n- [ ] [200 g flour]\n- [ ] [2 eggs]\n\n## How to make it\n\n1. [First step]\n2. [Second step]"},
+    {Make::Page, L"CV", L"cv|resume|curriculum vitae", L"cv Kim Miller", Icon::Page, false,
+     "# {Your name}\n\n[Town] | [Email] | [Phone]\n\n## Work\n\n**[Job], [company]**, [from] to [until]\n\n- [What you did there]\n\n## Education\n\n**[School or course]**, [year]\n\n## Good at\n\n- [Something you do well]"},
+    {Make::Page, L"Invitation", L"invitation|invite|party invitation", L"invitation Birthday party", Icon::Page, false,
+     "# {You are invited}\n\n**When:** [day and time]  \n**Where:** [place]\n\n[A few friendly words]\n\nPlease tell me by [day] if you can come."},
+    {Make::Page, L"Week plan", L"week plan|weekly plan|week|planner|weekly planner|schedule", L"week", Icon::Page, false,
+     "# {My week}\n\n| Day | Morning | Afternoon | Evening |\n| --- | --- | --- | --- |\n| Monday |  |  |  |\n| Tuesday |  |  |  |\n| Wednesday |  |  |  |\n| Thursday |  |  |  |\n| Friday |  |  |  |\n| Saturday |  |  |  |\n| Sunday |  |  |  |"},
+    {Make::Page, L"Readme", L"readme|read me|project page", L"readme My project", Icon::Page, false,
+     "# {Project name}\n\n[What it does, in one sentence]\n\n## Install\n\n1. [First step]\n\n## Use\n\n[An example]\n\n## Licence\n\n[Who may use it, and how]"},
 };
 
 struct Language {
@@ -225,11 +245,17 @@ Grid GridOf(const std::string& words) {
     return grid;
 }
 
+struct Month {
+    int year, month; // From 1.
+};
+std::optional<Month> MonthOf(const std::string& words);
+
 bool TakesWords(const Element& element, const std::wstring& words) {
     static constexpr std::wstring_view kCode[] = {L"text", L"python", L"py", L"javascript", L"js", L"typescript", L"ts", L"java", L"kotlin", L"swift", L"c", L"c++", L"cpp", L"c#", L"cs", L"csharp", L"go", L"rust", L"ruby", L"php", L"lua", L"perl", L"r",
         L"sql", L"bash", L"sh", L"shell", L"powershell", L"batch", L"bat", L"cmd", L"html", L"css", L"xml", L"json", L"yaml", L"toml", L"ini", L"markdown", L"diff", L"dart", L"scala", L"haskell", L"matlab", L"basic", L"vb", L"assembly", L"asm", L"makefile", L"dockerfile"};
     if (words.empty()) return true;
     if (element.make == Make::Rule || element.make == Make::Date) return false;
+    if (element.make == Make::Calendar) return MonthOf(platform::ToUtf8(words)).has_value();
     return element.make != Make::Code || std::ranges::find(kCode, Lower(words)) != std::end(kCode);
 }
 
@@ -240,6 +266,10 @@ struct Meaning {
 
 std::vector<Meaning> Elements(std::vector<std::wstring> tokens) {
     static constexpr std::wstring_view kPolite[] = {L"a", L"an", L"the", L"i", L"want", L"need", L"please", L"insert", L"add", L"make", L"create", L"new", L"put", L"give", L"me", L"write", L"some"};
+    if (tokens.size() > 3 && Lower(tokens[0]) == L"how") { // "how do I make a table"
+        if (Lower(tokens[1]) == L"to") tokens.erase(tokens.begin(), tokens.begin() + 2);
+        else if (Lower(tokens[2]) == L"i") tokens.erase(tokens.begin(), tokens.begin() + 3);
+    }
     while (tokens.size() > 1 && std::ranges::find(kPolite, Lower(tokens[0])) != std::end(kPolite)) tokens.erase(tokens.begin());
     std::vector<Meaning> found;
     const auto add = [&](std::size_t element, const std::wstring& words) {
@@ -364,6 +394,59 @@ std::string Today() {
     GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, nullptr, nullptr, date.data(), size, nullptr);
     date.pop_back();
     return platform::ToUtf8(date);
+}
+
+std::optional<Month> MonthOf(const std::string& words) { // "March 2027", "2027 3" or nothing for this one.
+    static constexpr std::string_view kMonths[] = {"january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"};
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    std::optional<int> month, year;
+    for (const std::string& token : Tokens(words)) {
+        const std::string word = LowerAscii(token);
+        const auto named = std::ranges::find_if(kMonths, [&](std::string_view each) { return word.size() >= 3 && each.starts_with(word); });
+        const auto number = Number(word);
+        if (named != std::end(kMonths) && !month) month = static_cast<int>(named - kMonths) + 1;
+        else if (number && *number >= 1700 && !year) year = *number; // Windows' calendar starts in 1601, and people's rarely before this.
+        else if (number && *number >= 1 && *number <= 12 && !month) month = *number;
+        else return {};
+    }
+    return Month{year.value_or(now.wYear), month.value_or(year ? 1 : now.wMonth)};
+}
+
+std::string CalendarOf(const Month& wanted) {
+    static constexpr const char* kNames[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+    static constexpr const char* kDays[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    DWORD first = 0; // 0 is Monday to Windows.
+    GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IFIRSTDAYOFWEEK | LOCALE_RETURN_NUMBER, reinterpret_cast<wchar_t*>(&first), sizeof first / sizeof(wchar_t));
+    const int starts = (static_cast<int>(first) + 1) % 7;
+    const std::chrono::year_month_day_last last{std::chrono::year(wanted.year), std::chrono::month_day_last(std::chrono::month(static_cast<unsigned>(wanted.month)))};
+    const int days = static_cast<int>(static_cast<unsigned>(last.day()));
+    const int weekday = static_cast<int>(std::chrono::weekday(std::chrono::sys_days(std::chrono::year(wanted.year) / wanted.month / 1)).c_encoding());
+    std::string text = std::string("**") + kNames[wanted.month - 1] + " " + std::to_string(wanted.year) + "**\n\n|", rule = "|";
+    for (int i = 0; i < 7; ++i) text += std::string(" ") + kDays[(starts + i) % 7] + " |", rule += " --- |";
+    text += "\n" + rule;
+    const int before = (weekday - starts + 7) % 7;
+    for (int cell = 0; cell < (before + days + 6) / 7 * 7; ++cell) {
+        if (cell % 7 == 0) text += "\n|";
+        const int day = cell - before + 1;
+        text += (day >= 1 && day <= days ? " " + std::to_string(day) : std::string(" ")) + " |";
+    }
+    return text;
+}
+
+// Fills in a page: {date} is today, {Something} the typed words or else that something.
+std::string PageOf(std::string page, const std::string& words, std::string& select) {
+    if (const std::size_t date = page.find("{date}"); date != std::string::npos) page.replace(date, 6, Today());
+    const std::size_t open = page.find('{'), close = page.find('}', open);
+    if (open == std::string::npos || close == std::string::npos) return page;
+    const std::string otherwise = page.substr(open + 1, close - open - 1);
+    page.replace(open, close - open + 1, words.empty() ? otherwise : words);
+    if (words.empty()) select = otherwise;
+    else if (const std::size_t gap = page.find('['); gap != std::string::npos && page.find(']', gap) != std::string::npos) {
+        select = page.substr(gap, page.find(']', gap) - gap + 1);
+        if (select == "[ ]") select.clear();
+    }
+    return page;
 }
 
 struct Written {
@@ -492,6 +575,65 @@ Written Write(const Element& element, const std::string& words, bool turned) {
         break;
     }
     case Make::Marks: out.block = false; break;
+    case Make::Keys: {
+        std::string rest = words.empty() ? "Ctrl+S" : words;
+        if (words.empty()) out.select = "Ctrl";
+        for (std::size_t at = 0; at <= rest.size();) {
+            const std::size_t end = std::min(rest.find('+', at + 1), rest.size()); // "Ctrl++" ends with the key +.
+            const std::string key(convert::Trim(std::string_view(rest).substr(at, end - at)));
+            if (!key.empty()) out.mdp += (out.mdp.empty() ? "<kbd>" : "+<kbd>") + convert::EscapeHtml(key) + "</kbd>";
+            at = end + 1;
+        }
+        out.block = false;
+        break;
+    }
+    case Make::Progress: {
+        std::vector<std::string> tokens = Tokens(words);
+        double percent = 50;
+        std::string label;
+        bool found = false;
+        for (std::string token : tokens) {
+            if (token.ends_with('%')) token.pop_back();
+            if (!found && !token.empty() && token.size() <= 3 && token.find_first_not_of("0123456789") == std::string::npos) {
+                percent = std::min(100, std::stoi(token));
+                found = true;
+            } else if (!token.empty()) label.append(label.empty() ? "" : " ").append(token);
+        }
+        const std::string size = std::to_string(static_cast<int>(percent)), width = std::to_string(static_cast<int>(percent * 3.8)), shown = convert::EscapeHtml(label.empty() ? "Done" : label);
+        std::string alt = (label.empty() ? "Done" : label) + ": " + size + "%";
+        std::erase_if(alt, [](char c) { return c == '"' || c == '`' || c == '\\'; });
+        out.mdp = "```mdp-svg alt=\"" + alt + "\" width=400\n<svg viewBox=\"0 0 400 44\" font-family=\"sans-serif\" font-size=\"14\">\n"
+                  "<text x=\"10\" y=\"15\" fill=\"#6e7781\">" + shown + "</text>\n<text x=\"390\" y=\"15\" text-anchor=\"end\" fill=\"#6e7781\">" + size + "%</text>\n"
+                  "<rect x=\"10\" y=\"24\" width=\"380\" height=\"12\" rx=\"6\" fill=\"#6e7781\" opacity=\"0.25\"/>\n"
+                  "<rect x=\"10\" y=\"24\" width=\"" + width + "\" height=\"12\" rx=\"6\" fill=\"#2da44e\"><animate attributeName=\"width\" from=\"0\" to=\"" + width + "\" dur=\"1s\"/></rect>\n"
+                  "</svg>\n```";
+        out.detail = platform::ToWide(alt) + L", and it fills up when the page opens";
+        out.onlyMdp = true;
+        break;
+    }
+    case Make::Calendar: {
+        const auto month = MonthOf(words);
+        if (month) out.mdp = CalendarOf(*month), out.detail = platform::ToWide(out.mdp.substr(2, out.mdp.find("**", 2) - 2));
+        break;
+    }
+    case Make::Timeline: {
+        std::vector<std::string> events = Items(words);
+        if (events.empty()) events = {"2025 Start", "2026 Halfway", "2027 Done"}, out.select = "Start";
+        else out.detail = std::to_wstring(events.size()) + (events.size() == 1 ? L" event" : L" events");
+        out.mdp = "```mermaid\ntimeline";
+        for (std::string event : events) {
+            std::ranges::replace(event, ':', ' '); // It has a meaning here.
+            const std::size_t space = event.find(' ');
+            out.mdp += "\n    " + event.substr(0, space) + (space == std::string::npos ? "" : " : " + std::string(convert::Trim(std::string_view(event).substr(space))));
+        }
+        out.mdp += "\n```";
+        out.onlyMdp = true;
+        break;
+    }
+    case Make::Page:
+        out.mdp = PageOf(element.open, words, out.select);
+        out.detail = words.empty() ? L"A page to fill in" : L"\"" + platform::ToWide(words) + L"\", a page to fill in";
+        break;
     }
     return out;
 }
@@ -508,6 +650,8 @@ std::vector<QuickRequest> UnderstandQuick(std::wstring_view typed, bool all) {
         return found;
     }
     const auto add = [&](const std::vector<Meaning>& meanings, const Language* language) {
+        // Its name is a command's; what only sounds like it would be in the way.
+        if (!all && !language && !meanings.empty() && meanings[0].words.empty() && kElements[meanings[0].element].inDeck) return;
         for (const Meaning& each : meanings) {
             if (!all && !language && each.words.empty() && kElements[each.element].inDeck) continue;
             QuickRequest request{each.element, each.words, language != nullptr, language ? language->format : std::nullopt};

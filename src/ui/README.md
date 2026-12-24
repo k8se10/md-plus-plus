@@ -6,7 +6,8 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
 - `tour`: a walkthrough that lights up one real control at a time, with a card and a
   timed script. `main_window_tour` is what it shows, in a tab of its own that goes
   when it ends. A new version adds its steps to `MainWindow::NewsSteps`; they come
-  once, at the first start after the update.
+  once, at the first start after the update. A card can offer choices that lead to other steps:
+  `WordSteps`, `NotepadSteps`, `WebSteps` and `OnlyHereSteps` share the helpers in `TourKit`.
 - `app.ico` and `document.ico` are made from `assets/icon-source.png` by
   `tools/make_icons.py`.
 - `menu_style`: draws pop-up menus in the app's font and colours.
@@ -19,10 +20,10 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
 - `command_layers`: the table of layers and commands, and which key runs each.
 - `command_deck`: the hotbar that shows the active layer. `picker` is the pop-up
   for commands that need a choice.
-- `command_finder` is the Ctrl+P box and `command_search` decides what fits the
+- `command_finder` is the Do Anything box (Alt+/) and `command_search` decides what fits the
   typed words. `MainWindow::Findables` lists what it can reach.
 - `quick_commands`: "table 3x4 in HTML" and the like. It reads the words and writes the element, with
-  the converters doing the other languages. The "/" list and Ctrl+P only show what it understood.
+  the converters doing the other languages. The "/" list and Do Anything only show what it understood.
 - `icons`: our own icons, as shapes on a 24 by 24 grid.
 - `theme`: every colour. Add colours there, not in the controls. `painter` has
   the drawing helpers and fonts.
@@ -30,7 +31,12 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
   last step in `Painter` (or `EditorView::SetGlass` for the editor) turns that
   colour into tinted glass over Windows' own blur. So draw through `Painter`: plain
   GDI leaves holes in the glass. `KeepSolid` is for standard text boxes.
-- `field`: the look of every standard text box and list, in dialogs, the find bar and Ctrl+P.
+- `field`: the look of every standard text box and list, in dialogs, the find bar and Do Anything.
+- `lesson_panel` and `main_window_learn`: lessons, with the text and its page side by side. What is
+  taught and how it is checked is in `src/learn`.
+- `print_window`: Ctrl+P. `src/convert/print_page` makes the page, and the browser shows its preview.
+  The page's policy lets no script of a document run; only one line of ours does, which says when the
+  preview has closed. Each preview has a number, as changing between View and Edit closes one too.
   The room around the text is the control's own border, so Windows still does the rest.
 - `tab_strip`, `status_bar`: standard Windows controls with their painting
   replaced, so they keep their accessibility. `mode_switch` is the View / Edit

@@ -46,13 +46,6 @@ constexpr Page kPages[] = {
     {L"isotherm-bold.ttf", IDR_FONT_BOLD, L"font/ttf"},
 };
 
-std::string_view LoadPage(int id) {
-    const HRSRC found = FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA);
-    const HGLOBAL loaded = found ? LoadResource(nullptr, found) : nullptr;
-    if (!loaded) return {};
-    return {static_cast<const char*>(LockResource(loaded)), SizeofResource(nullptr, found)};
-}
-
 // Takes ownership of a string returned by WebView2.
 std::wstring Take(LPWSTR text) {
     std::wstring copy = text ? text : L"";
@@ -62,10 +55,26 @@ std::wstring Take(LPWSTR text) {
 
 } // namespace
 
-WebView::~WebView() {
-    Close();
-    if (loader_) FreeLibrary(loader_);
+std::string_view LoadPage(int id) {
+    const HRSRC found = FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA);
+    const HGLOBAL loaded = found ? LoadResource(nullptr, found) : nullptr;
+    if (!loaded) return {};
+    return {static_cast<const char*>(LockResource(loaded)), SizeofResource(nullptr, found)};
 }
+
+HRESULT CreateBrowserEnvironment(ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler* made) {
+    static const HMODULE loader = []() -> HMODULE { // Stays: whoever has a browser needs it.
+        wchar_t path[MAX_PATH * 4];
+        const DWORD length = GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
+        if (length == 0 || length == ARRAYSIZE(path)) return nullptr;
+        const std::wstring dll = (std::filesystem::path(path).parent_path() / L"WebView2Loader.dll").wstring();
+        return LoadLibraryExW(dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    }();
+    const auto create = loader ? reinterpret_cast<decltype(&CreateCoreWebView2EnvironmentWithOptions)>(GetProcAddress(loader, "CreateCoreWebView2EnvironmentWithOptions")) : nullptr;
+    return create ? create(nullptr, (platform::LocalFolder() + L"\\WebView2").c_str(), nullptr, made) : E_FAIL;
+}
+
+WebView::~WebView() { Close(); }
 
 void WebView::Close() {
     *alive_ = false;
@@ -122,19 +131,7 @@ void WebView::SetTheme(bool dark, COLORREF page, int tint) {
 
 void WebView::Start() {
     starting_ = true;
-    if (!loader_) {
-        wchar_t path[MAX_PATH * 4];
-        const DWORD length = GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
-        if (length == 0 || length == ARRAYSIZE(path)) return Fail();
-        const std::wstring dll = (std::filesystem::path(path).parent_path() / L"WebView2Loader.dll").wstring();
-        loader_ = LoadLibraryExW(dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    }
-    const auto create = loader_ ? reinterpret_cast<decltype(&CreateCoreWebView2EnvironmentWithOptions)>(
-                                      GetProcAddress(loader_, "CreateCoreWebView2EnvironmentWithOptions"))
-                                : nullptr;
-    if (!create) return Fail();
-    const std::wstring data = platform::LocalFolder() + L"\\WebView2";
-    const HRESULT result = create(nullptr, data.c_str(), nullptr,
+    const HRESULT result = CreateBrowserEnvironment(
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [this, alive = alive_](HRESULT status, ICoreWebView2Environment* environment) -> HRESULT {
                 if (!*alive) return S_OK;

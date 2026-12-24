@@ -25,8 +25,8 @@ int Find(const std::wstring& word, const std::wstring& text, int atStart, int in
 
 bool InOrder(const std::wstring& letters, const std::wstring& text) {
     std::size_t at = 0;
-    for (const wchar_t c : text) {
-        if (at < letters.size() && letters[at] == c) ++at;
+    for (std::size_t i = 0; i < text.size() && at < letters.size(); ++i) {
+        if (letters[at] == text[i] && (at > 0 || StartsWord(text, i))) ++at; // "one" is not in "Coming from Notepad".
     }
     return at == letters.size();
 }

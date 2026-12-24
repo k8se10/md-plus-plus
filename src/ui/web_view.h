@@ -18,6 +18,10 @@
 
 namespace mdpp::ui {
 
+// Every browser of the app shares one folder of data. Fails if WebView2 is not there.
+HRESULT CreateBrowserEnvironment(ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler* made);
+std::string_view LoadPage(int id); // A file compiled into the app.
+
 class WebView {
 public:
     struct Events {
@@ -72,7 +76,6 @@ private:
     bool copying_ = false; // The app asked for the selection.
     unsigned id_ = 0;
     unsigned shown_ = 0;
-    HMODULE loader_ = nullptr;
     // Outlived by callbacks that may still be pending when this is destroyed.
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
     Microsoft::WRL::ComPtr<ICoreWebView2Environment> environment_;

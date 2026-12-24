@@ -187,6 +187,15 @@ public:
     void SetSolid();
     void ApplyTheme(const Palette& palette, UINT dpi);
     void UpdateLineNumberWidth();
+    // The text as Edit mode has it, without what is hidden, in the colours of another
+    // palette (paper is white). shown and dpi: what ApplyTheme was last called with.
+    struct Run {
+        std::size_t size = 0;
+        COLORREF color = 0;
+        bool bold = false, italic = false;
+    };
+    std::string WrittenText() const;
+    std::vector<Run> ColorsOn(const Palette& paper, const Palette& shown, UINT dpi);
 
 private:
     friend class TextBuffer;

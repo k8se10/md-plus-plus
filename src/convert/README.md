@@ -24,6 +24,7 @@ that an `.mdp` can hold are in `src/markup`, under the MIT licence.
   touched. It also guesses the language of files whose name does not say it.
 - `native_format`: formatting commands inside another format. It asks the writers
   what they would write, so there is no second list of marks.
+- `print_page`: a document as one page for paper.
 - `mdp_to_markdown`: MDP to ordinary Markdown, for `mdp2md` and the renderers.
   MIT, unlike the rest of this folder; see `LICENSE`.
 

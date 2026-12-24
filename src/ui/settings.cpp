@@ -12,7 +12,7 @@ namespace {
 
 constexpr wchar_t kFileName[] = L"\\settings.ini";
 constexpr std::size_t kMaxRecent = 15;
-constexpr wchar_t kFormatKey[] = L"edit.", kToMdp[] = L"mdp", kKeep[] = L"keep";
+constexpr wchar_t kLessonKey[] = L"lesson.", kFormatKey[] = L"edit.", kToMdp[] = L"mdp", kKeep[] = L"keep";
 
 bool SamePath(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
@@ -48,6 +48,7 @@ Settings::Settings() : file_(platform::RoamingFolder() + kFileName) {
         else if (key == L"tint") tint = std::clamp(_wtoi(value.c_str()), 0, 100);
         else if (key == L"theme") theme = value == L"1" ? 1 : value == L"2" ? 2 : 0;
         else if (key == L"key") keys.push_back(value);
+        else if (key.starts_with(kLessonKey)) lessons[key.substr(std::size(kLessonKey) - 1)] = std::clamp(_wtoi(value.c_str()), 0, 1000);
         else if (key.starts_with(kFormatKey) && (value == kToMdp || value == kKeep)) toMdp[key.substr(std::size(kFormatKey) - 1)] = value == kToMdp;
         else if (key == L"maximized") maximized_ = value == L"1";
         else if (key == L"window") swscanf_s(value.c_str(), L"%ld %ld %ld %ld", &window_.left, &window_.top, &window_.right, &window_.bottom);
@@ -86,6 +87,7 @@ void Settings::Save() const {
                         L" " + std::to_wstring(window_.right) + L" " + std::to_wstring(window_.bottom) + L"\n";
     text += L"pictures=" + std::to_wstring(pictures) + L"\nupdates=" + std::to_wstring(updates) + L"\ntour=" + std::to_wstring(tour) + L"\nskip=" + std::to_wstring(skippedVersion) + L"\nstatus=" + versionStatus + L"\nslash=" + std::to_wstring(slash) + L"\n";
     for (const std::wstring& change : keys) text += L"key=" + change + L"\n";
+    for (const auto& [lesson, steps] : lessons) text += kLessonKey + lesson + L"=" + std::to_wstring(steps) + L"\n";
     for (const auto& [format, move] : toMdp) text += kFormatKey + format + L"=" + (move ? kToMdp : kKeep) + L"\n";
     for (const std::wstring& path : recent_) text += L"recent=" + path + L"\n";
     editor::WriteFileAtomically(file_, platform::ToUtf8(text)); // Losing settings is not worth an error box.

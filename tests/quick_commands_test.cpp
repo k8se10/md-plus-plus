@@ -58,6 +58,27 @@ void Words() {
     Is(L"list 2 items", "- Item 1\n- Item 2");
     Is(L"list 2 eggs", "- 2 eggs");
     Is(L"3 bullets", "- Item 1\n- Item 2\n- Item 3");
+    Is(L"how do I make a table 2x1", two);
+    Is(L"how to add a list 2", "- Item 1\n- Item 2");
+    Is(L"keys Ctrl+Shift+P", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>");
+    Is(L"keys Ctrl++", "<kbd>Ctrl</kbd>+<kbd>+</kbd>");
+    Is(L"keys <", "<kbd>&lt;</kbd>");
+    Is(L"timeline 1969 Moon landing, 1989 The web", "```mermaid\ntimeline\n    1969 : Moon landing\n    1989 : The web\n```");
+    const std::string march = First(L"calendar March 2027");
+    True("a month has its days", march.starts_with("**March 2027**\n\n| ") && march.find(" 31 |") != std::string::npos && march.find(" 32 |") == std::string::npos);
+    Is(L"calendar 2027 3", march);
+    Is(L"calendar Mar 2027", march);
+    True("February in a leap year", First(L"calendar february 2028").find(" 29 |") != std::string::npos && First(L"calendar february 2027").find(" 29 |") == std::string::npos);
+    True("not a month", First(L"calendar of saints").find("| Mon |") == std::string::npos);
+    const std::string bar = First(L"progress 70% Paint <the> \"shed\"");
+    True("a progress bar says what and how much: " + bar, bar.starts_with("```mdp-svg alt=\"Paint <the> shed: 70%\"") && bar.find("Paint &lt;the&gt;") != std::string::npos && bar.find("width=\"266\"") != std::string::npos);
+    True("more than all is all", First(L"progress 250").find(">100%<") != std::string::npos);
+    True("a recipe has its name", First(L"recipe Pancakes").starts_with("# Pancakes\n\n**For:** [4] people"));
+    True("a letter begins as asked", First(L"letter Dear Kim").find("\n\nDear Kim,\n\n") != std::string::npos && First(L"letter").find("Dear Sir or Madam,") != std::string::npos);
+    for (const wchar_t* page : {L"letter", L"meeting", L"recipe", L"cv", L"invitation", L"week", L"readme"}) {
+        True("nothing is left to fill in by the app: " + Narrow(page), First(page).size() > 80 && First(page).find('{') == std::string::npos);
+        for (const wchar_t* language : {L" in HTML", L" in BBCode", L" in wiki", L" in Textile", L" in rst"}) True("a page in any language: " + Narrow(page) + Narrow(language), First(std::wstring(page) + language).size() > 80);
+    }
     Is(L"steps open, save", "1. open\n2. save");
     Is(L"to do list call Sam, pay", "- [ ] call Sam\n- [ ] pay");
     Is(L"todo: call Sam", "- [ ] call Sam");

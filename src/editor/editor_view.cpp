@@ -880,6 +880,29 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
     UpdateLineNumberWidth();
 }
 
+std::string EditorView::WrittenText() const { return std::string(Text().substr(0, static_cast<std::size_t>(EditableEnd()))); }
+
+std::vector<EditorView::Run> EditorView::ColorsOn(const Palette& paper, const Palette& shown, UINT dpi) {
+    const LRESULT end = EditableEnd();
+    Send(SCI_COLOURISE, 0, end);
+    SendMessageW(window_, WM_SETREDRAW, FALSE, 0);
+    ApplyTheme(paper, dpi);
+    Run looks[256];
+    for (int i = 0; i < 256; ++i) looks[i] = {0, static_cast<COLORREF>(Send(SCI_STYLEGETFORE, i)), Send(SCI_STYLEGETBOLD, i) != 0, Send(SCI_STYLEGETITALIC, i) != 0};
+    ApplyTheme(shown, dpi);
+    SendMessageW(window_, WM_SETREDRAW, TRUE, 0);
+    RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
+    std::vector<Run> runs;
+    int before = -1;
+    for (LRESULT at = 0; at < end; ++at) {
+        const int style = static_cast<int>(Send(SCI_GETSTYLEAT, at)) & 0xFF;
+        if (style != before) runs.push_back(looks[style]);
+        before = style;
+        ++runs.back().size;
+    }
+    return runs;
+}
+
 void EditorView::UpdateLineNumberWidth() {
     std::string widest = "_";
     widest.append(std::max<std::size_t>(3, std::to_string(LineCount()).size()), '9');

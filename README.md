@@ -151,7 +151,7 @@ Everything else that is text opens straight in the editor: settings, logs, scrip
 <img src="assets/readme/deck.svg" width="100%" alt="The command deck. Hold Alt and press the letter you see. The mouse and the arrow keys work too.">
 </p>
 
-You never have to remember a shortcut. The deck shows a few commands at a time with their letters, and they change with what you're doing. Hold `Alt` and a glass bubble flies to them. Or press `Ctrl+P` and type what you want in your own words.
+You never have to remember a shortcut. The deck shows a few commands at a time with their letters, and they change with what you're doing. Hold `Alt` and a glass bubble flies to them. Or press `Alt+/` and type what you want in your own words.
 
 **You don't need to know any syntax either.** On an empty line, type `/` and say what should go there. It works in Markdown Plus, HTML, BBCode, Textile, MediaWiki and reStructuredText.
 
@@ -161,7 +161,10 @@ You never have to remember a shortcut. The deck shows a few commands at a time w
 | `/checklist milk, eggs and bread` | Three boxes to tick |
 | `/link example.org Our website` | A link that works |
 | `/diagram Order, Pack, Send` | Boxes with arrows between them |
+| `/recipe`, `/letter`, `/week plan` | A whole page to fill in |
 | `/table 3x4 in HTML` | The same thing, in the language you name |
+
+**And if you want to learn the languages, MD++ teaches them.** Help > Learn has 16 short courses. You type, the page beside it follows, and MD++ tells you when it works. They go well beyond our own format: HTML, CSS, SVG, Markdown, BBCode, MediaWiki, Textile, reStructuredText, Mermaid, TeX formulas, JSON, YAML, INI, XML and search patterns. Walkthroughs for people coming from Word, Notepad++ or the web show the rest.
 
 <a id="mdp"></a>
 
@@ -277,8 +280,9 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 | MDP: styles, drawings, packed files, full HTML, document types, mixed languages | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | BBCode, HTML, Textile, MediaWiki, reStructuredText, RTF, XML and plain text, both ways, and twelve Markdown variants | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Word (`.docx`) and OpenOffice (`.odt`) files | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> In MD++, and new Word files against the published schemas. Not yet opened in Word, LibreOffice or OpenOffice |
+| Printing | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> The preview, yes. On a real printer, not yet |
 | Session, history and crash recovery | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
-| Command deck, quick commands, `Ctrl+P` and the walkthrough | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
+| Command deck, quick commands, Do Anything, walkthroughs and lessons | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Installer | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> The portable copy, yes. A normal installation and fetching WebView2, not yet |
 | Editing with an AI | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> With Claude Code |
 | Updates | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> Every step but a real download. They start with the first release |

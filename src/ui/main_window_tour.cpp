@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "../convert/formats.h"
+#include "../platform/win32.h"
 #include "command_layers.h"
 #include "commands.h"
 #include "glass.h"
@@ -36,6 +37,64 @@ constexpr std::string_view kDrawing[] = {
 
 } // namespace
 
+// What the other walkthroughs share.
+struct MainWindow::TourKit {
+    MainWindow& app;
+
+    bool Ours() const { return app.IndexOf(app.tourTab_) == app.current_; } // Should the tab be left, nothing else may be touched.
+    std::function<void()> Act(std::function<void()> work) const {
+        return [kit = *this, work = std::move(work)] { if (kit.Ours()) work(); };
+    }
+    std::function<RECT()> Page() const { return [w = &app] { return BoxOf(w->editor_.Window()); }; }
+    std::function<RECT()> Deck() const { return [w = &app] { return BoxOf(w->deck_.Window()); }; }
+    Tour::Beat Do(int wait, std::function<void()> work, bool scenery = false) const { return {wait, Act(std::move(work)), scenery}; }
+    void Show(bool page) const {
+        if (app.Current().viewing != page) app.ToggleView();
+        SetFocus(page ? app.window_ : app.editor_.Window()); // The page is another program and would take the keys.
+    }
+    // Another text, in the colours of its language.
+    Tour::Beat Put(int wait, std::string text, editor::Highlight highlight = editor::Highlight::Markdown) const {
+        return Do(wait, [kit = *this, text = std::move(text), highlight] {
+            kit.Show(false);
+            kit.app.editor_.ReplaceAllText(kit.app.editor_.WithLineEndings(text));
+            kit.app.editor_.MoveCaret(0);
+            kit.app.UpdateType();
+            if (!kit.app.InComments(kit.app.Current())) kit.app.editor_.SetHighlight(highlight);
+        });
+    }
+    Tour::Beat Select(int wait, std::string words) const {
+        return Do(wait, [w = &app, words = std::move(words)] {
+            w->editor_.MoveCaret(0);
+            w->editor_.Find(words, {}, true);
+        });
+    }
+    Tour::Beat Page(int wait) const { return Do(wait, [kit = *this] { kit.Show(true); }); }
+    Tour::Beat Command(int wait, int id) const { return Do(wait, [w = &app, id] { w->OnCommand(id, 0); }); }
+    void Type(std::vector<Tour::Beat>& beats, int wait, const std::string& text) const {
+        for (const char c : text) beats.push_back(Do(std::exchange(wait, c == '\n' ? 140 : c == ' ' ? 42 : 24), [w = &app, c] { w->editor_.InsertText(std::string(1, c), {}); }));
+    }
+    // Types "/table 2x2" and lets it become one.
+    void Say(std::vector<Tour::Beat>& beats, int wait, const std::string& words) const {
+        Type(beats, wait, "/" + words);
+        beats.push_back(Do(900, [w = &app, words] {
+            const auto wanted = UnderstandQuick(platform::ToWide(words), true);
+            const auto made = wanted.empty() ? std::nullopt : MakeQuick(wanted[0], {{}, true, false});
+            const std::size_t caret = w->editor_.CaretOffset(), size = words.size() + 1;
+            if (!made || caret < size) return;
+            w->editor_.Replace(caret - size, caret, {});
+            if (made->block) w->editor_.InsertBlock(made->text, {});
+            else w->editor_.InsertText(made->text, {});
+        }));
+    }
+    Step End(const wchar_t* text) const {
+        Step end{L"That is all", text};
+        end.next = L"Start writing";
+        end.choices = {{L"Learn a language, step by step", {}, [w = &app] { PostMessageW(w->window_, WM_COMMAND, kLearn, 0); }},
+                       {L"See what only MD++ does", [w = &app] { return w->OnlyHereSteps(); }, {}}};
+        return end;
+    }
+};
+
 // Once ever, and after an update that brought something new. seen: the version
 // whose walkthrough was last shown, 0 for none.
 void MainWindow::ShowTourIfNew() {
@@ -48,6 +107,7 @@ void MainWindow::ShowTourIfNew() {
 }
 
 void MainWindow::StartTour(std::vector<Step> steps) {
+    LeaveLesson();
     if (tour_.Running() || (!tour_.Ready() && !tour_.Create(window_, instance_))) return;
     ShowFindBar(false);
     tourFrom_ = Current().id;
@@ -105,8 +165,18 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     };
     std::vector<Step> steps;
 
-    steps.push_back({L"Welcome to MD++", L"Write something simple. Get something beautiful.\n\nThis is the real app, and it takes a minute or two."});
+    steps.push_back({L"Welcome to MD++", L"Write something simple. Get something beautiful.\n\nThis is the real app, and it takes a minute or two. Where do you come from?"});
     steps.back().next = L"Show me";
+    steps.back().choices = {
+        {L"I am new to all this", [this] {
+            std::vector<Step> all = TourSteps();
+            all.erase(all.begin());
+            return all;
+        }, {}},
+        {L"From Word", [this] { return WordSteps(); }, {}},
+        {L"From Notepad++ or another editor", [this] { return NotepadSteps(); }, {}},
+        {L"From forums, wikis or websites", [this] { return WebSteps(); }, {}},
+    };
 
     Step type{L"Just type", L"A # makes a title, a - makes a list. That is all you need to start."};
     type.target = page;
@@ -167,7 +237,7 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     plus.beats = {{500, act([=] { view(true); })}};
     steps.push_back(std::move(plus));
 
-    Step say{L"Or just say it", L"On an empty line, type / and what you want: \"table Name, Price\" or \"checklist milk, eggs\". For everything else, such as \"dark\" or \"save\", press Ctrl and P."};
+    Step say{L"Or just say it", L"On an empty line, type / and what you want: \"table Name, Price\" or \"checklist milk, eggs\". For everything else, such as \"dark\" or \"save\", press Alt and /."};
     say.keys = {L"/"};
     say.target = page;
     say.beats = {{200, act([=, this] { view(false); editor_.ReplaceAllText({}); editor_.MoveCaret(0); })}};
@@ -218,9 +288,179 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     }
     steps.push_back(std::move(glass));
 
-    Step end{L"That is all", L"You know enough to start. File > Files That Open with MD++ makes your files open here. To see this again, choose Help > Show Me Around."};
-    end.next = L"Start writing";
-    steps.push_back(std::move(end));
+    steps.push_back(TourKit{*this}.End(L"You know enough to start. File > Files That Open with MD++ makes your files open here. To see this again, choose Help > Show Me Around."));
+    return steps;
+}
+
+std::vector<Tour::Step> MainWindow::WordSteps() {
+    const TourKit kit{*this};
+    std::vector<Step> steps;
+
+    Step keys{L"The keys you know", L"Ctrl+B, Ctrl+I and Ctrl+U do what they always did. Bold words get two stars on each side: that is how plain text says bold."};
+    keys.keys = {L"Ctrl", L"B"};
+    keys.target = kit.Page();
+    keys.beats = {kit.Put(200, "Garden party\n\nBring a warm coat.\n"), kit.Select(1300, "warm coat"), kit.Do(700, [this] { editor_.ToggleMarks("**", "**"); })};
+    steps.push_back(std::move(keys));
+
+    Step styles{L"Styles are one key away", L"Heading 1 is in the second set of commands. Hold Alt and press 2, then the letter you see."};
+    styles.keys = {L"Alt", L"2"};
+    styles.target = kit.Deck();
+    styles.beats = {kit.Command(300, kLayerFirst + 2 - 1), kit.Select(1200, "Garden party"), kit.Do(500, [this] { editor_.Restyle(editor::LineStyle::Heading1); })};
+    steps.push_back(std::move(styles));
+
+    Step table{L"Insert > Table, but quicker", L"On an empty line, type / and say what you want. A list shows what you will get. This works for pictures, links, letters and whole pages too."};
+    table.keys = {L"/"};
+    table.target = kit.Page();
+    table.beats = {kit.Do(300, [this] { editor_.MoveCaret(editor_.Text().size()); editor_.InsertText("\n", {}); })};
+    kit.Say(table.beats, 700, "table Who, Brings");
+    steps.push_back(std::move(table));
+
+    Step finished{L"Print view, always one key away", L"You write on this side and look at the finished page on the other. Ctrl+E goes back and forth."};
+    finished.keys = {L"Ctrl", L"E"};
+    finished.target = kit.Page();
+    finished.beats = {kit.Page(600)};
+    steps.push_back(std::move(finished));
+
+    Step files{L"Your Word files", L"Open a .docx like any other file. Only what you change is written back, and MD++ says first if something would get lost. File > Save As makes a new one."};
+    files.keys = {L"Ctrl", L"O"};
+    files.target = kit.Page();
+    steps.push_back(std::move(files));
+
+    Step versions{L"No more final_final_2", L"MD++ keeps every version of what you write. History shows them side by side and brings back any part."};
+    versions.keys = {L"Ctrl", L"Shift", L"H"};
+    versions.target = kit.Deck();
+    versions.beats = {kit.Do(200, [kit] { kit.Show(false); }), kit.Command(500, kLayerFirst + 5 - 1)};
+    steps.push_back(std::move(versions));
+
+    steps.push_back(kit.End(L"The rest is as you would expect. Not sure where something is? Press Alt+/ and type what you are looking for."));
+    return steps;
+}
+
+std::vector<Tour::Step> MainWindow::NotepadSteps() {
+    const TourKit kit{*this};
+    std::vector<Step> steps;
+
+    Step home{L"You are at home here", L"Tabs, encodings, line endings, search with regular expressions, huge files. And whatever was open comes back, saved or not."};
+    home.target = kit.Page();
+    home.beats = {kit.Put(200, "pears\napples\nplums\napples\ncherries\n", editor::Highlight::None)};
+    steps.push_back(std::move(home));
+
+    Step lines{L"Work on whole lines", L"The Lines set sorts, moves, joins, copies and trims. Alt and 4 opens it, and each command shows its letter."};
+    lines.keys = {L"Alt", L"4"};
+    lines.target = kit.Page();
+    lines.beats = {kit.Command(300, kLayerFirst + 4 - 1), kit.Do(900, [this] { editor_.SelectAll(); }), kit.Command(700, kLineSort), kit.Do(1300, [this] { editor_.MoveCaret(0); }), kit.Command(500, kLineDuplicate), kit.Command(600, kLineMoveDown)};
+    steps.push_back(std::move(lines));
+
+    Step all{L"One box for everything", L"Alt and / finds every command, open tab, recent file, heading and line number. Nobody has to remember a menu."};
+    all.keys = {L"Alt", L"/"};
+    all.target = [this] { return BoxOf(finderButton_); };
+    steps.push_back(std::move(all));
+
+    Step config{L"A settings file that explains itself", L"This is a working INI file: programs read it as ever. Its comments are Markdown Plus."};
+    config.target = kit.Page();
+    config.beats = {kit.Put(200, "; <!--mdp-type config lang=ini mdp=1-->\n; # Game settings\n;\n; **Restart the game** after any change.\n\n[screen]\nwidth=1920\nfullscreen=1\n\n; ## Sound\n\n[sound]\nvolume=80\n")};
+    steps.push_back(std::move(config));
+
+    Step page{L"The same file, as a page", L"Ctrl+E shows the finished page of Markdown, HTML, BBCode, wikis and files like this one."};
+    page.keys = {L"Ctrl", L"E"};
+    page.target = kit.Page();
+    page.beats = {kit.Page(500)};
+    steps.push_back(std::move(page));
+
+    Step safe{L"Backups you never think about", L"Every version of every file is kept. If another program changes an open file, MD++ asks which one you want."};
+    safe.keys = {L"Ctrl", L"Shift", L"H"};
+    safe.target = kit.Deck();
+    safe.beats = {kit.Do(200, [kit] { kit.Show(false); }), kit.Command(400, kLayerFirst + 5 - 1)};
+    steps.push_back(std::move(safe));
+
+    steps.push_back(kit.End(L"File > Files That Open with MD++ sets which files open here, and adds Edit with MD++ to the right-click menu."));
+    return steps;
+}
+
+std::vector<Tour::Step> MainWindow::WebSteps() {
+    const TourKit kit{*this};
+    const std::string text = "## Tea house\n\nOpen **every day**, with [a garden](https://example.org).\n\n- Green tea\n- Cake\n";
+    const auto in = [&](convert::Format format) { return convert::FromMdp(text, format).text; };
+    std::vector<Step> steps;
+
+    Step post{L"A post for a forum", L"This is BBCode, the language of forums. MD++ colours it, shows it as a page and saves it as it is."};
+    post.target = kit.Page();
+    post.beats = {kit.Put(200, in(convert::Format::BBCode), editor::Highlight::BBCode)};
+    steps.push_back(std::move(post));
+
+    Step wiki{L"The same, for a wiki", L"MD++ translates between all of them. This is what Wikipedia uses. File > Export writes a file in any of these languages."};
+    wiki.target = kit.Page();
+    wiki.beats = {kit.Put(200, in(convert::Format::MediaWiki), editor::Highlight::MediaWiki)};
+    steps.push_back(std::move(wiki));
+
+    Step web{L"And for a website", L"HTML, without typing a single tag yourself."};
+    web.target = kit.Page();
+    web.beats = {kit.Put(200, in(convert::Format::Html), editor::Highlight::Html)};
+    steps.push_back(std::move(web));
+
+    Step hub{L"One home for all of it", L"In Markdown Plus you write it once, the short way. From here it goes anywhere."};
+    hub.target = kit.Page();
+    hub.beats = {kit.Put(200, text), kit.Page(2200)};
+    steps.push_back(std::move(hub));
+
+    Step say{L"Any language, just by asking", L"Type / and add the language: \"red Hello in BBCode\". Tab goes through the languages, so there is nothing to look up."};
+    say.keys = {L"/"};
+    say.target = kit.Page();
+    say.beats = {kit.Put(200, "")};
+    kit.Say(say.beats, 600, "bold Welcome in HTML");
+    say.beats.push_back(kit.Do(900, [this] { editor_.InsertText("\n\n", {}); }));
+    kit.Say(say.beats, 400, "red Hello in BBCode");
+    steps.push_back(std::move(say));
+
+    steps.push_back(kit.End(L"You can also learn to write these languages yourself. Each lesson takes a few minutes, and you see the result while you type."));
+    return steps;
+}
+
+std::vector<Tour::Step> MainWindow::OnlyHereSteps() {
+    const TourKit kit{*this};
+    std::vector<Step> steps;
+
+    Step mix{L"Languages mix in one line", L"Forum bold, wiki bold and HTML, side by side. Where one mark could mean two things, a jagged yellow line asks. Right-click it to choose."};
+    mix.target = kit.Page();
+    mix.beats = {kit.Put(200, "")};
+    kit.Type(mix.beats, 500, "From a [b]forum[/b], from a '''wiki''', from <mark>a website</mark>.\n");
+    mix.beats.push_back(kit.Page(1500));
+    steps.push_back(std::move(mix));
+
+    Step say{L"Say it, and it is there", L"Not only tables. A progress bar that fills, a calendar, a whole recipe to fill in."};
+    say.keys = {L"/"};
+    say.target = kit.Page();
+    say.beats = {kit.Put(200, "")};
+    kit.Say(say.beats, 600, "progress 70 Painting the shed");
+    say.beats.push_back(kit.Page(1100));
+    steps.push_back(std::move(say));
+
+    Step draw{L"Drawings that move, in the text", L"No picture file, no program to draw with: the drawing is words in your document, and it plays right on the page."};
+    draw.target = kit.Page();
+    std::string drawing = "# Night walk\n";
+    for (const std::string_view line : kDrawing) drawing += line;
+    draw.beats = {kit.Put(200, std::move(drawing)), kit.Page(1800)};
+    steps.push_back(std::move(draw));
+
+    Step pack{L"Everything travels along", L"Pack pictures and other files into the .mdp. One file to send, and nothing is ever missing at the other end."};
+    pack.target = kit.Deck();
+    pack.beats = {kit.Do(200, [kit] { kit.Show(false); }), kit.Command(400, kLayerFirst + 3 - 1)};
+    steps.push_back(std::move(pack));
+
+    Step part{L"Take back one part, not everything", L"History can bring back a single paragraph from last week and leave the rest of today alone."};
+    part.keys = {L"Ctrl", L"Shift", L"H"};
+    part.target = kit.Deck();
+    part.beats = {kit.Command(200, kLayerFirst + 5 - 1)};
+    steps.push_back(std::move(part));
+
+    Step ai{L"Write together with an AI", L"An AI app can write in the same document while you watch, and you keep or undo each change. It is off until you allow it in the AI menu."};
+    ai.target = [this] { return BoxOf(window_); };
+    steps.push_back(std::move(ai));
+
+    Step learn{L"It teaches, too", L"Sixteen short courses: HTML, wiki text, JSON, drawings and more. You type, and see right away what it does."};
+    learn.next = L"Start writing";
+    learn.choices = {{L"Choose something to learn", {}, [this] { PostMessageW(window_, WM_COMMAND, kLearn, 0); }}};
+    steps.push_back(std::move(learn));
     return steps;
 }
 

@@ -21,7 +21,7 @@ namespace mdpp::ui {
 namespace {
 
 constexpr wchar_t kClass[] = L"MDPlusPlusTour";
-constexpr float kWidth = 400, kEdge = 24, kGlow = 16, kButton = 38; // At 96 DPI.
+constexpr float kWidth = 400, kEdge = 24, kGlow = 16, kButton = 38, kChoice = 42; // At 96 DPI.
 constexpr ULONGLONG kPraise = 1100;
 constexpr BYTE kDark = 150; // How much the veil darkens.
 
@@ -168,7 +168,10 @@ void Tour::Go(std::size_t step) {
     stepAt_ = beatAt_ = GetTickCount64();
     words_ = {};
     size_ = Measure();
-    SetWindowTextW(card_, (steps_[step].title + L". " + steps_[step].text).c_str()); // For screen readers.
+    choices_.clear();
+    std::wstring all = steps_[step].title + L". " + steps_[step].text; // For screen readers.
+    for (std::size_t i = 0; i < steps_[step].choices.size(); ++i) all += L" " + std::to_wstring(i + 1) + L": " + steps_[step].choices[i].text + L".";
+    SetWindowTextW(card_, all.c_str());
     NotifyWinEvent(EVENT_SYSTEM_ALERT, card_, OBJID_CLIENT, CHILDID_SELF);
 }
 
@@ -183,6 +186,19 @@ void Tour::Next() {
     else Stop();
 }
 
+void Tour::Choose(std::size_t choice) {
+    const Choice chosen = steps_[step_].choices[choice]; // A copy: the steps it is in go away.
+    if (!chosen.steps) {
+        Stop();
+        if (chosen.after) chosen.after();
+        return;
+    }
+    std::vector<Step> steps = chosen.steps();
+    if (!running_ || steps.empty()) return;
+    steps_ = std::move(steps);
+    Go(0);
+}
+
 bool Tour::Handle(const MSG& message) {
     if (!running_) return false;
     if (message.hwnd == card_ || message.hwnd == veil_ || GetAncestor(message.hwnd, GA_ROOT) != owner_) return false;
@@ -192,6 +208,8 @@ bool Tour::Handle(const MSG& message) {
         return true;
     }
     if (down && (message.wParam == VK_RETURN || message.wParam == VK_RIGHT || message.wParam == VK_SPACE)) Next();
+    if (down && running_ && message.wParam >= '1' && message.wParam < '1' + steps_[step_].choices.size()) Choose(message.wParam - '1');
+    if (!running_) return true;
     if (steps_[step_].done && !praised_) return (down && message.wParam != VK_MENU) || message.message == WM_CHAR; // The user's turn: Alt keys and the mouse.
     // Typing or clicking into the demonstration would only garble it. The frame still works.
     return key || (message.message >= WM_LBUTTONDOWN && message.message <= WM_MOUSELAST);
@@ -225,7 +243,7 @@ SIZE Tour::Measure() {
         graphics.MeasureString(step.text.c_str(), -1, drawing_->text.get(), Gdiplus::RectF(0, 0, (kWidth - 2 * kEdge) * scale, 2000), nullptr, &box);
     }
     ReleaseDC(nullptr, dc);
-    const float height = kEdge + 34 + 8 + box.Height / scale + (step.keys.empty() ? 0 : 54) + 22 + kButton + kEdge;
+    const float height = kEdge + 34 + 8 + box.Height / scale + (step.keys.empty() ? 0 : 54) + kChoice * static_cast<float>(step.choices.size()) + 22 + kButton + kEdge;
     return {static_cast<LONG>(kWidth * scale), static_cast<LONG>(height * scale)};
 }
 
@@ -404,6 +422,21 @@ void Tour::DrawCard() {
             }
         }
 
+        choices_.clear();
+        for (std::size_t i = 0; i < step.choices.size(); ++i) {
+            const RectF row(left, y + rise, inner, (kChoice - 8) * scale);
+            const bool hot = hot_ == static_cast<Hit>(static_cast<int>(Hit::First) + static_cast<int>(i));
+            const SolidBrush back(Paint(hot ? theme.accentSoft : theme.hover, seen * 255));
+            Fill(graphics, row, 10 * scale, back);
+            Line(graphics, row, 10 * scale, Paint(hot ? theme.accent : theme.line, seen * 255), scale);
+            StringFormat middle;
+            middle.SetLineAlignment(StringAlignmentCenter);
+            graphics.DrawString(std::to_wstring(i + 1).c_str(), -1, drawing_->key.get(), RectF(row.X + 12 * scale, row.Y, 20 * scale, row.Height), &middle, &accent);
+            graphics.DrawString(step.choices[i].text.c_str(), -1, drawing_->text.get(), RectF(row.X + 34 * scale, row.Y, row.Width - 40 * scale, row.Height), &middle, &ink);
+            choices_.push_back({static_cast<LONG>(row.X), static_cast<LONG>(row.Y), static_cast<LONG>(row.X + row.Width), static_cast<LONG>(row.Y + row.Height)});
+            y += kChoice * scale;
+        }
+
         const float bottom = box.Y + box.Height - kEdge * scale, top = bottom - kButton * scale;
         StringFormat center;
         center.SetAlignment(StringAlignmentCenter);
@@ -438,7 +471,12 @@ void Tour::DrawCard() {
     layer.Show(card_, {static_cast<LONG>(place_[0].at - glow), static_cast<LONG>(place_[1].at - glow)}, opacity_.at);
 }
 
-Tour::Hit Tour::HitAt(POINT point) const { return PtInRect(&next_, point) ? Hit::Next : PtInRect(&skip_, point) ? Hit::Skip : Hit::None; }
+Tour::Hit Tour::HitAt(POINT point) const {
+    for (std::size_t i = 0; i < choices_.size(); ++i) {
+        if (PtInRect(&choices_[i], point)) return static_cast<Hit>(static_cast<int>(Hit::First) + static_cast<int>(i));
+    }
+    return PtInRect(&next_, point) ? Hit::Next : PtInRect(&skip_, point) ? Hit::Skip : Hit::None;
+}
 
 LRESULT Tour::Handle(UINT message, WPARAM w, LPARAM l) {
     switch (message) {
@@ -459,6 +497,7 @@ LRESULT Tour::Handle(UINT message, WPARAM w, LPARAM l) {
         const Hit hit = HitAt({GET_X_LPARAM(l), GET_Y_LPARAM(l)});
         if (hit == Hit::Next) Next();
         if (hit == Hit::Skip) Stop();
+        if (const std::size_t choice = static_cast<std::size_t>(hit) - static_cast<std::size_t>(Hit::First); hit >= Hit::First && choice < steps_[step_].choices.size()) Choose(choice);
         return 0;
     }
     default: break;

@@ -20,6 +20,7 @@
 #include "../markup/mixed.h"
 #include "../editor/text_file.h"
 #include "../history/recorder.h"
+#include "../learn/lessons.h"
 #include "../mdp/document_type.h"
 #include "../mdp/version.h"
 #include "../mcp/pipe.h"
@@ -31,6 +32,7 @@
 #include "command_finder.h"
 #include "command_layers.h"
 #include "quick_commands.h"
+#include "lesson_panel.h"
 #include "mode_switch.h"
 #include "picker.h"
 #include "session.h"
@@ -208,7 +210,8 @@ private:
     // Makes MDP of the shown tab, from whatever it is written in. It has a copy of the text,
     // so it can run on any thread and at any time.
     std::function<convert::Converted()> AsMdp(const Tab& tab) const;
-    void ShowPage(std::string_view text, bool html); // In View mode.
+    void ShowPage(std::string_view text, bool html);
+    void Print(); // In View mode.
     void HideEditor();
     std::optional<convert::Format> FormatOfTab(const Tab& tab) const; // By its name, or else by what is in it.
     void ShowAbout();
@@ -218,6 +221,46 @@ private:
     void EndTour();
     std::vector<Tour::Step> TourSteps();
     std::vector<Tour::Step> NewsSteps(int seen);
+    std::vector<Tour::Step> WordSteps();
+    std::vector<Tour::Step> NotepadSteps();
+    std::vector<Tour::Step> WebSteps();
+    std::vector<Tour::Step> OnlyHereSteps();
+    struct TourKit; // What they all need.
+
+    // Lessons, in main_window_learn.cpp.
+    static constexpr UINT kLearnMessage = WM_APP + 11; // Start this one, by its number:
+    static constexpr WPARAM kFirstWalk = 1000;         // a walkthrough from here on, a lesson before.
+    static constexpr std::size_t kLongestLesson = 100000;
+    struct Lesson {
+        const learn::Course* course = nullptr;
+        unsigned tab = 0, from = 0; // Its own tab, and the one to go back to.
+        std::size_t at = 0;         // The task; past the last one it is over.
+        std::string begin;          // The text the task began with.
+        bool done = false, helped = false;
+        std::wstring note;
+        std::string typing;         // The answer, while it is typed for the learner,
+        std::size_t typed = 0;      // and how much of it is there.
+    };
+    bool LessonHere() const; // In the shown tab.
+    std::vector<FinderItem> LearnItems(const std::wstring& typed);
+    void OpenLearn();
+    void Learn(std::size_t what);
+    void StartLesson(const learn::Course& course);
+    void LeaveLesson();
+    void KeepLesson();
+    void GoToTask(std::size_t at, bool on);
+    void LoadLesson(const std::string& text, std::size_t caret);
+    void BeginTask();
+    void TurnLesson();
+    void LessonChanged();
+    bool LessonTimer(UINT_PTR timer);
+    void ShowLessonPage();
+    void ShowAnswer();
+    void TypeOn(bool all);
+    void StopTyping();
+    void LessonCommand(int id);
+    bool LessonKey(const MSG& message);
+    static editor::Highlight HighlightOfName(const std::wstring& name);
 
     void CheckForUpdates(bool asked); // asked: by the user, who then also hears that there is none.
     void OnUpdateNews(int kind, int value);
@@ -272,6 +315,9 @@ private:
     void HoldAlt(bool down);
     RECT WritingPlace() const; // Where the eye is: the caret, or the middle of the page.
     Tour tour_;
+    LessonPanel lesson_;
+    std::optional<Lesson> learning_;
+    bool lessonShown_ = false; // The window is laid out for it.
     unsigned tourTab_ = 0, tourFrom_ = 0; // Its own tab, and the one to go back to.
     std::size_t tourLayer_ = 0;
     bool tourGuide_ = true;

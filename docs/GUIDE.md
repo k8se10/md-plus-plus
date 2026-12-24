@@ -1,13 +1,43 @@
 # MD++ guide
 
 Everything the app does and how to reach it. If you'd rather be shown, use
-**Help > Show Me Around**.
+**Help > Show Me Around**. If you'd rather learn by doing, use [Help > Learn](#learn).
 
-[Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+
+## Learn
+
+**Help > Learn** has short lessons and walkthroughs. No account, no internet, and nothing
+to know beforehand.
+
+**Lessons** teach you a language by writing it. You type on the left and the page on the
+right follows. MD++ looks at what your text *does*, so your own words count, not only the
+example.
+
+- **Show me** (or `F1`) types the answer for you. **Let me try** takes it out again.
+- **Next** goes on (`Ctrl+Enter`), **Skip** passes over a step, and **Back** goes back.
+- **Leave** (or `Esc`) ends the lesson at any time. MD++ remembers where you were.
+- At the end, **Keep my page** makes what you wrote a document of your own.
+
+| Subject | Lessons |
+|---|---|
+| MD++'s own | Markdown Plus |
+| Documents | Markdown, Textile, reStructuredText |
+| The web | HTML, CSS, SVG drawings |
+| Forums and wikis | BBCode, MediaWiki |
+| Diagrams and formulas | Mermaid, TeX maths. MD++ checks them but shows them as text for now |
+| Files that programs read | JSON, YAML, INI, XML |
+| Searching | Search patterns (regular expressions) |
+
+**Walkthroughs** show the real app and are for watching. There is one for first steps, one
+each if you come from Word, from Notepad++, or from forums, wikis and websites, and one
+about what only MD++ does. The first card at the first start asks where you come from.
+
+You can also type `/learn html` on an empty line, or "learn html" in Do Anything.
 
 ## Find anything
 
-Press `Ctrl+P` and type. The box finds every command, open document, recent file,
+Press `Alt+/`, or click **Do anything** at the top, and type. The box finds every command, open document, recent file,
 heading and line number. Everyday words work: "todo" finds Tasks.
 
 ## Quick commands
@@ -26,6 +56,11 @@ Say what you want and MD++ writes it. **On an empty line, type `/`**, then some 
 | `/hidden Answer: it was the cat` | Words that show after a click |
 | `/red Hello` | Words in a colour. Also `bold`, `italic`, `underline` and `highlight` |
 | `/diagram Order, Pack, Send` | Boxes with arrows. Also `chart Rent 60, Food 40` and `formula` |
+| `/progress 70 Painting the shed` | A bar that fills |
+| `/timeline 2020 Start, 2024 Growth` | Events in order, as a Mermaid diagram |
+| `/calendar march` | A month, as a table |
+| `/keys Ctrl+S` | Keys that look like keys |
+| `/letter`, `/recipe`, `/cv`, `/invitation`, `/meeting notes`, `/week plan`, `/readme` | A whole page to fill in |
 | `/code python`, `/line`, `/date` | Code, a line across, today's date |
 
 - **In any language:** end with "in HTML", "in BBCode", "in Textile", "in wiki" or "in rst", or press
@@ -34,7 +69,7 @@ Say what you want and MD++ writes it. **On an empty line, type `/`**, then some 
 - **Small slips are fine:** "tabel 3 by 4" works.
 - **You only wanted a slash?** `Esc` leaves everything you typed as text. **Edit > Ask After / on an
   Empty Line** turns it off, and **Edit > Insert by Asking** opens the same list anywhere.
-- `Ctrl+P` understands the same words. In a file that is not markup, such as a program, name the
+- **Do Anything** (`Alt+/`) understands the same words. In a file that is not markup, such as a program, name the
   language there: "table 2x2 in HTML".
 
 ## View and Edit
@@ -167,6 +202,18 @@ Encoding** changes the file, and warns if a letter can't be stored that way.
 - **View > Show Whitespace** shows spaces and tabs, and **View > Command Deck** hides or
   shows the deck.
 
+## Print
+
+**File > Print** or `Ctrl+P` opens a preview, on white paper even in the dark theme. Choose
+your printer there, or "Save as PDF".
+
+- **View or Edit:** the switch at the top chooses between the finished page, which it starts
+  with, and the text as you write it, in the editor's colours. Files without a View, such as
+  programs, print as text.
+- Scripts in a document do not run on paper, so what they would draw is missing.
+- Pictures from the web are only there if **View > Always Load Pictures from the Web** is on.
+- Files over 20 MB cannot be printed. Printing needs the WebView2 Runtime, as View does.
+
 ## Work with an AI
 
 1. Turn on **AI > Let AI Apps Connect**.
@@ -205,7 +252,8 @@ goes to the AI app you chose, under that app's own terms.
 
 | Keys | What they do |
 |---|---|
-| `Ctrl+P` | Do anything |
+| `Ctrl+P` | Print |
+| `Alt+/` | Do anything. On a keyboard where the slash needs Shift, hold that too |
 | `Ctrl+E` | View or Edit |
 | `Ctrl+N`, `Ctrl+O`, `Ctrl+S` | New, open, save |
 | `Ctrl+Alt+S`, `Ctrl+Shift+S` | Save as, save all |

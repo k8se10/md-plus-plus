@@ -32,6 +32,7 @@
 #include "history_window.h"
 #include "import_export.h"
 #include "picker.h"
+#include "print_window.h"
 #include "resources.h"
 #include "status_bar.h"
 #include "theme.h"
@@ -70,8 +71,8 @@ constexpr ACCEL kKeys[] = {
     {FCONTROL | FVIRTKEY, VK_OEM_PLUS, kZoomIn}, {FCONTROL | FVIRTKEY, VK_OEM_MINUS, kZoomOut}, {FCONTROL | FVIRTKEY, '0', kZoomReset},
     {FALT | FVIRTKEY, 'Z', kWrap},
     {FCONTROL | FVIRTKEY, 'E', kToggleView},
-    {FCONTROL | FVIRTKEY, 'P', kFindAnything},
-    {FCONTROL | FSHIFT | FVIRTKEY, 'P', kFindAnything},
+    {FCONTROL | FVIRTKEY, 'P', kPrint},
+    {FALT | FVIRTKEY, VK_OEM_2, kFindAnything}, // The / key; SlashKey finds it on other keyboards.
     {FCONTROL | FSHIFT | FVIRTKEY, 'H', kHistory},
 };
 
@@ -80,6 +81,14 @@ constexpr ACCEL kEditKeys[] = {
     {FCONTROL | FVIRTKEY, 'Z', kUndo}, {FCONTROL | FVIRTKEY, 'Y', kRedo}, {FCONTROL | FSHIFT | FVIRTKEY, 'Z', kRedo}, {FCONTROL | FVIRTKEY, 'X', kCut},
     {FCONTROL | FVIRTKEY, 'C', kCopy}, {FCONTROL | FVIRTKEY, 'V', kPaste}, {FCONTROL | FVIRTKEY, 'A', kSelectAll},
 };
+
+// Alt and the key that types /. On many keyboards that takes Shift, or is another key.
+ACCEL SlashKey() {
+    const SHORT typed = VkKeyScanW(L'/');
+    const int held = HIBYTE(typed);
+    if (typed == -1 || held > 1) return {FALT | FVIRTKEY, VK_OEM_2, kFindAnything};
+    return {static_cast<BYTE>(FALT | FVIRTKEY | (held ? FSHIFT : 0)), LOBYTE(typed), kFindAnything};
+}
 
 bool SamePath(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
@@ -111,6 +120,8 @@ editor::Highlight HighlightFor(const std::wstring& path, bool large) {
     const auto format = FormatOf(path);
     return format ? HighlightOf(*format) : editor::Highlight::None;
 }
+
+constexpr wchar_t kDataFiles[] = L"*.json;*.yaml;*.yml;*.ini;*.toml;*.csv"; // Never Markdown, saved or not.
 
 constexpr convert::Format kLanguages[] = {convert::Format::BBCode, convert::Format::Html, convert::Format::Textile, convert::Format::MediaWiki, convert::Format::ReStructuredText};
 
@@ -188,6 +199,7 @@ bool MainWindow::Create(int showCommand) {
     if (!RegisterClassExW(&wc)) return false;
 
     keys_.assign(std::begin(kKeys), std::end(kKeys));
+    *std::ranges::find(keys_, kFindAnything, &ACCEL::cmd) = SlashKey();
     keys_.insert(keys_.end(), std::begin(kEditKeys), std::end(kEditKeys));
     for (char key = 'A'; key <= 'Z'; ++key) {
         if (KeyMap::Usable(key)) keys_.push_back({FALT | FVIRTKEY, static_cast<WORD>(key), static_cast<WORD>(kLayerKey + key)});
@@ -216,7 +228,8 @@ bool MainWindow::Create(int showCommand) {
     };
     const HMENU fileMenu = popup(L"&File", {{kNew, L"&New\tCtrl+N"}, {kOpen, L"&Open...\tCtrl+O"}, {0, nullptr}, {kSave, L"&Save\tCtrl+S"},
         {kSaveAs, L"Save &As...\tCtrl+Alt+S"}, {kSaveAll, L"Save A&ll\tCtrl+Shift+S"}, {kReload, L"&Reload from Disk\tF5"}, {0, nullptr},
-        {kImport, L"&Import into MDP..."}, {kConvert, L"Conver&t This File to MDP"}, {kExport, L"&Export a Copy..."}, {kAttachments, L"&Packed Files..."}, {0, nullptr},
+        {kImport, L"&Import into MDP..."}, {kConvert, L"Conver&t This File to MDP"}, {kExport, L"&Export a Copy..."}, {kAttachments, L"Packe&d Files..."}, {0, nullptr},
+        {kPrint, L"&Print...\tCtrl+P"}, {0, nullptr},
         {kHistory, L"&History...\tCtrl+Shift+H"}, {kKeepHistory, L"&Keep History"}, {kClearHistory, L"Clear History of This &File"}, {0, nullptr},
         {kFileTypes, L"Files That Open wit&h MD++..."}, {0, nullptr},
         {kClose, L"&Close Tab\tCtrl+W"}, {kExit, L"E&xit\tAlt+F4"}});
@@ -229,7 +242,7 @@ bool MainWindow::Create(int showCommand) {
         {kPaste, L"&Paste\tCtrl+V"}, {kSelectAll, L"Select &All\tCtrl+A"}, {0, nullptr}, {kQuick, L"&Insert by Asking..."}, {kQuickSlash, L"As&k After / on an Empty Line"}, {0, nullptr}, {kFind, L"&Find...\tCtrl+F"},
         {kReplace, L"R&eplace...\tCtrl+H"}, {kFindNext, L"Find &Next\tF3"}, {kFindPrevious, L"Find Pre&vious\tShift+F3"},
         {kGoToLine, L"&Go to Line...\tCtrl+G"}});
-    popup(L"&View", {{kFindAnything, L"&Do Anything...\tCtrl+P"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
+    popup(L"&View", {{kFindAnything, L"&Do Anything...\tAlt+/"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
         {kZoomOut, L"Zoom &Out\tCtrl+-"}, {kZoomReset, L"R&eset Zoom\tCtrl+0"}, {0, nullptr}, {kNextTab, L"&Next Tab\tCtrl+Tab"},
         {kPreviousTab, L"&Previous Tab\tCtrl+Shift+Tab"}});
     popup(L"AI", {{kAiConnect, L"&Let AI Apps Connect"}, {kAiHelp, L"&How to Connect an AI App..."}, {0, nullptr}, {kAiAllow, L"&Allow AI in This Document"},
@@ -240,7 +253,7 @@ bool MainWindow::Create(int showCommand) {
     InsertMenuW(GetSubMenu(menu, kViewMenu), 2, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(themes), L"&Theme");
     const HMENU format = popup(L"F&ormat", {{kDocumentType, L"&Document Type..."}, {kVariant, L"Which Mar&kdown Is This..."}, {0, nullptr}, {kEolCrLf, L"Line Endings: &Windows (CRLF)"}, {kEolLf, L"Line Endings: &Unix (LF)"},
         {kEolCr, L"Line Endings: &Mac (CR)"}});
-    popup(L"&Help", {{kTour, L"&Show Me Around"}, {0, nullptr}, {kCheckUpdates, L"&Check for Updates..."}, {kAutoUpdate, L"Check at &Every Start"}, {0, nullptr}, {kAbout, L"&About MD++"}});
+    popup(L"&Help", {{kLearn, L"&Learn..."}, {kTour, L"&Show Me Around"}, {0, nullptr}, {kCheckUpdates, L"&Check for Updates..."}, {kAutoUpdate, L"Check at &Every Start"}, {0, nullptr}, {kAbout, L"&About MD++"}});
     const HMENU reopen = popup(nullptr, {{kReopenUtf8, L"UTF-&8"}, {kReopenUtf16Le, L"UTF-16 &LE"}, {kReopenUtf16Be, L"UTF-16 &BE"},
         {kReopenAnsi, L"&ANSI"}});
     const HMENU encode = popup(nullptr, {{kEncodeUtf8, L"UTF-&8"}, {kEncodeUtf8Bom, L"UTF-8 with BO&M"}, {kEncodeUtf16Le, L"UTF-16 &LE"},
@@ -296,7 +309,7 @@ bool MainWindow::CreateControls() {
     events.leave = [this] { FocusActiveView(); };
     finderButton_ = CreateWindowExW(0, WC_BUTTONW, L"Do anything", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | BS_OWNERDRAW, 0, 0, 0, 0, window_,
                                     reinterpret_cast<HMENU>(static_cast<INT_PTR>(kFindAnything)), instance_, nullptr);
-    if (!tabControl_ || !status_ || !deck_.Create(window_, instance_, std::move(events)) || !bubble_.Create(window_, instance_, [this] { deck_.SetAltHeld(false); }) || !switch_.Create(window_, instance_, [this] { OnCommand(kToggleView, 0); }) ||
+    if (!tabControl_ || !status_ || !deck_.Create(window_, instance_, std::move(events)) || !bubble_.Create(window_, instance_, [this] { deck_.SetAltHeld(false); }) || !switch_.Create(window_, instance_, [this] { OnCommand(kToggleView, 0); }) || !lesson_.Create(window_, instance_) ||
         !editor_.Create(window_, instance_)) {
         return false;
     }
@@ -419,6 +432,7 @@ void MainWindow::UpdateLook() {
     tabStrip_.SetFonts(fonts.get(), dpi_);
     deck_.SetFonts(fonts.get(), dpi_);
     switch_.SetFonts(fonts.get(), dpi_);
+    lesson_.SetFonts(fonts.get(), dpi_);
     SetStatusBarFonts(status_, fonts.get());
     StyleMenus(window_, fonts.get());
     StyleMenus(deck_.Window(), fonts.get());
@@ -454,7 +468,10 @@ void MainWindow::Layout() {
     const int findHeight = findVisible_ ? scale(80) : 0;
     const int deckHeight = deckVisible_ ? deck_.Height() : 0, switchWidth = std::min(switch_.Width(), static_cast<int>(client.right));
     const int aiHeight = aiVisible_ ? scale(44) : 0;
-    const int editorTop = tabEnd + deckHeight + aiHeight;
+    const bool lesson = LessonHere();
+    const int lessonHeight = lesson ? std::min(lesson_.Height(client.right), static_cast<int>(client.bottom) / 2) : 0;
+    const int editorTop = tabEnd + deckHeight + aiHeight + lessonHeight;
+    const int editorWidth = lesson && !webFailed_ ? client.right / 2 - scale(1) : client.right; // The page is beside it.
     const int editorHeight = std::max(0, static_cast<int>(client.bottom) - editorTop - statusHeight - findHeight);
     const int finderWidth = client.right > scale(860) ? scale(210) : scale(44); // Only its icon in a narrow window.
     titleBar_.Layout();
@@ -463,8 +480,11 @@ void MainWindow::Layout() {
     InvalidateRect(finderButton_, nullptr, FALSE);
     MoveWindow(switch_.Window(), client.right - switchWidth, titleHeight, switchWidth, tabHeight, TRUE);
     MoveWindow(deck_.Window(), 0, tabEnd, client.right, deckHeight, TRUE);
-    MoveWindow(editor_.Window(), 0, editorTop, client.right, editorHeight, TRUE);
-    web_.SetBounds({0, editorTop, client.right, editorTop + editorHeight});
+    if (lesson) MoveWindow(lesson_.Window(), 0, editorTop - lessonHeight, client.right, lessonHeight, TRUE);
+    MoveWindow(editor_.Window(), 0, editorTop, editorWidth, editorHeight, TRUE);
+    const RECT page{lesson ? editorWidth + scale(2) : 0, editorTop, client.right, editorTop + editorHeight};
+    if (lesson) RedrawWindow(window_, &page, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_NOCHILDREN); // Before the see-through page covers it.
+    web_.SetBounds(page);
 
     int right = client.right - scale(8);
     for (std::size_t i = aiControls_.size(); aiVisible_ && i-- > 0;) {
@@ -517,7 +537,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         painter.Symbol(Icon::Find, {box.left + scale(8), box.top, box.left + scale(26), box.bottom}, scale(17), theme.accent, Mix(theme.accent, theme.page, 25), theme.page);
         if (box.right - box.left > scale(100)) {
             painter.Text(L"Do anything", {box.left + scale(34), box.top, box.right, box.bottom}, fonts_->text.get(), theme.text, DT_LEFT);
-            painter.Text(L"Ctrl+P", {box.left, box.top, box.right - scale(10), box.bottom}, fonts_->caption.get(), theme.muted, DT_RIGHT);
+            painter.Text(L"Alt+/", {box.left, box.top, box.right - scale(10), box.bottom}, fonts_->caption.get(), theme.muted, DT_RIGHT);
         }
         return TRUE;
     }
@@ -586,6 +606,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         OnCommand(LOWORD(w), HIWORD(w));
         return 0;
     case WM_TIMER:
+        if (LessonTimer(w)) return 0;
         if (w == kMixedTimer) {
             KillTimer(window_, kMixedTimer);
             if (!tabs_.empty()) ShowMixed();
@@ -639,7 +660,10 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         if (!tabs_.empty()) QuickInsert(true);
         return 0;
     case kViewStateMessage: // For the tests: which render is on screen.
-        return Current().viewing ? static_cast<LRESULT>(web_.ShownDocument()) : 0;
+        return Current().viewing || LessonHere() ? static_cast<LRESULT>(web_.ShownDocument()) : 0;
+    case kLearnMessage:
+        Learn(w);
+        return 0;
     case kUpdateMessage:
         OnUpdateNews(static_cast<int>(w), static_cast<int>(l));
         return 0;
@@ -673,6 +697,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         if (!IsWindowEnabled(window_)) return 0; // A question is open, and whoever asked it goes on afterwards.
         RecordChanges();
         tour_.Stop();
+        LeaveLesson();
         SaveSession(true);
         for (std::size_t i = 0; i < tabs_.size(); ++i) {
             if (!KeptForNextTime(*tabs_[i]) && !ConfirmClose(i)) return 0;
@@ -690,6 +715,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         return 0;
     case WM_QUERYENDSESSION:
         tour_.Stop();
+        LeaveLesson();
         RecordChanges();
         SaveSession(true);
         for (std::size_t i = 0; i < tabs_.size(); ++i) {
@@ -730,7 +756,7 @@ bool StartsChange(const MSG& message) {
 int MainWindow::Run() {
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
-        if (tour_.Handle(message)) continue;
+        if (tour_.Handle(message) || LessonKey(message)) continue;
         ServeAi(); // On every message: one posted while a question was open is gone.
         if (message.message == WM_KEYDOWN && message.hwnd == editor_.Window()) lastKey_ = GetTickCount64();
         // Deleting the line break above packed files would damage them.
@@ -792,6 +818,8 @@ void MainWindow::HoldAlt(bool down) {
 int MainWindow::Ask(const std::wstring& text, UINT flags) const { return ShowMessage(window_, instance_, text, flags); }
 
 // --- Tabs -----------------------------------------------------------------
+
+editor::Highlight MainWindow::HighlightOfName(const std::wstring& name) { return HighlightFor(name, false); }
 
 std::size_t MainWindow::IndexOf(unsigned id) const {
     const auto it = std::ranges::find_if(tabs_, [&](const auto& tab) { return tab->id == id; });
@@ -902,7 +930,7 @@ void MainWindow::UpdateStatus() {
     const std::wstring texts[kStatusParts] = {
         !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : viewPending_ ? L"Making the page..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_.ReadOnly() ? L"Read-only"
             : PackedIn(tab) && !tab.unseen.empty() ? L"Not shown, but kept when you save: " + platform::ToWide(tab.unseen[0]) + (tab.unseen.size() > 1 ? L" and more" : L"")
-            : LanguageOf(tab) ? L"Ctrl+P, mdp: turn into MDP" : MixedStatus(),
+            : LanguageOf(tab) ? L"Alt+/, mdp: turn into MDP" : MixedStatus(),
         tab.viewing ? L"" : position,
         !tab.type.type.empty() ? DescribeType(tab.type) : IsMdp(NameOf(tab)) && IsMarkdown(tab) ? DescribeVersion(tab.type) : PackedIn(tab) ? FormatName(*PackedIn(tab)) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
         PackedIn(tab) ? std::wstring() : editor::DescribeLineEnding(tab.format),
@@ -921,6 +949,10 @@ bool MainWindow::ConfirmClose(std::size_t index) {
 }
 
 bool MainWindow::CloseTab(std::size_t index) {
+    if (learning_ && tabs_[index]->id == learning_->tab) {
+        LeaveLesson(); // Nothing of it is kept, so there is nothing to ask.
+        return true;
+    }
     if (!ConfirmClose(index)) return false;
     RecordChanges();
     if (tabs_[index]->Dirty()) tabs_[index]->history.Discard();
@@ -1419,6 +1451,7 @@ bool MainWindow::CanRun(const LayerAction& action) const {
     switch (action.command) {
     case kHistory: return tab.history.History() != nullptr;
     case kAttachments: return settled && IsMarkdown(tab);
+    case kPrint: return settled && !tab.large;
     case kConvert: return settled && CanExpand(tab);
     case kExport: return settled;
     default: return true;
@@ -1536,6 +1569,8 @@ std::vector<Findable> MainWindow::Findables() {
         {kCheckUpdates, L"Check for updates", L"new version upgrade install download", L"", Icon::Import, false},
         {kAutoUpdate, L"Check for updates at every start", L"automatic version on off", L"", Icon::Import, false},
         {kVariant, L"Which Markdown is this", L"variant flavor flavour dialect obsidian pandoc multimarkdown kramdown quarto mdx mkdocs gitlab discord reddit slack github", L"", Icon::Document, true},
+        {kPrint, L"Print", L"paper printer pdf save as pdf page preview", L"Ctrl+P", Icon::Page, false},
+        {kLearn, L"Learn a language or feature", L"lesson lessons tutorial teach course practice help how walkthrough", L"", Icon::Heading, false},
         {kTour, L"Show me around", L"tour walkthrough tutorial help learn how start guide demo introduction", L"", Icon::Document, false},
         {kAbout, L"About MD++", L"version number help", L"", Icon::Document, false},
         {kGlass, L"Glass tint", L"transparency transparent opacity blur liquid see through solid slider appearance white stain", L"", Icon::Theme, false},
@@ -1613,6 +1648,7 @@ std::vector<Findable> MainWindow::Findables() {
             (extra.id >= kReopenUtf8 && extra.id <= kReopenAnsi && Current().path.empty()) || (PackedIn(Current()) && IsForText(extra.id))) continue;
         all.push_back({{extra.name, L"", extra.keys, extra.icon, theme.muted, command(extra.id)}, extra.words, 0, 2});
     }
+    for (FinderItem& item : LearnItems(L"")) all.push_back({std::move(item), L"lesson learn tutorial walkthrough tour", 0, 0});
     for (std::size_t i = 0; i < tabs_.size(); ++i) {
         if (i == current_) continue;
         all.push_back({{tabs_[i]->name, L"Open tab", L"", IsMarkdown(*tabs_[i]) ? Icon::Document : Icon::Page, theme.Of(Tint::File), [this, id = tabs_[i]->id] {
@@ -1712,6 +1748,10 @@ QuickPlace MainWindow::PlaceForQuick() const {
 
 std::vector<FinderItem> MainWindow::QuickItems(const std::wstring& typed, bool all) {
     std::vector<FinderItem> items;
+    for (const wchar_t* asks : {L"learn", L"teach me", L"teach", L"lesson", L"tutorial"}) { // "learn html"
+        const std::size_t size = wcslen(asks);
+        if (_wcsnicmp(typed.c_str(), asks, size) == 0 && (typed.size() == size || typed[size] == L' ')) return LearnItems(typed.substr(size));
+    }
     if (Current().viewing || Current().loading || editor_.ReadOnly()) return items;
     const QuickPlace place = PlaceForQuick();
     for (const QuickRequest& request : UnderstandQuick(typed, all)) {
@@ -2203,7 +2243,7 @@ std::optional<convert::Format> MainWindow::PackedIn(const Tab& tab) const {
 bool MainWindow::CanExpand(const Tab& tab) const { return HasVariant(tab) || PackedIn(tab) || (!IsMarkdown(tab) && FormatOfTab(tab)); }
 
 bool MainWindow::IsMarkdown(const Tab& tab) const {
-    return !InComments(tab) && (tab.path.empty() ? !FormatOf(tab.name) : HighlightFor(tab.path, false) == editor::Highlight::Markdown || tab.language.markdown);
+    return !InComments(tab) && (tab.path.empty() ? !FormatOf(tab.name) && PathMatchSpecExW(tab.name.c_str(), kDataFiles, PMSF_MULTIPLE) != S_OK : HighlightFor(tab.path, false) == editor::Highlight::Markdown || tab.language.markdown);
 }
 
 std::optional<convert::Format> MainWindow::FormatOfTab(const Tab& tab) const { return tab.language.format ? tab.language.format : FormatOf(NameOf(tab)); }
@@ -2312,6 +2352,7 @@ std::optional<convert::Format> MainWindow::LanguageOf(const Tab& tab) const {
 
 void MainWindow::ToggleView() {
     Tab& tab = Current();
+    if (LessonHere()) return; // Both are there already.
     if (!tab.viewing && !CanView(tab)) return;
     if (!tab.viewing) tab.viewPosition = editor_.ScrollPosition();
     tab.viewing = !tab.viewing;
@@ -2330,9 +2371,15 @@ void MainWindow::ShowActiveView() {
     // View mode is a safety gate: nothing may change the text behind it.
     editor_.SetReadOnly(tab.viewing || tab.loading || tab.inexact);
     UpdateDeck();
+    if (const bool lesson = LessonHere(); lesson != lessonShown_) {
+        lessonShown_ = lesson;
+        ShowWindow(lesson_.Window(), lesson ? SW_SHOWNA : SW_HIDE);
+        Layout();
+    }
     if (!tab.viewing) {
         ShowWindow(editor_.Window(), SW_SHOW);
-        web_.Hide();
+        if (LessonHere()) ShowLessonPage();
+        else web_.Hide();
         ShowMixed();
         return;
     }
@@ -2360,6 +2407,41 @@ void MainWindow::ShowActiveView() {
     }
 }
 
+void MainWindow::Print() {
+    constexpr std::size_t kColored = 2 * 1024 * 1024; // Above this the text is printed without colours.
+    const Tab& tab = Current();
+    if (tab.loading) return;
+    if (tab.large) return (void)Ask(tab.name + L" is too large to print.", MB_OK | MB_ICONINFORMATION);
+    const auto format = FormatOfTab(tab);
+    const bool html = LanguageOf(tab) == convert::Format::Html;
+    const bool own = html || InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab));
+    const bool page = own || IsMarkdown(tab) || (format && *format != convert::Format::PlainText);
+    const std::wstring folder = tab.path.empty() ? tab.folder : std::filesystem::path(tab.path).parent_path().wstring();
+    std::function<convert::Converted()> text;
+    if (page && !own) text = AsMdp(tab);
+    else if (page) text = [now = std::string(editor_.Text())] { return convert::Converted{now, {}}; };
+
+    const std::string written = editor_.WrittenText();
+    std::vector<convert::PrintRun> runs;
+    if (written.size() <= kColored) {
+        const editor::Palette paper = PaperTheme().editor;
+        for (const auto& run : editor_.ColorsOn(paper, CurrentTheme().editor, dpi_)) {
+            char color[24];
+            snprintf(color, sizeof color, "color:#%02x%02x%02x;", GetRValue(run.color), GetGValue(run.color), GetBValue(run.color));
+            runs.push_back({run.size, std::string(run.color == paper.text ? "" : color) + (run.bold ? "font-weight:bold;" : "") + (run.italic ? "font-style:italic;" : "")});
+        }
+    }
+    const auto made = Meanwhile(window_, instance_, L"Preparing " + tab.name + L"...", [=, name = platform::ToUtf8(tab.name), based = !folder.empty(), css = std::string(PrintStyle())] {
+        PrintChoice choice;
+        if (text) choice.view = convert::PageForPrinting(text().text, html ? convert::PrintKind::Html : convert::PrintKind::Mdp, name, based ? "https://doc.mdpp.invalid/" : "", css);
+        choice.edit = convert::PageForPrinting(written, convert::PrintKind::PlainText, name, "", css, runs);
+        return choice;
+    });
+    if (!made) return;
+    if (!PrintDocument(window_, instance_, *made, folder, settings_.pictures)) Ask(L"Printing needs Microsoft's WebView2 Runtime, which Windows 11 has. It may be missing or too old here.", MB_OK | MB_ICONERROR);
+    FocusActiveView();
+}
+
 // Away and painted over: the page is see-through, and once it is there Windows no longer
 // paints below it.
 void MainWindow::HideEditor() {
@@ -2378,6 +2460,7 @@ void MainWindow::ShowPage(std::string_view text, bool html) {
         webFailed_ = true;
         for (auto& each : tabs_) each->viewing = false;
         ShowActiveView();
+        if (LessonHere()) Layout();
         UpdateStatus();
         Ask(L"Rendered view is not available: the Microsoft Edge WebView2 Runtime did not start.\n\nFiles open as text instead.",
             MB_OK | MB_ICONINFORMATION);
@@ -2391,7 +2474,7 @@ void MainWindow::ShowPage(std::string_view text, bool html) {
     events.shortcut = [this](UINT key) { return HandleShortcut(key); };
     events.alt = [this](bool down) { HoldAlt(down); };
     const std::wstring folder = tab.path.empty() ? tab.folder : std::filesystem::path(tab.path).parent_path().wstring();
-    HideEditor();
+    if (tab.viewing) HideEditor();
     web_.Show(window_, std::move(events), text, folder, tab.viewPosition, html, settings_.pictures);
 }
 
@@ -2508,6 +2591,7 @@ void MainWindow::UpdateMenu(HMENU menu) {
     enable(kConvert, !tab.loading && !tab.large && CanExpand(tab));
     for (int id = kEncodeUtf8; id <= kEncodeAnsi; ++id) enable(id, !PackedIn(tab));
     enable(kDocumentType, !PackedIn(tab));
+    enable(kPrint, !tab.loading && !tab.large);
     enable(kAttachments, !tab.loading && !tab.large && IsMarkdown(tab));
     enable(kVariant, !tab.loading && HasVariant(tab));
     enable(kExport, !tab.loading && !tab.large);
@@ -2593,6 +2677,10 @@ void MainWindow::OnCommand(int id, int code) {
         if (const RECT box = deck_.LayerBox(id - kLayerFirst + 1); deckVisible_ && bubble_.Up() && !IsRectEmpty(&box)) bubble_.Press(box, deck_.Color());
         return;
     }
+    if (id >= kLessonLeave && id <= kLessonNext) {
+        LessonCommand(id);
+        return;
+    }
     if (id >= kLineDuplicate && id <= kLineOutdent) {
         using editor::LineEdit;
         constexpr LineEdit kEdits[] = {LineEdit::Duplicate, LineEdit::Delete, LineEdit::MoveUp, LineEdit::MoveDown, LineEdit::Join, LineEdit::Sort,
@@ -2638,6 +2726,7 @@ void MainWindow::OnCommand(int id, int code) {
         UpdateDeck();
         break;
     case kFindAnything: FindAnything(); break;
+    case kPrint: Print(); break;
     case kQuick: QuickInsert(false); break;
     case kQuickSlash:
         settings_.slash = !settings_.slash;
@@ -2650,6 +2739,7 @@ void MainWindow::OnCommand(int id, int code) {
     case kVariant: ChooseVariant(); break;
     case kReadAs: case kReadAs + 1: case kReadAs + 2: case kReadAs + 3: case kReadAs + 4: ReadAs(static_cast<convert::Markup>(id - kReadAs)); break;
     case kTour: StartTour(TourSteps()); break;
+    case kLearn: OpenLearn(); break;
     case kAbout: ShowAbout(); break;
     case kFileTypes: ShowFileTypes(window_, instance_); break;
     case kCheckUpdates: CheckForUpdates(true); break;
@@ -2828,7 +2918,11 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
     case SCN_MODIFIED:
         editor_.NoteChange(reinterpret_cast<const SCNotification&>(header));
         NoteForAi(reinterpret_cast<const SCNotification&>(header));
-        if (reinterpret_cast<const SCNotification&>(header).modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) MixedOutdated(), SetTimer(window_, kMixedTimer, kMixedDelayMs, nullptr);
+        if (reinterpret_cast<const SCNotification&>(header).modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) {
+            MixedOutdated();
+            SetTimer(window_, kMixedTimer, kMixedDelayMs, nullptr);
+            LessonChanged();
+        }
         if (reinterpret_cast<const SCNotification&>(header).linesAdded != 0) editor_.UpdateLineNumberWidth();
         break;
     default: break;

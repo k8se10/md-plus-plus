@@ -47,6 +47,7 @@ public:
     void Fill(const RECT& box, COLORREF color);
     void Round(const RECT& box, int radius, COLORREF fill, COLORREF border, bool flat = false); // Flat: no light on it.
     void Text(std::wstring_view text, RECT box, HFONT font, COLORREF color, UINT format = DT_CENTER | DT_NOPREFIX);
+    void Paragraph(std::wstring_view text, RECT box, HFONT font, COLORREF color); // As many lines as it takes.
     // Fills a square in the middle of the box. behind: what it is drawn on.
     void Symbol(Icon icon, const RECT& box, int size, COLORREF ink, COLORREF soft, COLORREF behind);
     void Picture(HICON icon, const RECT& box, int size); // Also in the middle.
@@ -61,6 +62,8 @@ private:
     platform::UniqueGdi<HBITMAP> bitmap_;
     HGDIOBJ before_;
 };
+
+int ParagraphHeight(std::wstring_view text, HFONT font, int width); // Of Painter::Paragraph.
 
 // Draws a one-line label through Painter from now on, so it can lie on glass.
 void DrawLabel(HWND label);

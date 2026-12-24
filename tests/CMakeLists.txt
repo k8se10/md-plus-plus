@@ -47,6 +47,13 @@ add_executable(quick_commands_test quick_commands_test.cpp ../src/ui/quick_comma
 target_link_libraries(quick_commands_test PRIVATE mdpp_formats mdpp_platform user32)
 add_test(NAME quick_commands COMMAND quick_commands_test)
 
+add_executable(print_page_test print_page_test.cpp)
+target_link_libraries(print_page_test PRIVATE mdpp_formats)
+add_test(NAME print_page COMMAND print_page_test)
+add_executable(lessons_test lessons_test.cpp)
+target_link_libraries(lessons_test PRIVATE mdpp_learn)
+add_test(NAME lessons COMMAND lessons_test)
+
 add_executable(mixed_test mixed_test.cpp)
 target_link_libraries(mixed_test PRIVATE mdpp_core)
 add_test(NAME mixed COMMAND mixed_test)

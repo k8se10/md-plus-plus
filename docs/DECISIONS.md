@@ -191,6 +191,16 @@ variants are recognised with a confidence and shown and converted correctly. A
 construct is only converted when the variants that have it are together at least 80%
 likely. `.mdp` is always MDP.
 
+**Shortcuts (user, 2026-12-24):** a standard shortcut does what it does in every other
+editor; `Ctrl+P` is always Print. What only MD++ has gets a key of its own, held with
+`Alt`: Do Anything is `Alt+/`, next to the `/` of the quick commands.
+
+**Print (user, 2026-12-24):** the print window offers View or Edit and starts with View.
+
+**Lessons (user, 2026-12-24):** MD++ teaches languages by letting people write them, those
+of others too. Only in a lesson are the text and its page side by side; everywhere else
+View and Edit stay two modes of one place.
+
 **Font (user, 2026-12-22):** Isotherm Sans, the author's own (SIL OFL 1.1), is the
 interface font and ships with the app for users to use.
 

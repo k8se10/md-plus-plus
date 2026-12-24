@@ -750,7 +750,7 @@ def quick_commands(exe, data, root, shots):
     app.sci(SCI_DOCUMENTEND)
     before = text()
     do_anything(app, "red Hot")
-    check(f"Ctrl+P understands it: {text()[-50:]}", text() == before + b"<!--mdp color=#d1242f-->Hot<!--/mdp-->")
+    check(f"Do Anything understands it: {text()[-50:]}", text() == before + b"<!--mdp color=#d1242f-->Hot<!--/mdp-->")
     do_anything(app, "table")
     check("a name alone is still the command", text().endswith(b"| Column 1 | Column 2 |\n| --- | --- |\n|  |  |"))
     app.command(114)
@@ -838,6 +838,63 @@ def navigation(exe, data, root):
     app.command(SAVE)
     check("arrows chose Italic", path.read_bytes() == b"*word*" + original[4:])
     check("closes after navigation", app.close() == 0)
+
+
+def printing(exe, data, root, shots):
+    """Ctrl+P is Print: a preview over the window, which leaves everything as it was."""
+    picture = root / "dot.svg"
+    picture.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="18" fill="green"/></svg>')
+    page = root / "to print.mdp"
+    page.write_text("# On paper\n\nSome **bold** words.\n\n![dot](dot.svg)\n\n| a | b |\n|---|---|\n" + "| 1 | 2 |\n" * 90, encoding="utf-8")
+    code = root / "to print.py"
+    code.write_text("def go(a, b):\n    return a < b\n" * 60)
+    styled = root / "styled.html"
+    styled.write_text("<!doctype html><html><head><style>h1 { color: crimson }</style></head><body><h1>Own looks</h1><script>chrome.webview.postMessage('RAN')</script><img src=x onerror=\"chrome.webview.postMessage('RAN')\"><svg onload=\"chrome.webview.postMessage('RAN')\"></svg></body></html>")
+    app = App(exe, data, [page])
+    app.loaded("to print.mdp", 20)
+    before = app.sci(SCI_GETLENGTH), app.send(app.window, VIEW_STATE)
+    for name, command, path in (("page", 116, page), ("text", 116, page), ("code", 116, code), ("html", 116, styled)):
+        if path is not page:
+            user32.PostMessageW(app.window, WM_COMMAND, 101, 0)
+            app.pick_file(path)
+            check(f"{name} is open", wait(lambda: path.name in app.title(), 5))
+        user32.PostMessageW(app.window, WM_COMMAND, command, 0)
+        box = wait(lambda: app.find("#32770"), 5)
+        check(f"Print opens for {name}", box and "Print" in app.text_of_window(box))
+        check(f"with a preview for {name}", wait(lambda: user32.FindWindowExW(wintypes.HWND(box), None, "Chrome_WidgetWin_0", None), 15))
+        time.sleep(4)
+        choice = user32.FindWindowExW(wintypes.HWND(box), None, "MDPlusPlusModeSwitch", None)
+        check(f"with a choice where there is a View: {name}", bool(choice) == (name != "code"))
+        if name == "text":
+            user32.PostMessageW(wintypes.HWND(choice), 0x202, 0, 20 << 16 | 150)
+            time.sleep(4)
+        check(f"which stays open for {name}", app.find("#32770") == box)
+        if shots:
+            screenshot(app, shots / f"print-{name}.png", box)
+        if name in ("page", "html"):  # Its Cancel button ends the window too.
+            preview = []
+
+            def visit(window, _):
+                kind = ctypes.create_unicode_buffer(64)
+                user32.GetClassNameW(wintypes.HWND(window), kind, 64)
+                if kind.value == "Chrome_RenderWidgetHostHWND":
+                    preview.append(window)
+                return True
+
+            user32.EnumChildWindows(wintypes.HWND(box), ENUM(visit), 0)
+            size = wintypes.RECT()
+            user32.GetClientRect(wintypes.HWND(preview[0]), ctypes.byref(size))
+            scale = user32.GetDpiForWindow(wintypes.HWND(box)) / 96
+            place = int(size.bottom - 32 * scale) << 16 | int(213 * scale)
+            for message, held in ((0x200, 0), (0x201, 1), (0x202, 0)):
+                user32.PostMessageW(wintypes.HWND(preview[0]), message, held, place)
+                time.sleep(0.05)
+        else:
+            user32.PostMessageW(wintypes.HWND(box), WM_CLOSE, 0, 0)
+        check(f"and closes for {name}", wait(lambda: not app.find("#32770"), 5))
+        if name == "text":
+            check("nothing changed", (app.sci(SCI_GETLENGTH), app.send(app.window, VIEW_STATE)) == before)
+    check("closes after printing", app.close() == 0)
 
 
 def everything_into_mdp(exe, data, root, shots):
@@ -2434,7 +2491,112 @@ def app_status(app, part):
         kernel32.CloseHandle(wintypes.HANDLE(process))
 
 
-def walkthrough(exe, root):
+def lessons(exe, data, root, shots):
+    """Someone learns HTML: with their own words, with help, and passing over the rest."""
+    BACK, HELP, NEXT, LEARN = 371, 372, 373, 115
+    text = lambda: bytes(app.sci(2007, i) & 255 for i in range(app.sci(SCI_GETLENGTH)))
+    key = lambda code: (user32.PostMessageW(app.editor, 0x100, code, 0), app.send(app.window, 0))
+    panel = lambda: child(app, "MDPlusPlusLesson")
+    words = lambda: app.words_of(panel())
+    data = root / "lesson data"
+    data.mkdir()
+    kept = data / "settings.ini"
+    kept.write_text("session=0\nupdates=0\ntour=99\n")
+
+    def learn(what):
+        user32.PostMessageW(app.window, WM_COMMAND, LEARN, 0)
+        box = wait(lambda: app.find("MDPlusPlusFinder"), 3)
+        check("the list of lessons opens", box)
+        edit = wintypes.HWND(user32.GetDlgItem(wintypes.HWND(box), 1))
+        if shots:
+            time.sleep(0.4)
+            screenshot(app, shots / "learn-list.png", box)
+        for letter in what:
+            user32.PostMessageW(edit, 0x102, ord(letter), 0)
+        app.send(box, 0)
+        user32.PostMessageW(edit, 0x100, 0x0D, 0)
+        wait(lambda: not app.find("MDPlusPlusFinder"), 3)
+        time.sleep(0.3)  # Now the lesson itself comes.
+        return wait(lambda: panel() and user32.IsWindowVisible(wintypes.HWND(panel())), 5)
+
+    note = root / "mine.txt"
+    note.write_bytes(b"mine")
+    app = App(exe, data, [note])
+    app.loaded("mine.txt", 4)
+    check("a lesson starts", learn("learn html") and wait(lambda: "HTML" in app.title(), 3))
+    first = app.rendered()
+    check("the page is beside the text", first)
+    editor, window = wintypes.RECT(), wintypes.RECT()
+    user32.GetClientRect(wintypes.HWND(app.editor), ctypes.byref(editor))
+    user32.GetClientRect(wintypes.HWND(app.window), ctypes.byref(window))
+    check(f"half of the window each: {editor.right} of {window.right}", abs(editor.right * 2 - window.right) < 20)
+    if shots:
+        time.sleep(1)
+        screenshot(app, shots / "lesson-start.png")
+    check("not done yet", wait(lambda: "Skip" in words(), 2))
+    app.type("<h1>In my own words")
+    time.sleep(1)
+    check("not half done either", "Skip" in words())
+    app.type("</h1>")
+    check("one's own words count", wait(lambda: "Next" in words(), 3))
+    check("the page follows", app.rendered(first))
+    if shots:
+        time.sleep(1)
+        screenshot(app, shots / "lesson-done.png")
+    app.command(NEXT)
+    check("the next step goes on below", wait(lambda: "Skip" in words() and text().endswith(b"</h1>\r\n\r\n"), 3))
+    app.type("<p>no")
+    check("it helps after a while", wait(lambda: any("Close <strong>" in each for each in [app.text_of_window(panel())]), 8))
+    key(0x70)  # F1
+    for letter in "QQQ":  # Would garble what is being shown.
+        user32.PostMessageW(app.editor, 0x102, ord(letter), 0)
+    check(f"F1 types the answer: {text()}", wait(lambda: text().endswith(b"<p>I write <strong>HTML</strong> now.</p>"), 6) and b"QQQ" not in text() and b"<p>no" not in text())
+    app.command(HELP)
+    check("Let me try takes it out again", wait(lambda: text().endswith(b"</h1>\r\n\r\n"), 3) and "Skip" in words())
+    app.command(NEXT)
+    check("Skip does the step", wait(lambda: b"<strong>HTML</strong>" in text(), 3))
+    app.command(BACK)
+    check("Back goes back", wait(lambda: b"<strong>" not in text(), 3))
+    app.command(NEXT)
+    app.command(TOGGLE_VIEW)
+    check("Ctrl+E changes nothing here", not app.sci(SCI_GETREADONLY))
+    app.command(NEXT)
+    key(0x1B)
+    check("Esc leaves without a question", wait(lambda: "mine.txt" in app.title(), 3) and text() == b"mine" and not user32.IsWindowVisible(wintypes.HWND(panel())))
+    check("progress is kept", "lesson.html=3" in kept.read_text())
+    learn("learn html")
+    check(f"and it goes on there: {text()[:20]}", wait(lambda: b"href" in text() and "HTML" in app.title(), 3))
+    for _ in range(4):
+        app.command(NEXT)
+    check("the end offers to keep the page", wait(lambda: "Keep my page" in words(), 3))
+    if shots:
+        time.sleep(1)
+        screenshot(app, shots / "lesson-end.png")
+    made = text()
+    app.command(HELP)
+    check("kept as a document of one's own", wait(lambda: "My HTML.html" in app.title(), 3) and text() == made and not user32.IsWindowVisible(wintypes.HWND(panel())))
+    user32.PostMessageW(app.window, WM_COMMAND, 105, 0)  # Close the tab.
+    app.answer(IDNO)
+
+    seen = set()
+    for name, shot in (("learn json", "lesson-json.png"), ("learn search patterns", "lesson-patterns.png"), ("learn svg", "lesson-svg.png"), ("learn css", "lesson-css.png"), ("learn wiki", "lesson-wiki.png"), ("learn diagrams", "lesson-diagrams.png")):
+        check(f"{name} starts", learn(name))
+        lesson = app.title()
+        check(f"and is another one: {lesson}", lesson not in seen)
+        seen.add(lesson)
+        app.command(HELP)
+        time.sleep(3)
+        if name == "learn json":
+            check(f"with the line endings as they are: {text()}", text() == b'{\r\n  "name": "Rex"\r\n}')
+        if shots:
+            screenshot(app, shots / shot)
+    app.command(102 + 3)
+    check("closing its tab asks nothing", wait(lambda: "mine.txt" in app.title(), 3) and not app.find("#32770"))
+    learn("learn markdown plus")
+    check("closes in the middle of a lesson", app.close() == 0)
+
+
+def walkthrough(exe, root, shots=None):
     data = root / "tour data"
     data.mkdir()
     settings = data / "settings.ini"
@@ -2482,6 +2644,35 @@ def walkthrough(exe, root):
     check("it can be hurried through", wait(lambda: not showing()) and "Welcome" not in app.title())
     app.command(207)
     wait(showing)
+    if shots:
+        time.sleep(1)
+        screenshot(app, shots / "tour-choice.png", showing())
+    for name, digit, steps in (("Word", "2", 7), ("Notepad++", "3", 7), ("the web", "4", 6)):
+        user32.PostMessageW(app.window, 0x100, ord(digit), 0)
+        heard = []
+        for i in range(steps):
+            time.sleep(1.5)
+            if shots:
+                screenshot(app, shots / f"tour-{digit}-{i + 1}.png")
+            check(f"the walkthrough for {name} goes on, step {i + 1}", showing())
+            heard.append(text())
+            press(13)
+        check(f"it shows things: {heard}", max(heard) > 40)
+        check(f"it ends: {name}", wait(lambda: not showing()) and "Welcome" not in app.title())
+        app.command(207)
+        wait(showing)
+    press(0x1B)
+    wait(lambda: not showing())
+    user32.PostMessageW(app.window, 0x8000 + 11, 1004, 0)  # Only in MD++.
+    check("one of them by itself", wait(showing))
+    for i in range(7):
+        time.sleep(2.5)
+        if shots:
+            screenshot(app, shots / f"tour-only-{i + 1}.png")
+        press(13)
+    check("it ends too", wait(lambda: not showing()))
+    app.command(207)
+    wait(showing)
     check("the app closes in the middle of it", app.close() == 0)
 
 
@@ -2505,6 +2696,7 @@ def main():
         command_deck(exe, data, root)
         quick_commands(exe, data, root, shots)
         navigation(exe, data, root)
+        printing(exe, data, root, shots)
         everything_into_mdp(exe, data, root, shots)
         other_languages(exe, data, root)
         format_choice(exe, data, root)
@@ -2530,7 +2722,8 @@ def main():
         small_commands(exe, data, root)
         file_types(exe, data, root, shots)
         large_file(exe, data, root)
-        walkthrough(exe, root)
+        walkthrough(exe, root, shots)
+        lessons(exe, data, root, shots)
 
         app = App(exe, data, [root / "missing.txt"])
         wait(lambda: app.find("#32770"))

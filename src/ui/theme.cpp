@@ -80,6 +80,7 @@ void SetMenuMode(bool dark) {
 } // namespace
 
 const Theme& CurrentTheme() { return theme; }
+Theme PaperTheme() { return Light(); }
 
 void ChooseTheme(ThemeChoice choice) {
     const bool contrast = HighContrast();

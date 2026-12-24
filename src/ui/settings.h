@@ -28,6 +28,7 @@ public:
     bool pictures = false;     // Load pictures from the web without asking.
     bool updates = true;       // Look for a new version at each start.
     int tour = 0;              // The version whose walkthrough was shown.
+    std::map<std::wstring, int> lessons; // How many steps of each are done.
     int skippedVersion = 0;    // The user does not want this one.
     std::wstring versionStatus; // Of this version when last checked, "1 LTS" for example.
     int tint = 55;     // Of the glass: 0 is clear, 100 solid.

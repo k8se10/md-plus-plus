@@ -35,6 +35,7 @@ struct Theme {
 COLORREF Mix(COLORREF over, COLORREF under, int percent);
 
 const Theme& CurrentTheme();
+Theme PaperTheme(); // Light, whatever is chosen.
 void ChooseTheme(ThemeChoice choice); // Also call when Windows' own setting changes.
 
 HBRUSH ThemeBrush(COLORREF color); // Owned by the theme; valid until it changes.

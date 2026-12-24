@@ -26,7 +26,7 @@ only one, add `-R name`.
 | `history` | The log, with one bad bit in 400 places, newer logs, renamed documents, and comparing versions |
 | `markdown_edits`, `markup_colors` | Formatting commands, and colours while editing |
 | `change_set`, `mcp` | An AI and a user editing together, and how much an AI has to read |
-| `command_search`, `glass`, `editor_component` | Ctrl+P, drawing on glass, Scintilla with every bundled language |
+| `command_search`, `glass`, `editor_component` | Do Anything, drawing on glass, Scintilla with every bundled language |
 | `guide` | The guide and README against the app's menus, keys and command deck |
 | `count_mdp` | Counting public MDP files: copies, outages, edits and deletions |
 | `gfm_spec`, `gfm_extensions`, `gfm_regressions`, `gfm_pathological` | The Markdown parser's own suites |
