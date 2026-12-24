@@ -21,6 +21,7 @@ constexpr char kHead[] = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 constexpr char kType[] = "application/vnd.oasis.opendocument.text";
 constexpr char kFields[] = "fields that the program fills in, such as page numbers and tables of contents";
 constexpr int kPixelsPerInch = 96;
+constexpr char kCellStyle[] = "MdpC"; // How the names of the cell styles written here begin.
 
 struct Space {
     const char* prefix;
@@ -230,9 +231,10 @@ private:
         shape.align = style.align;
         shape.ruled = style.ruled;
         if (heading) shape.inList = false;
-        if (style.spaced) Lose("spacing, indents and frames of paragraphs");
-        if (style.breaks) Lose("page breaks");
-        if (!style.known && kind.empty()) Lose("the names of paragraph styles");
+        if (!inNote_) at_ = node.begin;
+        if (style.spaced) Lose(kParagraphShape, true);
+        if (style.breaks) Lose("page breaks", true);
+        if (!style.known && kind.empty()) Lose("the names of paragraph styles", true);
         BeginParagraph(style.look, kind, style.name.empty() ? "Standard" : style.name);
         space_ = true;
         const bool head = inHead_;
@@ -351,7 +353,7 @@ private:
         } else if (node.name.starts_with("draw:")) {
             Lose("charts, shapes and diagrams");
         } else if (node.Is("office:annotation")) {
-            Lose("comments");
+            Lose("comments", true);
         } else if (node.name.starts_with("text:change")) {
             Lose("tracked changes");
         } else if (node.Is("text:ruby")) {
@@ -390,6 +392,8 @@ private:
     }
 
     void Table(const XmlNode& node) {
+        at_ = node.begin;
+        if (!node.Attribute("table:style-name").empty()) Lose(kTableShape, true);
         constexpr int kMostRepeated = 100; // Files say "a million empty rows" this way.
         std::vector<Node> rows;
         const auto line = [&](const XmlNode& row, bool head) {
@@ -402,8 +406,15 @@ private:
             Node out = Node::Element("tr");
             for (const XmlNode& cell : row.children) {
                 if (!isCell(cell)) continue;
+                const std::string_view style = cell.Attribute("table:style-name");
+                if (!style.empty() && !style.starts_with(kCellStyle)) {
+                    at_ = cell.begin;
+                    Lose(kTableShape, true);
+                }
                 const bool outer = std::exchange(inHead_, head), outerCell = std::exchange(inCell_, true);
-                Node made = Cell(head, Apart([&] { Inside(cell); }), cell.Attribute("table:number-columns-spanned").empty() ? 1 : Number(cell.Attribute("table:number-columns-spanned"), 1, 100), Fill(std::string(cell.Attribute("table:style-name"))));
+                std::vector<Node> inside = Apart([&] { Inside(cell); });
+                at_ = cell.begin;
+                Node made = Cell(head, std::move(inside), cell.Attribute("table:number-columns-spanned").empty() ? 1 : Number(cell.Attribute("table:number-columns-spanned"), 1, 100), Fill(std::string(cell.Attribute("table:style-name"))));
                 inHead_ = outer;
                 inCell_ = outerCell;
                 const int down = Number(cell.Attribute("table:number-rows-spanned"), 0, 1000);
@@ -514,6 +525,16 @@ public:
             };
             collect(collect, *RootOf(*xml));
         }
+        // Styles that begin a new page.
+        const std::string* content = Find(entries_, "content.xml");
+        const auto xml = content ? ParseXml(*content) : std::nullopt;
+        const XmlNode* automatic = xml ? RootOf(*xml)->Child("office:automatic-styles") : nullptr;
+        if (!automatic) return;
+        for (const XmlNode& style : automatic->children) {
+            const XmlNode* paragraph = style.Child("style:paragraph-properties");
+            const bool breaks = paragraph && (!paragraph->Attribute("fo:break-before").empty() || !paragraph->Attribute("fo:break-after").empty());
+            if (breaks || !style.Attribute("style:master-page-name").empty()) breaking_.emplace(style.Attribute("style:name"));
+        }
     }
 
     std::string bodyStyle = "Standard";
@@ -537,7 +558,86 @@ public:
     }
 
 protected:
+    // --- Of the old file
+
+    bool Paragraphs(const XmlNode& in, std::vector<const XmlNode*>& out, const XmlNode*& list) const override {
+        if (in.Is("text:p") || in.Is("text:h")) {
+            out.push_back(&in);
+            return true;
+        }
+        if (!in.Is("text:list") || list) return false;
+        list = &in;
+        const auto items = [&](const auto& self, const XmlNode& from) -> bool {
+            return std::ranges::all_of(from.children, [&](const XmlNode& item) {
+                if (!item.IsElement()) return true;
+                return (item.Is("text:list-item") || item.Is("text:list-header")) && std::ranges::all_of(item.children, [&](const XmlNode& each) {
+                    if (each.Is("text:list")) return self(self, each);
+                    if (each.Is("text:p") || each.Is("text:h")) out.push_back(&each);
+                    return !each.IsElement() || each.Is("text:p") || each.Is("text:h");
+                });
+            });
+        };
+        return items(items, in);
+    }
+
+    bool Fits(const Paragraph& paragraph, const XmlNode& old) const override { return (paragraph.kind == Kind::Heading) == old.Is("text:h"); }
+    bool MayCopy(const XmlNode& old) const override { return !breaking_.contains(old.Attribute("text:style-name")); }
+
+    Grid OldTable(const XmlNode& table) const override {
+        Grid grid;
+        const auto rows = [&](const auto& self, const XmlNode& in) -> void {
+            for (const XmlNode& child : in.children) {
+                if (child.Is("table:table-header-rows") || child.Is("table:table-rows") || child.Is("table:table-row-group")) self(self, child);
+                if (!child.Is("table:table-row")) continue;
+                grid.push_back({&child, {}});
+                for (const XmlNode& cell : child.children) {
+                    if (cell.Is("table:table-cell")) grid.back().cells.push_back(&cell);
+                }
+            }
+        };
+        rows(rows, table);
+        return grid;
+    }
+
+    // The start of an old element, without what only one place can have or what the words no longer bear out.
+    static std::string Opened(const XmlNode& old, bool copy, std::string_view styleKey = {}, const std::string& style = {}) {
+        std::string out = "<" + old.name;
+        for (const auto& [name, value] : old.attributes) {
+            if (name.starts_with("office:") || name.starts_with("calcext:") || name == "table:formula" || name == styleKey || (copy && (name == "xml:id" || name == "text:id"))) continue;
+            out += " " + name + "=\"" + EscapeXml(value) + "\"";
+        }
+        return styleKey.empty() ? out : out + " " + std::string(styleKey) + "=\"" + style + "\"";
+    }
+
+    std::string OldRow(const XmlNode& row, const std::string& cells) override { return Opened(row, true) + ">" + cells + "</" + row.name + ">"; }
+
+    std::string OldCell(const XmlNode& cell, const std::string& content, const std::string& fill, bool refilled) override {
+        partly_ = refilled; // The colour is part of a style, which other cells may have too.
+        return (refilled ? Opened(cell, false, "table:style-name", CellStyle(fill)) : Opened(cell, false)) + ">" + content + "</" + cell.name + ">";
+    }
+
+    std::string LikeOld(const Paragraph& paragraph, const std::string& words) {
+        const XmlNode& old = *paragraph.like;
+        std::string before, after;
+        const auto collect = [&](const auto& self, const XmlNode& in) -> void { // Where links and tables of contents lead, and comments.
+            for (const XmlNode& each : in.children) {
+                if (each.Is("text:bookmark") || each.Is("text:bookmark-start") || each.Is("office:annotation")) before += Source(each);
+                else if (each.Is("text:bookmark-end") || each.Is("office:annotation-end")) after += Source(each);
+                else if (!each.name.starts_with("draw:") && !each.Is("text:note")) self(self, each);
+            }
+        };
+        if (!paragraph.copy) collect(collect, old);
+        return Opened(old, paragraph.copy) + ">" + before + words + after + "</" + old.name + ">";
+    }
+
+    // --- New
+
     std::string WriteParagraph(const Paragraph& paragraph, const std::string& words) override {
+        if (paragraph.like && !paragraph.turned) {
+            afterCode_ = paragraph.kind == Kind::Code;
+            return LikeOld(paragraph, words);
+        }
+        if (paragraph.like) partly_ = true; // Its alignment is part of a style with the rest.
         std::string style = "Standard", open = "text:p", more;
         switch (paragraph.kind) {
         case Kind::Heading:
@@ -629,7 +729,7 @@ protected:
     }
     std::string EndList(int, int, bool ordered, int start, const std::vector<std::string>& items) override {
         --open_;
-        std::string out = "<text:list text:style-name=\"" + ListStyle(ordered) + "\">";
+        std::string out = listLike_ ? (open_ ? "<text:list>" : Opened(*listLike_, false) + ">") : "<text:list text:style-name=\"" + ListStyle(ordered) + "\">";
         for (std::size_t i = 0; i < items.size(); ++i) {
             out += i == 0 && ordered && start != 1 ? "<text:list-item text:start-value=\"" + std::to_string(start) + "\">" : "<text:list-item>";
             out += items[i] + "</text:list-item>";
@@ -642,9 +742,6 @@ protected:
         std::string name;
         do name = "MdpTable" + std::to_string(++tables_);
         while (Find(entries_, "content.xml")->find("\"" + name + "\"") != std::string::npos);
-        const auto cellStyle = [&](const std::string& fill) {
-            return Automatic("MdpC", " style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"0.05in\" fo:border=\"0.5pt solid #d0d7de\"" + (fill.empty() ? "" : " fo:background-color=\"#" + fill + "\"") + "/></style:style>");
-        };
         std::string out = "<table:table table:name=\"" + name + "\"><table:table-column table:number-columns-repeated=\"" + std::to_string(columns) + "\"/>";
         std::map<std::size_t, int> down; // Rows still covered from above, by column.
         for (std::size_t i = 0; i < rows.size(); ++i) {
@@ -660,7 +757,7 @@ protected:
             for (const Cell& cell : rows[i]) {
                 covered();
                 const int reach = std::min<int>(cell.rows, static_cast<int>(rows.size() - i));
-                out += "<table:table-cell table:style-name=\"" + cellStyle(cell.fill) + "\"";
+                out += "<table:table-cell table:style-name=\"" + CellStyle(cell.fill) + "\"";
                 if (cell.columns > 1 || reach > 1) out += " table:number-columns-spanned=\"" + std::to_string(cell.columns) + "\" table:number-rows-spanned=\"" + std::to_string(reach) + "\"";
                 out += ">" + cell.content + "</table:table-cell>";
                 for (int k = 0; k < cell.columns; ++k, ++column) {
@@ -669,7 +766,7 @@ protected:
                 }
             }
             covered();
-            for (; column < columns; ++column) out += "<table:table-cell table:style-name=\"" + cellStyle({}) + "\"><text:p/></table:table-cell>";
+            for (; column < columns; ++column) out += "<table:table-cell table:style-name=\"" + CellStyle({}) + "\"><text:p/></table:table-cell>";
             out += head ? "</table:table-row></table:table-header-rows>" : "</table:table-row>";
         }
         out += "</table:table>";
@@ -700,6 +797,10 @@ private:
         return name;
     }
 
+    std::string CellStyle(const std::string& fill) {
+        return Automatic(kCellStyle, " style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"0.05in\" fo:border=\"0.5pt solid #d0d7de\"" + (fill.empty() ? "" : " fo:background-color=\"#" + fill + "\"") + "/></style:style>");
+    }
+
     std::string ListStyle(bool ordered) {
         std::string& name = listStyles_[ordered];
         if (!name.empty()) return name;
@@ -719,7 +820,7 @@ private:
     }
 
     Entries& entries_;
-    std::set<std::string, std::less<>> names_;
+    std::set<std::string, std::less<>> names_, breaking_;
     std::map<std::string, std::string> made_;  // Automatic styles, by what they say.
     std::map<std::string, std::string> known_; // Pictures added already, by their bytes.
     std::map<bool, std::string> listStyles_;
@@ -739,7 +840,7 @@ std::optional<RichDocument> ReadOdt(std::string_view file) {
     return reader.Read(reader.Most());
 }
 
-std::string WriteOdt(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Report& report) {
+std::string WriteOdt(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Report& report, Carried& carried) {
     auto entries = ReadZip(old);
     if (!entries || !Find(*entries, "content.xml")) return {};
     Writer writer(*entries, report);
@@ -749,7 +850,13 @@ std::string WriteOdt(std::string_view old, const RichDocument& document, const s
     const std::size_t close = part.rfind("</office:text>");
     if (close == std::string::npos) return {}; // <office:text/> has no room for text.
     const std::size_t begin = document.units.empty() ? close : document.units.front().begin, end = document.units.empty() ? close : document.units.back().end;
+    const auto xml = ParseXml(part);
+    const XmlNode* body = xml ? RootOf(*xml)->Child("office:body") : nullptr;
+    const XmlNode* all = body ? body->Child("office:text") : nullptr;
+    if (!all) return {};
+    writer.Open(part, *all);
     const std::string text = Assemble(part, document, steps, writer);
+    carried = std::move(writer.carried);
     std::string content = part.substr(0, begin) + text + part.substr(end);
     writer.Finish(content);
     *Find(*entries, "content.xml") = std::move(content);

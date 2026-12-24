@@ -11,7 +11,10 @@ that an `.mdp` can hold are in `src/markup`, under the MIT licence.
 - `docx`, `odt` (`office.h`): Word and OpenOffice. `rich_text` is what both share: runs of
   text with a look, lists, and the step from their paragraphs to MDP. `zip` reads and writes their container.
   **Saving into an existing file** (`SaveInto`): the file is read again, its blocks are compared
-  with the edited text, and only what differs is written anew. Everything else is copied byte for byte, and
+  with the edited text, and only what differs is written anew. A new block takes over what MDP does not show
+  from the old one it replaces (`carry`): the shape of paragraphs, their bookmarks and comments, the numbering of lists, and
+  in tables every row and cell that stayed the same. The result is read back, and where an old shape would change
+  what the text says, that block is written plainly instead. Everything else is copied byte for byte, and
   the other parts of the file are not touched. What had to go is reported.
 - `light_markup`: what the writers of line-based formats share.
 - `markdown_variants`: tells Obsidian, Pandoc, MkDocs, Discord and other Markdown

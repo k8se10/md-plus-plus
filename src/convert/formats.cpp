@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <iterator>
-#include <cstdint>
 #include <optional>
 #include <utility>
 
@@ -239,37 +238,51 @@ std::vector<Node> BlocksOf(std::string_view mdp, Report& report, std::string& fo
     return std::move(document.children);
 }
 
-std::string WritePacked(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Format format, Report& report) {
-    return format == Format::Docx ? WriteDocx(old, document, steps, report) : WriteOdt(old, document, steps, report);
+std::string WritePacked(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Format format, Report& report, Carried& carried) {
+    return format == Format::Docx ? WriteDocx(old, document, steps, report, carried) : WriteOdt(old, document, steps, report, carried);
 }
 
-} // namespace
+std::vector<std::string> KeysOf(const std::vector<Node>& blocks) {
+    std::vector<std::string> keys;
+    for (const Node& block : blocks) keys.push_back(WriteHtml(block));
+    return keys;
+}
 
-namespace {
-
-// Which of the old blocks are still there, as pairs in order.
-std::vector<std::pair<std::size_t, std::size_t>> Unchanged(const std::vector<std::string>& before, const std::vector<std::string>& after) {
-    std::vector<std::pair<std::size_t, std::size_t>> pairs;
-    std::size_t begin = 0, oldEnd = before.size(), newEnd = after.size();
-    while (begin < oldEnd && begin < newEnd && before[begin] == after[begin]) pairs.emplace_back(begin, begin), ++begin;
-    std::vector<std::pair<std::size_t, std::size_t>> tail;
-    while (oldEnd > begin && newEnd > begin && before[oldEnd - 1] == after[newEnd - 1]) tail.emplace_back(--oldEnd, --newEnd);
-    const std::size_t rows = oldEnd - begin, columns = newEnd - begin;
-    constexpr std::size_t kLargest = 16'000'000; // Cells of the table below.
-    if (rows && columns && rows * columns <= kLargest) { // The longest list that both have.
-        std::vector<std::uint32_t> length((rows + 1) * (columns + 1));
-        const auto at = [&](std::size_t row, std::size_t column) -> std::uint32_t& { return length[row * (columns + 1) + column]; };
-        for (std::size_t i = rows; i-- > 0;) {
-            for (std::size_t j = columns; j-- > 0;) at(i, j) = before[begin + i] == after[begin + j] ? at(i + 1, j + 1) + 1 : std::max(at(i + 1, j), at(i, j + 1));
+// A style around several blocks as one around each, since each may have its own place in the file.
+std::vector<Node> OneByOne(std::vector<Node> blocks) {
+    std::vector<Node> out;
+    for (Node& block : blocks) {
+        const auto blank = [](const Node& child) { return child.tag.empty() && Trim(child.text).empty(); };
+        const bool plain = block.Is("div") && std::ranges::all_of(block.attributes, [](const auto& each) { return each.first == "align" || each.first == "style"; });
+        if (!plain || !std::ranges::all_of(block.children, [&](const Node& child) { return blank(child) || IsBlock(child.tag); })) {
+            out.push_back(std::move(block));
+            continue;
         }
-        for (std::size_t i = 0, j = 0; i < rows && j < columns;) {
-            if (before[begin + i] == after[begin + j]) pairs.emplace_back(begin + i++, begin + j++);
-            else if (at(i + 1, j) >= at(i, j + 1)) ++i;
-            else ++j;
+        for (Node& child : OneByOne(std::move(block.children))) {
+            if (blank(child)) continue;
+            Node one = Node::Element("div", {std::move(child)});
+            one.attributes = block.attributes;
+            out.push_back(std::move(one));
         }
     }
-    pairs.insert(pairs.end(), tail.rbegin(), tail.rend());
-    return pairs;
+    return out;
+}
+
+// What a block is, whatever stands around it.
+std::string KindOf(const Node& block) {
+    const Node* node = &block;
+    while (node->Is("div") || node->Is("span")) {
+        const Node* only = nullptr;
+        std::size_t count = 0;
+        for (const Node& child : node->children) {
+            if (child.tag.empty() && Trim(child.text).empty()) continue;
+            only = &child;
+            ++count;
+        }
+        if (count != 1 || only->tag.empty()) break;
+        node = only;
+    }
+    return node->Is("ul") || node->Is("ol") ? "list" : node->tag;
 }
 
 } // namespace
@@ -279,10 +292,8 @@ Converted SaveInto(std::string_view file, std::string_view mdp, Format packed) {
     if (!old) return {};
     Report report, unused;
     std::string oldFont(kPageFont), newFont(kPageFont);
-    const std::vector<Node> before = BlocksOf(ToMdp(file, packed).text, unused, oldFont), after = BlocksOf(mdp, report, newFont);
-    std::vector<std::string> oldKeys, newKeys;
-    for (const Node& block : before) oldKeys.push_back(WriteHtml(block));
-    for (const Node& block : after) newKeys.push_back(WriteHtml(block));
+    const std::vector<Node> before = OneByOne(BlocksOf(ToMdp(file, packed).text, unused, oldFont)), after = OneByOne(BlocksOf(mdp, report, newFont));
+    const std::vector<std::string> oldKeys = KeysOf(before), newKeys = KeysOf(after);
 
     const auto& units = old->units;
     std::vector<std::size_t> firsts; // The first block of each unit.
@@ -290,52 +301,144 @@ Converted SaveInto(std::string_view file, std::string_view mdp, Format packed) {
     for (const Unit& unit : units) firsts.push_back(std::exchange(count, count + unit.blocks));
     // Only if each block is known to come from one place can the others be left alone.
     const bool aligned = count == before.size() && oldFont == newFont;
-    std::vector<std::optional<std::size_t>> kept(after.size()); // The unit that this new block begins.
-    std::vector<std::size_t> inside(after.size());              // Blocks to pass over, because their unit is kept.
+    using Place = std::optional<std::size_t>;
+    std::vector<Place> kept(after.size()), like(after.size()); // The unit that this new block begins, or takes the place of.
+    std::vector<bool> inside(after.size()), copies(after.size()); // Blocks to pass over, because their unit is kept; those that only look like their unit.
+    std::vector<bool> stays(units.size()), replaced(units.size()), gone(units.size()); // gone: taken out, with nothing new in its place.
     if (aligned) {
-        std::vector<std::optional<std::size_t>> now(before.size());
-        for (const auto& [was, is] : Unchanged(oldKeys, newKeys)) now[was] = is;
+        std::vector<Place> now(before.size());
+        const auto same = Match(oldKeys, newKeys, [&](std::size_t i, std::size_t j) { return oldKeys[i] == newKeys[j]; });
+        for (std::size_t j = 0; j < same.size(); ++j) {
+            if (same[j]) now[*same[j]] = j;
+        }
         for (std::size_t unit = 0; unit < units.size(); ++unit) {
             bool whole = units[unit].blocks > 0 && now[firsts[unit]];
             for (std::size_t i = 1; whole && i < units[unit].blocks; ++i) whole = now[firsts[unit] + i] == *now[firsts[unit]] + i;
             if (!whole) continue;
             kept[*now[firsts[unit]]] = unit;
-            for (std::size_t i = 1; i < units[unit].blocks; ++i) inside[*now[firsts[unit]] + i] = 1;
+            stays[unit] = true;
+            for (std::size_t i = 1; i < units[unit].blocks; ++i) inside[*now[firsts[unit]] + i] = true;
+        }
+        // Between two units that stay: which new block took the place of which old one?
+        for (std::size_t unit = 0, block = 0; unit < units.size() || block < after.size();) {
+            std::vector<std::size_t> lost, fresh;
+            for (; unit < units.size() && !stays[unit]; ++unit) lost.push_back(unit);
+            for (; block < after.size() && !kept[block]; ++block) {
+                if (!inside[block]) fresh.push_back(block);
+            }
+            std::vector<std::string> oldTexts, newTexts;
+            for (const std::size_t each : lost) oldTexts.push_back(units[each].blocks == 1 ? oldKeys[firsts[each]] : std::string());
+            for (const std::size_t each : fresh) newTexts.push_back(newKeys[each]);
+            const auto pairs = Match(oldTexts, newTexts, [&](std::size_t i, std::size_t j) { return units[lost[i]].blocks == 1 && KindOf(before[firsts[lost[i]]]) == KindOf(after[fresh[j]]); });
+            bool all = true;
+            for (std::size_t j = 0; j < pairs.size(); ++j) {
+                if (pairs[j]) like[fresh[j]] = lost[*pairs[j]], replaced[lost[*pairs[j]]] = true;
+                else all = false;
+            }
+            for (const std::size_t each : lost) gone[each] = all && !replaced[each];
+            if (unit < units.size()) ++unit;
+            if (block < after.size()) ++block;
+        }
+        // A new paragraph looks like the one before it, as in any word processor.
+        for (std::size_t i = 1; i < after.size(); ++i) {
+            const Place beside = kept[i - 1] ? kept[i - 1] : like[i - 1];
+            if (kept[i] || inside[i] || like[i] || !beside || units[*beside].blocks != 1) continue;
+            if (KindOf(after[i]) != "p" || KindOf(before[firsts[*beside]]) != "p") continue;
+            like[i] = beside;
+            copies[i] = true;
         }
     }
-    std::vector<Step> steps;
-    std::size_t next = 0; // The first old unit not dealt with yet.
-    for (std::size_t i = 0; i < after.size(); ++i) {
-        if (inside[i]) continue;
-        Step step;
-        if (kept[i]) {
-            step.kept = kept[i];
-            step.gap = kept[i];
-            next = *kept[i] + 1;
-        } else {
-            step.block = &after[i];
-            // It stands for the old block that is gone, with the empty lines before that.
-            const bool replaces = aligned && next < units.size() && std::ranges::find(kept, std::optional(next)) == kept.end();
-            if (replaces) step.gap = next++;
+    const auto stepsOf = [&](const std::vector<bool>& carry) {
+        std::vector<Step> steps;
+        std::size_t next = 0; // The first old unit not dealt with yet.
+        for (std::size_t i = 0; i < after.size(); ++i) {
+            if (inside[i]) continue;
+            Step step;
+            if (kept[i]) {
+                step.kept = kept[i];
+                step.gap = kept[i];
+                next = *kept[i] + 1;
+            } else {
+                step.block = &after[i];
+                if (like[i] && carry[i]) {
+                    step.like = like[i];
+                    step.was = &before[firsts[*like[i]]];
+                    step.copy = copies[i];
+                }
+                // It stands for the old block that is gone, with the empty lines before that.
+                if (like[i] && !copies[i]) {
+                    step.gap = like[i];
+                    next = *like[i] + 1;
+                } else if (aligned && next < units.size() && !stays[next] && !replaced[next]) {
+                    step.gap = next++;
+                }
+            }
+            steps.push_back(step);
         }
-        steps.push_back(step);
-    }
-
-    const auto survives = [&](std::size_t at) {
-        if (units.empty() || at < units.front().begin || at >= units.back().end) return true;
-        return std::ranges::any_of(steps, [&](const Step& step) {
-            const bool own = step.kept && at >= units[*step.kept].begin && at < units[*step.kept].end;
-            return own || (step.gap && *step.gap > 0 && at >= units[*step.gap - 1].end && at < units[*step.gap].begin);
-        });
+        return steps;
     };
-    for (const Loss& loss : old->losses) {
-        if (!survives(loss.at)) report.Add(loss.what);
-    }
     RichDocument document = *old;
     if (newFont != oldFont) document.usual.font = newFont;
-    std::string saved = WritePacked(file, document, steps, packed, report);
-    if (!saved.empty() && !ReadPacked(saved, packed)) saved.clear(); // Never hand out what cannot be read again.
-    return {std::move(saved), report.Take()};
+    struct Attempt {
+        std::string file;
+        std::vector<Step> steps;
+        Report report;
+        Carried carried;
+        std::vector<std::string> keys; // Of what a reader finds in it.
+    };
+    const auto attempt = [&](const std::vector<bool>& carry) {
+        Attempt out;
+        out.steps = stepsOf(carry);
+        out.file = WritePacked(file, document, out.steps, packed, out.report, out.carried);
+        if (!out.file.empty() && !ReadPacked(out.file, packed)) out.file.clear(); // Never hand out what cannot be read again.
+        return out;
+    };
+    const auto read = [&](Attempt& made) {
+        Report ignored;
+        std::string font(kPageFont);
+        if (!made.file.empty()) made.keys = KeysOf(OneByOne(BlocksOf(ToMdp(made.file, packed).text, ignored, font)));
+    };
+    // An old shape may say more than is seen here, such as a style with bold words. So what
+    // has been written is read again, and taken over only where it says what was meant.
+    std::vector<bool> carry(after.size());
+    for (std::size_t i = 0; i < after.size(); ++i) carry[i] = like[i].has_value();
+    Attempt best = attempt(carry);
+    if (std::ranges::find(carry, true) != carry.end()) {
+        read(best);
+        if (best.keys != newKeys) {
+            Attempt plain = attempt(std::vector<bool>(after.size()));
+            read(plain);
+            if (best.keys != plain.keys) {
+                const bool counted = best.keys.size() == after.size() && plain.keys.size() == after.size();
+                for (std::size_t i = 0; i < after.size(); ++i) carry[i] = carry[i] && counted && (best.keys[i] == newKeys[i] || best.keys[i] == plain.keys[i]);
+                best = attempt(carry);
+                read(best);
+                const bool good = best.keys.size() == after.size() && counted;
+                bool right = good;
+                for (std::size_t i = 0; right && i < after.size(); ++i) right = best.keys[i] == newKeys[i] || best.keys[i] == plain.keys[i];
+                if (!right) best = std::move(plain);
+            }
+        }
+    }
+
+    const auto within = [](const auto& ranges, std::size_t at) { return std::ranges::any_of(ranges, [&](const auto& range) { return at >= range.first && at < range.second; }); };
+    std::vector<std::pair<std::size_t, std::size_t>> untouched, removed;
+    for (const Step& step : best.steps) {
+        if (step.kept) untouched.emplace_back(units[*step.kept].begin, units[*step.kept].end);
+        if (step.gap && *step.gap > 0) untouched.emplace_back(units[*step.gap - 1].end, units[*step.gap].begin);
+    }
+    for (std::size_t unit = 0; unit < units.size(); ++unit) {
+        if (gone[unit]) removed.emplace_back(units[unit].begin, units[unit].end);
+    }
+    for (const Loss& loss : old->losses) {
+        const std::size_t at = loss.at;
+        if (units.empty() || at < units.front().begin || at >= units.back().end) continue;
+        if (within(untouched, at) || within(best.carried.kept, at)) continue;
+        if (loss.shape && (within(best.carried.shaped, at) || within(removed, at))) continue; // The shape of what was taken out went with it.
+        report.Add(loss.what);
+    }
+    for (const std::string& what : best.report.Take()) report.Add(what);
+    return {std::move(best.file), report.Take()};
 }
 
 bool CanRead(std::string_view file, Format packed) { return ReadPacked(file, packed).has_value(); }
@@ -348,7 +451,8 @@ Converted FromMdp(std::string_view mdp, Format to) {
         const std::string empty = to == Format::Docx ? EmptyDocx(font) : EmptyOdt(font);
         std::vector<Step> steps;
         for (const Node& block : blocks) steps.push_back({{}, {}, &block});
-        std::string file = WritePacked(empty, *ReadPacked(empty, to), steps, to, report);
+        Carried none;
+        std::string file = WritePacked(empty, *ReadPacked(empty, to), steps, to, report, none);
         return {std::move(file), report.Take()};
     }
     std::string font(kPageFont);

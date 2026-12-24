@@ -17,8 +17,8 @@ std::optional<RichDocument> ReadOdt(std::string_view file);
 
 // The old file with its text replaced. Page setup, headers, styles and the rest stay.
 // Empty if that is not possible.
-std::string WriteDocx(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Report& report);
-std::string WriteOdt(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Report& report);
+std::string WriteDocx(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Report& report, Carried& carried);
+std::string WriteOdt(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Report& report, Carried& carried);
 
 // A file without any text, to write a new document into. font: of ordinary text.
 std::string EmptyDocx(const std::string& font);

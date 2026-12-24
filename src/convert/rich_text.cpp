@@ -485,13 +485,14 @@ std::string RichWriter::Inline(const Node& node, const Look& look) {
             if (!space) words += c;
             else if (!words.ends_with(' ')) words += ' ';
         }
-        return words.empty() ? words : WriteWords(look, words);
+        return words.empty() ? words : Say(look, words);
     }
-    if (tag == "br") return WriteWords(look, "\n");
+    if (tag == "br") return Say(look, "\n");
     if (tag == "input") {
         const bool checked = std::ranges::any_of(node.attributes, [](const auto& each) { return each.first == "checked"; });
-        return WriteWords(look, checked ? "\xE2\x98\x92" : "\xE2\x98\x90");
+        return Say(look, checked ? "\xE2\x98\x92" : "\xE2\x98\x90");
     }
+    if (Muted() && (tag == "fnref" || tag == "img" || tag == "a")) return Stamp(look) + WriteHtml(node);
     if (tag == "fnref") return WriteNote(node);
     if (tag == "img") {
         const std::string_view description = node.Attribute("alt");
@@ -499,13 +500,13 @@ std::string RichWriter::Inline(const Node& node, const Look& look) {
             constexpr int kWidest = 600; // Pixels; the text of a usual page.
             const std::string written = WritePicture(*picture, ShownSize(*picture, node, kWidest), description);
             if (!written.empty()) return written;
-            report_.Add("pictures in a format that this kind of file does not hold (." + picture->extension + ") were replaced by their descriptions");
+            Tell("pictures in a format that this kind of file does not hold (." + picture->extension + ") were replaced by their descriptions");
         } else {
-            report_.Add("pictures that are not packed in the document were replaced by their descriptions");
+            Tell("pictures that are not packed in the document were replaced by their descriptions");
         }
         const std::string words(description.empty() ? "picture" : description);
         const std::string_view source = node.Attribute("src");
-        return source.starts_with("http") && !inLink_ ? WriteLink(std::string(source), WriteWords(look, words)) : WriteWords(look, words);
+        return source.starts_with("http") && !inLink_ ? WriteLink(std::string(source), Say(look, words)) : Say(look, words);
     }
     const Look own = With(node, look);
     const std::string address = tag == "a" && !inLink_ ? SafeUrl(node.Attribute("href")) : std::string();
@@ -531,7 +532,7 @@ std::string RichWriter::Blocks(const std::vector<Node>& nodes) {
         return shape;
     };
     const auto flush = [&] {
-        if (!words.empty()) out += WriteParagraph(shape(), words);
+        if (!words.empty()) out += Emit(shape(), words);
         words.clear();
     };
     const auto look = [&] {
@@ -569,32 +570,32 @@ std::string RichWriter::Blocks(const std::vector<Node>& nodes) {
             now_.kind = Kind::Heading;
             now_.level = tag[1] - '0';
             for (const Node& child : node.children) words += Inline(child, look());
-            if (words.empty()) words = WriteWords({}, " ");
+            if (words.empty()) words = Say({}, " ");
             flush();
         } else if (tag == "pre") {
-            ReportCode(node, report_);
+            if (!dry_) ReportCode(node, report_);
             std::string code = PlainText(node);
             while (code.ends_with('\n')) code.pop_back();
             Paragraph paragraph = shape();
             paragraph.kind = Kind::Code;
             Look plain;
             plain.code = true;
-            out += WriteParagraph(paragraph, WriteWords(plain, code));
+            out += Emit(paragraph, Say(plain, code));
         } else if (tag == "hr") {
             Paragraph paragraph;
             paragraph.kind = Kind::Rule;
-            out += WriteParagraph(paragraph, {});
+            out += Emit(paragraph, {});
         } else if (tag == "ul" || tag == "ol") {
-            if (outer.kind == Kind::Quote) report_.Add("lists inside quotes stand outside them");
+            if (outer.kind == Kind::Quote) Tell("lists inside quotes stand outside them");
             out += List(node);
         } else if (tag == "table") {
             out += Table(node);
         } else if (tag == "blockquote") {
-            if (depth_ >= 0) report_.Add("quotes inside lists became ordinary paragraphs");
+            if (depth_ >= 0) Tell("quotes inside lists became ordinary paragraphs");
             now_.kind = Kind::Quote;
             out += Blocks(node.children);
         } else {
-            if (tag == "details") report_.Add("folded sections are shown open");
+            if (tag == "details") Tell("folded sections are shown open");
             std::string align = Lower(tag == "center" ? "center" : node.Attribute("align"));
             if (align.empty()) align = Lower(StyleValue(node, "text-align"));
             if (align == "center" || align == "right" || align == "justify") now_.align = align;
@@ -615,7 +616,9 @@ std::string RichWriter::NoteBlocks(const Node& note) {
     const int depth = std::exchange(depth_, -1);
     const bool first = std::exchange(first_, false), link = std::exchange(inLink_, false);
     const Look look = std::exchange(look_, {}), usual = std::exchange(base, {});
+    const auto* const plan = std::exchange(plan_, nullptr);
     const std::string out = Blocks(note.children);
+    plan_ = plan;
     now_ = paragraph;
     depth_ = depth;
     first_ = first;
@@ -632,17 +635,17 @@ std::string RichWriter::List(const Node& node) {
     const Paragraph before = now_;
     const int depth = std::exchange(depth_, std::min(depth_ + 1, kDeepest));
     now_.kind = Kind::Body;
-    now_.list = BeginList(ordered, start, depth_);
+    now_.list = dry_ ? 0 : BeginList(ordered, start, depth_);
     std::vector<std::string> items;
     for (const Node& item : node.children) {
         if (IsBlank(item)) continue;
         first_ = true;
         std::string text = item.Is("li") ? Blocks(item.children) : Blocks({item});
-        if (first_) text += WriteParagraph({Kind::Item, depth_, {}, now_.list}, {}); // An empty one still counts.
+        if (first_) text += Emit({Kind::Item, depth_, {}, now_.list}, {}); // An empty one still counts.
         first_ = false;
         items.push_back(std::move(text));
     }
-    const std::string out = EndList(now_.list, depth_, ordered, start, items);
+    const std::string out = dry_ ? "x" : EndList(now_.list, depth_, ordered, start, items);
     now_ = before;
     depth_ = depth;
     return out;
@@ -657,7 +660,38 @@ void RichWriter::Follow(const RichDocument& document) {
     base.color = other(document.usual.color, document.standard.color);
 }
 
+std::string RichWriter::CellBlocks(const Node& cell, const Look& outer, std::string& fill) {
+    now_ = {};
+    now_.align = Lower(cell.Attribute("align"));
+    if (now_.align == "left") now_.align.clear();
+    // The colour behind the whole cell stands at the cell, or at a mark around all that is in it.
+    Node inside = cell;
+    fill.clear();
+    const auto take = [&](Node& from) {
+        const std::string color = HexColor(StyleValue(from, "background-color"));
+        if (color.empty()) return;
+        fill = color;
+        std::string style;
+        for (const char* key : {"color", "font-size", "font-family"}) {
+            if (const std::string value = StyleValue(from, key); !value.empty()) style += std::string(key) + ":" + value + ";";
+        }
+        std::erase_if(from.attributes, [](const auto& each) { return each.first == "style"; });
+        from.Set("style", style);
+    };
+    take(inside);
+    std::erase_if(inside.children, IsBlank);
+    if (inside.children.size() == 1 && inside.children[0].Is("span")) take(inside.children[0]);
+    else inside.children = cell.children;
+    look_ = With(inside, outer);
+    const std::string content = Blocks(inside.children);
+    return content.empty() ? Emit(now_, {}) : content;
+}
+
 std::string RichWriter::Table(const Node& node) {
+    if (dry_) {
+        complex_ = true;
+        return "x";
+    }
     std::vector<const Node*> lines;
     std::string caption;
     const auto collect = [&](const auto& self, const Node& in) -> void {
@@ -668,6 +702,7 @@ std::string RichWriter::Table(const Node& node) {
         }
     };
     collect(collect, node);
+    if (lines.size() > 1 && IsEmptyHead(*lines[0])) lines.erase(lines.begin()); // Only Markdown needs it.
     constexpr int kWidest = 60; // Columns; Word allows 63.
     std::vector<std::vector<Cell>> rows;
     std::size_t columns = 0;
@@ -682,34 +717,13 @@ std::string RichWriter::Table(const Node& node) {
         for (const Node& cell : line->children) {
             if (!cell.Is("td") && !cell.Is("th")) continue;
             const auto span = [&](const char* key, int most) { return std::clamp(std::atoi(std::string(cell.Attribute(key)).c_str()), 1, most); };
-            now_ = {};
-            now_.align = Lower(cell.Attribute("align"));
-            if (now_.align == "left") now_.align.clear();
-            // The colour behind the whole cell stands at the cell, or at a mark around all that is in it.
-            Node inside = cell;
-            std::string fill;
-            const auto take = [&](Node& from) {
-                const std::string color = HexColor(StyleValue(from, "background-color"));
-                if (color.empty()) return;
-                fill = color;
-                std::string style;
-                for (const char* key : {"color", "font-size", "font-family"}) {
-                    if (const std::string value = StyleValue(from, key); !value.empty()) style += std::string(key) + ":" + value + ";";
-                }
-                std::erase_if(from.attributes, [](const auto& each) { return each.first == "style"; });
-                from.Set("style", style);
-            };
-            take(inside);
-            std::erase_if(inside.children, IsBlank);
-            if (inside.children.size() == 1 && inside.children[0].Is("span")) take(inside.children[0]);
-            else inside.children = cell.children;
-            look_ = With(inside, outer);
             if (wide >= kWidest) {
-                report_.Add("tables with more than 60 columns were cut off");
+                Tell("tables with more than 60 columns were cut off");
                 break;
             }
-            row.push_back({Blocks(inside.children), span("colspan", kWidest - static_cast<int>(wide)), span("rowspan", 1000), cell.Is("th"), fill});
-            if (row.back().content.empty()) row.back().content = WriteParagraph(now_, {});
+            std::string fill;
+            std::string content = CellBlocks(cell, outer, fill);
+            row.push_back({std::move(content), span("colspan", kWidest - static_cast<int>(wide)), span("rowspan", 1000), cell.Is("th"), fill});
             wide += static_cast<std::size_t>(row.back().columns);
         }
         if (row.empty()) continue;
@@ -730,7 +744,7 @@ std::string Assemble(std::string_view old, const RichDocument& document, const s
     for (const Step& step : steps) {
         if (step.gap && *step.gap > 0) out += old.substr(units[*step.gap - 1].end, units[*step.gap].begin - units[*step.gap - 1].end);
         if (step.kept) out += old.substr(units[*step.kept].begin, units[*step.kept].end - units[*step.kept].begin);
-        if (step.block) out += writer.Blocks({*step.block});
+        if (step.block) out += step.like ? writer.Again(step, units[*step.like]) : writer.Blocks({*step.block});
     }
     return out;
 }

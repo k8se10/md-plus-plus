@@ -3,6 +3,7 @@
 // Windows.
 #pragma once
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "../markup/markup.h"
+#include "../markup/xml.h"
 
 namespace mdpp::convert {
 
@@ -57,6 +59,7 @@ struct Unit {
 struct Loss {
     std::size_t at = 0;
     std::string what;
+    bool shape = false; // It belongs to a paragraph or a table, whatever its words, and may outlive a change of them.
 };
 
 // Puts paragraphs together into lists, quotes and code.
@@ -118,7 +121,7 @@ protected:
 
     void Begin(const Usual& usual, Flow& flow);
     RichDocument End(Flow& flow);
-    void Lose(std::string_view what) { losses_.push_back({at_, std::string(what)}); }
+    void Lose(std::string_view what, bool shape = false) { losses_.push_back({at_, std::string(what), shape}); }
 
     // Between these two calls the words are put. Beginning says how the paragraph's style looks.
     void BeginParagraph(const Look& look, const std::string& kind, std::string style);
@@ -199,8 +202,21 @@ private:
 struct Step {
     std::optional<std::size_t> gap;  // First what stands before this unit in the old file, such as empty lines.
     std::optional<std::size_t> kept; // This unit as it is,
-    const Node* block = nullptr;     // or this.
+    const Node* block = nullptr;     // or this,
+    std::optional<std::size_t> like; // which takes over what it can from this unit,
+    const Node* was = nullptr;       // whose block this was.
+    bool copy = false;               // The unit stays too: only its looks are taken.
 };
+
+// Pairs new things with old ones, in order: the same ones first, then those most alike.
+std::vector<std::optional<std::size_t>> Match(const std::vector<std::string>& before, const std::vector<std::string>& after, const std::function<bool(std::size_t, std::size_t)>& fits);
+bool IsEmptyHead(const Node& row); // The head that Markdown gives a table without one.
+
+// Stretches of the old file that changed blocks have taken over: as they were, or their shape.
+struct Carried {
+    std::vector<std::pair<std::size_t, std::size_t>> kept, shaped;
+};
+inline constexpr std::string_view kParagraphShape = "spacing, indents and frames of paragraphs", kTableShape = "borders and widths of tables";
 class RichWriter;
 
 struct Picture {
@@ -226,6 +242,11 @@ public:
     void Follow(const RichDocument& document);
     Look base;
 
+    // The old file, for blocks that take the place of its own. Both must outlive this.
+    void Open(std::string_view source, const XmlNode& body) { source_ = source, body_ = &body; }
+    std::string Again(const Step& step, const Unit& unit);
+    Carried carried;
+
 protected:
     enum class Kind { Body, Heading, Quote, Code, Rule, Item, ItemMore, Note };
     struct Paragraph {
@@ -233,7 +254,15 @@ protected:
         int level = 0;     // Of a heading, from 1; of a list, from 0.
         std::string align; // "center", "right", "justify" or empty.
         int list = 0;
+        const XmlNode* like = nullptr; // The old paragraph whose shape it takes over.
+        bool copy = false;             // Which stays where it is, too.
+        bool turned = false;           // Its alignment is another now.
     };
+    struct OldLine {
+        const XmlNode* row;
+        std::vector<const XmlNode*> cells; // Without those that a cell above or beside covers.
+    };
+    using Grid = std::vector<OldLine>;
     struct Cell {
         std::string content;
         int columns = 1, rows = 1;
@@ -249,11 +278,52 @@ protected:
     virtual std::string EndList(int list, int level, bool ordered, int start, const std::vector<std::string>& items) = 0;
     virtual std::string WriteTable(const std::vector<std::vector<Cell>>& rows, std::size_t columns) = 0;
 
+    // Of the old file:
+    virtual bool Paragraphs(const XmlNode& in, std::vector<const XmlNode*>& out, const XmlNode*& list) const = 0; // False if it holds more than paragraphs.
+    virtual bool Fits(const Paragraph& paragraph, const XmlNode& old) const = 0;
+    virtual bool MayCopy(const XmlNode& old) const = 0;
+    virtual Grid OldTable(const XmlNode& table) const = 0;
+    virtual std::string OldRow(const XmlNode& row, const std::string& cells) = 0; // A new one like it.
+    virtual std::string OldCell(const XmlNode& cell, const std::string& content, const std::string& fill, bool refilled) = 0;
+
+    std::string Source(const XmlNode& node) const;
+    bool Follows() const { return plan_ != nullptr; } // Every paragraph now has an old one to be like.
     std::string NoteBlocks(const Node& note);
     Report& report_;
     bool inLink_ = false;
+    std::string_view source_;
+    const XmlNode* listLike_ = nullptr; // The old list whose numbering goes on.
+    bool partly_ = false;               // Set when something of an old shape could not be taken over.
 
 private:
+    struct Met { // A paragraph on its way to the file.
+        Paragraph at;
+        std::string words;
+    };
+    struct Choice {
+        const XmlNode* like = nullptr;
+        bool copy = false, same = false; // same: as it is in the old file.
+        std::string align, before, after; // Of the old one; and the empty paragraphs around it.
+    };
+    std::optional<std::vector<Choice>> Plan(const std::vector<Met>& was, const std::vector<Met>& now, const std::vector<const XmlNode*>& all, bool copy) const;
+    std::string Planned(const std::function<std::string()>& was, const std::function<std::string()>& now, const std::vector<const XmlNode*>& from, bool copy, bool& whole);
+    std::optional<std::string> TableAgain(const Node& was, const Node& now, const XmlNode& table);
+    std::string CellAgain(const Node& was, const Node& now, const XmlNode& cell, bool copy);
+    std::string CellBlocks(const Node& cell, const Look& outer, std::string& fill);
+    std::string Emit(const Paragraph& paragraph, const std::string& words);
+    static std::string Stamp(const Look& look);
+    // Nothing is written now: either this is practice, or the old paragraph stays as it is.
+    bool Muted() const { return dry_ || (plan_ && next_ < plan_->size() && (*plan_)[next_].same); }
+    std::string Say(const Look& look, std::string_view words) { return Muted() ? Stamp(look) + std::string(words) : WriteWords(look, words); }
+    void Tell(const std::string& what) {
+        if (!dry_) report_.Add(what);
+    }
+
+    const XmlNode* body_ = nullptr;
+    bool dry_ = false, complex_ = false; // complex_: practice met a table inside.
+    std::vector<Met> met_;
+    const std::vector<Choice>* plan_ = nullptr;
+    std::size_t next_ = 0; // In the plan.
     std::string Inline(const Node& node, const Look& look);
     std::string List(const Node& node);
     std::string Table(const Node& node);

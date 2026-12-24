@@ -91,7 +91,8 @@ MD++ lists what the other format can't hold before it saves.
 Open a `.docx` or `.odt` like any other file. It opens in View; `Ctrl+E` edits its words as
 Markdown Plus, and saving writes them back into the same document.
 
-- Paragraphs you did not change stay exactly as Word or OpenOffice wrote them. So does what
+- Paragraphs, list items and table cells you did not change stay exactly as Word or OpenOffice wrote
+  them. Those you did change keep their spacing, indents, borders, numbering and comments. So does what
   MD++ does not show, such as comments, headers and page settings. The status bar says when there is any.
 - If you add something the document can't hold, MD++ lists it before saving.
 - The document's fonts, sizes, colours, highlights, tables, pictures and footnotes come along.

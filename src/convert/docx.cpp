@@ -324,6 +324,7 @@ private:
     }
 
     void Paragraph(const XmlNode& node) {
+        if (!inNote_) at_ = node.begin;
         static const XmlNode kNone;
         const XmlNode* found = node.Child("w:pPr");
         const XmlNode& properties = found ? *found : kNone;
@@ -348,12 +349,13 @@ private:
 
         for (const std::string_view each : {"w:ind", "w:spacing", "w:tabs", "w:shd", "w:framePr"}) {
             if (properties.Child(each) && !(each == "w:ind" && (shape.inList || named.kind == "item"))) {
-                Lose("spacing, indents and frames of paragraphs");
+                Lose(kParagraphShape, true);
                 break;
             }
         }
-        if (!named.known && named.kind.empty()) Lose("the names of paragraph styles");
-        if (properties.Child("w:sectPr")) Lose("a section with its own page setup");
+        if (!named.known && named.kind.empty()) Lose("the names of paragraph styles", true);
+        if (properties.Child("w:sectPr")) Lose("a section with its own page setup", true);
+        if (const XmlNode* page = properties.Child("w:pageBreakBefore"); page && IsOn(*page)) Lose("page breaks", true);
         BeginParagraph(named.look, named.kind, id);
         Runs(node, {});
         EndParagraph(shape);
@@ -397,7 +399,7 @@ private:
                 Lose("the layout of formulas");
                 Put(paragraph_, Node::Text(XmlText(child)), link);
             } else if (child.Is("w:commentRangeStart")) {
-                Lose("comments");
+                Lose("comments", true);
             }
         }
     }
@@ -476,7 +478,7 @@ private:
                 if (!chosen) chosen = child.Child("mc:Fallback");
                 if (chosen) RunContent(*chosen, look, given);
             } else if (child.Is("w:commentReference")) {
-                Lose("comments");
+                Lose("comments", true);
             }
         }
     }
@@ -520,6 +522,12 @@ private:
         if (bytes || relation->second.external) PutPicture(path, bytes, width, description, link);
     }
 
+    static bool Dressed(const XmlNode* properties) { // In another way than the tables written here.
+        if (!properties) return false;
+        const XmlNode* borders = properties->Child("w:tblBorders");
+        return properties->Child("w:tblStyle") || (borders && std::ranges::any_of(borders->children, [](const XmlNode& each) { return each.IsElement() && Lower(each.Attribute("w:color")) != "d0d7de"; }));
+    }
+
     void Table(const XmlNode& node) {
         struct Merge {
             std::size_t row, cell; // Where it began.
@@ -530,7 +538,7 @@ private:
         const XmlNode* look = properties ? properties->Child("w:tblLook") : nullptr;
         constexpr long kFirstRow = 0x20;
         const bool firstIsHead = look && (look->Attribute("w:firstRow") == "1" || (std::strtol(std::string(Value(look)).c_str(), nullptr, 16) & kFirstRow) != 0);
-        bool bordered = false;
+        if (Dressed(properties)) Lose(kTableShape, true);
         const auto line = [&](const XmlNode& row) {
             const XmlNode* own = row.Child("w:trPr");
             const XmlNode* marked = own ? own->Child("w:tblHeader") : nullptr;
@@ -544,7 +552,8 @@ private:
                     const XmlNode* shape = cell.Child("w:tcPr");
                     const XmlNode* wide = shape ? shape->Child("w:gridSpan") : nullptr;
                     const int span = wide ? std::clamp(Number(Value(wide)), 1, 100) : 1;
-                    if (shape && shape->Child("w:tcBorders")) bordered = true;
+                    if (!inNote_) at_ = cell.begin;
+                    if (shape && shape->Child("w:tcBorders")) Lose(kTableShape, true);
                     const XmlNode* shade = shape ? shape->Child("w:shd") : nullptr;
                     const std::string fill = shade ? HexColor("#" + std::string(shade->Attribute("w:fill"))) : std::string(); // "auto" is no colour.
                     const XmlNode* merge = shape ? shape->Child("w:vMerge") : nullptr;
@@ -562,7 +571,9 @@ private:
                     else merges.erase(column);
                     const bool before = std::exchange(inHead_, head);
                     const bool outer = std::exchange(inCell_, true);
-                    out.children.push_back(Cell(head, Blocks(cell), span, fill));
+                    std::vector<Node> inside = Blocks(cell);
+                    if (!inNote_) at_ = cell.begin;
+                    out.children.push_back(Cell(head, std::move(inside), span, fill));
                     inHead_ = before;
                     inCell_ = outer;
                     column += span;
@@ -578,7 +589,6 @@ private:
             }
         };
         lines(lines, node);
-        if (bordered) Lose("borders of table cells");
         AddTable(std::move(rows));
     }
 
@@ -690,7 +700,105 @@ public:
     }
 
 protected:
+    // --- Of the old file
+
+    bool Paragraphs(const XmlNode& in, std::vector<const XmlNode*>& out, const XmlNode*&) const override {
+        if (in.Is("w:p")) out.push_back(&in);
+        return in.Is("w:p") || in.Is("w:tcPr") || in.Is("w:bookmarkStart") || in.Is("w:bookmarkEnd") || in.Is("w:proofErr");
+    }
+
+    bool Fits(const Paragraph& paragraph, const XmlNode& old) const override {
+        if (paragraph.kind != Kind::Item && paragraph.kind != Kind::ItemMore) return true;
+        const XmlNode* shape = old.Child("w:pPr");
+        const XmlNode* number = shape ? shape->Child("w:numPr") : nullptr;
+        if (paragraph.kind == Kind::ItemMore) return !number;
+        const XmlNode* level = number ? number->Child("w:ilvl") : nullptr;
+        return paragraph.level == (level ? Number(Value(level)) : 0);
+    }
+
+    bool MayCopy(const XmlNode&) const override { return true; } // What belongs to one place is left out below.
+
+    Grid OldTable(const XmlNode& table) const override {
+        Grid grid;
+        const auto cells = [&](const auto& self, const XmlNode& in) -> void {
+            for (const XmlNode& child : in.children) {
+                if (child.Is("w:sdt") && child.Child("w:sdtContent")) self(self, *child.Child("w:sdtContent"));
+                if (!child.Is("w:tc")) continue;
+                const XmlNode* shape = child.Child("w:tcPr");
+                const XmlNode* merge = shape ? shape->Child("w:vMerge") : nullptr;
+                if (!merge || Value(merge) == "restart") grid.back().cells.push_back(&child);
+            }
+        };
+        const auto rows = [&](const auto& self, const XmlNode& in) -> void {
+            for (const XmlNode& child : in.children) {
+                if (child.Is("w:sdt") && child.Child("w:sdtContent")) self(self, *child.Child("w:sdtContent"));
+                if (!child.Is("w:tr")) continue;
+                grid.push_back({&child, {}});
+                cells(cells, child);
+            }
+        };
+        rows(rows, table);
+        return grid;
+    }
+
+    std::string OldRow(const XmlNode& row, const std::string& cells) override {
+        const XmlNode* shape = row.Child("w:trPr");
+        return "<w:tr>" + (shape ? Source(*shape) : std::string()) + cells + "</w:tr>";
+    }
+
+    std::string OldCell(const XmlNode& cell, const std::string& content, const std::string& fill, bool refilled) override {
+        const XmlNode* shape = cell.Child("w:tcPr");
+        std::string kept = shape ? Source(*shape) : std::string();
+        if (refilled) {
+            const std::string shade = fill.empty() ? "" : "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"" + fill + "\"/>";
+            kept = "<w:tcPr>" + (shape ? Changed(*shape, {"w:shd"}, shade, {"w:noWrap", "w:tcMar", "w:textDirection", "w:tcFitText", "w:vAlign", "w:hideMark", "w:headers", "w:cellIns", "w:cellDel", "w:cellMerge", "w:tcPrChange"}) : shade) + "</w:tcPr>";
+        }
+        return "<w:tc>" + kept + content + "</w:tc>";
+    }
+
+    // The properties without some of them, and with new ones before those that must come later.
+    std::string Changed(const XmlNode& shape, std::initializer_list<std::string_view> without, std::string added, std::initializer_list<std::string_view> later) const {
+        std::string out;
+        for (const XmlNode& each : shape.children) {
+            if (!each.IsElement() || std::ranges::find(without, each.name) != without.end()) continue;
+            if (std::ranges::find(later, each.name) != later.end()) out += std::exchange(added, {});
+            out += Source(each);
+        }
+        return out + added;
+    }
+
+    std::string LikeOld(const Paragraph& paragraph, const std::string& words) {
+        const XmlNode& old = *paragraph.like;
+        const XmlNode* shape = old.Child("w:pPr");
+        const std::string align = !paragraph.turned ? "" : "<w:jc w:val=\"" + (paragraph.align.empty() ? "left" : paragraph.align == "justify" ? "both" : paragraph.align) + "\"/>";
+        const auto later = {std::string_view("w:textDirection"), std::string_view("w:textAlignment"), std::string_view("w:textboxTightWrap"), std::string_view("w:outlineLvl"), std::string_view("w:divId"), std::string_view("w:cnfStyle"),
+                            std::string_view("w:rPr"), std::string_view("w:sectPr"), std::string_view("w:pPrChange")};
+        std::string kept = shape ? Source(*shape) : std::string(), open = "<w:p", before, after;
+        if (paragraph.copy) kept = shape ? Changed(*shape, {"w:sectPr", "w:pageBreakBefore", "w:framePr", "w:pPrChange", paragraph.turned ? "w:jc" : ""}, align, later) : align;
+        else if (paragraph.turned) kept = shape ? Changed(*shape, {"w:jc"}, align, later) : align;
+        if ((paragraph.copy || paragraph.turned) && !kept.empty()) kept = "<w:pPr>" + kept + "</w:pPr>";
+        if (!paragraph.copy) {
+            for (const auto& [name, value] : old.attributes) open += " " + name + "=\"" + EscapeXml(value) + "\"";
+            const auto collect = [&](const auto& self, const XmlNode& in) -> void { // Where links and tables of contents lead, and what comments are about.
+                for (const XmlNode& each : in.children) {
+                    if (each.Is("w:bookmarkStart") || each.Is("w:commentRangeStart")) before += Source(each);
+                    else if (each.Is("w:bookmarkEnd") || each.Is("w:commentRangeEnd")) after += Source(each);
+                    else if (each.Is("w:commentReference")) after += "<w:r>" + Source(each) + "</w:r>";
+                    else if (!each.Is("w:pPr") && !each.Is("w:drawing") && !each.Is("w:pict") && !each.Is("mc:AlternateContent") && !each.Is("w:object")) self(self, each);
+                }
+            };
+            collect(collect, old);
+        }
+        return open + ">" + kept + before + words + after + "</w:p>";
+    }
+
+    // --- New
+
     std::string WriteParagraph(const Paragraph& paragraph, const std::string& words) override {
+        if (paragraph.like) {
+            afterCode_ = paragraph.kind == Kind::Code;
+            return LikeOld(paragraph, words);
+        }
         std::string shape, late;
         const auto style = [&](const std::string& name) { shape += "<w:pStyle w:val=\"" + StyleId(name) + "\"/>"; };
         switch (paragraph.kind) {
@@ -783,6 +891,7 @@ protected:
     }
 
     int BeginList(bool ordered, int start, int level) override {
+        if (Follows()) return 0; // The old paragraphs bring their numbers.
         const int id = ++lastList_;
         lists_ += "<w:num w:numId=\"" + std::to_string(id) + "\"><w:abstractNumId w:val=\"" + std::to_string(lastAbstract_ + (ordered ? 1 : 2)) + "\"/>";
         if (ordered) lists_ += "<w:lvlOverride w:ilvl=\"" + std::to_string(level) + "\"><w:startOverride w:val=\"" + std::to_string(start) + "\"/></w:lvlOverride>";
@@ -910,7 +1019,7 @@ std::optional<RichDocument> ReadDocx(std::string_view file) {
     return reader.Read(reader.Most());
 }
 
-std::string WriteDocx(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Report& report) {
+std::string WriteDocx(std::string_view old, const RichDocument& document, const std::vector<Step>& steps, Report& report, Carried& carried) {
     auto entries = ReadZip(old);
     if (!entries) return {};
     Writer writer(*entries, report);
@@ -924,7 +1033,9 @@ std::string WriteDocx(std::string_view old, const RichDocument& document, const 
     if (!body || part[part.find('>', body->begin) - 1] == '/') return {}; // <w:body/> has no room for text.
     const std::size_t begin = document.units.empty() ? part.find('>', body->begin) + 1 : document.units.front().begin;
     const std::size_t end = document.units.empty() ? begin : document.units.back().end; // Page setup and the like come after.
+    writer.Open(part, *body);
     const std::string text = Assemble(part, document, steps, writer);
+    carried = std::move(writer.carried);
     writer.Finish();
     *Find(*entries, writer.Main()) = part.substr(0, begin) + text + part.substr(end);
     return WriteZip(*entries);

@@ -102,9 +102,15 @@ void Saving() {
 
         std::string less = mdp;
         Change(less, "Remarked", "Remarkable");
-        std::vector<std::string> lost = SaveInto(file, less, kind.format).simplified;
+        const Converted remarkable = SaveInto(file, less, kind.format);
+        Equal(kind.name + ": a changed paragraph keeps its spacing and its comment", Joined(remarkable.simplified), "");
+        const std::string part = Parts(remarkable.text)[kind.text];
+        True(kind.name + ": they are there", part.find("Remarkable") != std::string::npos && part.find(kind.remark) != std::string::npos && part.find(kind.format == Format::Docx ? "<w:pPr><w:spacing w:before=\"600\"/></w:pPr>" : "<text:p text:style-name=\"P3\"><office:annotation") != std::string::npos);
+        std::string field = mdp;
+        Change(field, kind.format == Format::Docx ? "Changed in" : "The end", "Another");
+        std::vector<std::string> lost = SaveInto(file, field, kind.format).simplified;
         std::ranges::sort(lost);
-        Equal(kind.name + ": says what goes", Joined(lost), "comments\nspacing, indents and frames of paragraphs\n");
+        Equal(kind.name + ": says what goes", Joined(lost), kind.format == Format::Docx ? "tracked changes\n" : "fields that the program fills in, such as page numbers and tables of contents\ntabs, which became spaces\n");
 
         // Each block taken away alone.
         std::vector<std::string> blocks;
@@ -121,6 +127,216 @@ void Saving() {
         const std::string emptied = SaveInto(file, "", kind.format).text;
         Equal(kind.name + ": emptied", ToMdp(emptied, kind.format).text, "");
         True(kind.name + ": and filled again", ToMdp(SaveInto(emptied, "# New\n\nText\n", kind.format).text, kind.format).text.find("# New\n\nText\n") != std::string::npos);
+    }
+}
+
+std::string Replaced(std::string text, const std::string& from, const std::string& to) {
+    Change(text, from, to);
+    return text;
+}
+std::size_t Count(const std::string& in, const std::string& what) {
+    std::size_t count = 0;
+    for (std::size_t at = 0; (at = in.find(what, at)) != std::string::npos; at += what.size()) ++count;
+    return count;
+}
+
+// The report with another text in it.
+std::string With(const Kind& kind, const std::string& body, const std::string& styles) {
+    std::vector<ZipEntry> parts = ReadZip(Load("report." + kind.name)).value();
+    const bool word = kind.format == Format::Docx;
+    for (ZipEntry& each : parts) {
+        std::string& text = each.bytes;
+        if (each.name == kind.text) {
+            const std::string open = word ? "<w:body>" : "<office:text>";
+            const std::size_t begin = text.find(open) + open.size(), end = text.rfind(word ? "<w:sectPr" : "</office:text>");
+            text.replace(begin, end - begin, body);
+            if (!word) text.insert(text.find("</office:automatic-styles>"), styles);
+        }
+        if (word && each.name == "word/styles.xml") text.insert(text.find("</w:styles>"), styles);
+    }
+    return WriteZip(parts);
+}
+
+// A changed block takes over all that is not shown of the old one, and the rest stays to the byte.
+void Carrying() {
+    for (const Kind& kind : kKinds) {
+        const bool word = kind.format == Format::Docx;
+        const auto p = [&](const std::string& words, const std::string& shape) {
+            return word ? "<w:p w:rsidR=\"00AB\">" + (shape.empty() ? "" : "<w:pPr>" + shape + "</w:pPr>") + "<w:r><w:t>" + words + "</w:t></w:r></w:p>" : "<text:p text:style-name=\"" + shape + "\">" + words + "</text:p>";
+        };
+        const std::string spaced = word ? "<w:spacing w:before=\"40\" w:after=\"77\"/><w:ind w:left=\"333\"/><w:outlineLvl w:val=\"9\"/>" : "C1", paged = word ? "<w:pageBreakBefore/><w:spacing w:after=\"99\"/>" : "C2", tight = word ? "<w:spacing w:after=\"11\"/>" : "C3";
+        const std::string mark = word ? "<w:bookmarkStart w:id=\"5\" w:name=\"here\"/>" : "<text:bookmark-start text:name=\"here\"/>", unmark = word ? "<w:bookmarkEnd w:id=\"5\"/>" : "<text:bookmark-end text:name=\"here\"/>";
+        const auto item = [&](const std::string& words, int after) {
+            return word ? p(words, "<w:pStyle w:val=\"Listenabsatz\"/><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"2\"/></w:numPr><w:spacing w:after=\"" + std::to_string(after) + "\"/>") : "<text:list-item>" + p(words, after > 50 ? "C1" : "C3") + "</text:list-item>";
+        };
+        const auto cell = [&](const std::string& words, const std::string& fill) {
+            return word ? "<w:tc><w:tcPr><w:tcW w:w=\"1234\" w:type=\"dxa\"/><w:tcBorders><w:top w:val=\"double\" w:sz=\"9\" w:color=\"FF0000\"/></w:tcBorders><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"" + fill + "\"/><w:vAlign w:val=\"center\"/></w:tcPr>" + p(words, tight) + "</w:tc>"
+                        : "<table:table-cell table:style-name=\"C" + fill + "\" office:value-type=\"string\">" + p(words, tight) + "</table:table-cell>";
+        };
+        const auto row = [&](const std::string& cells) { return word ? "<w:tr><w:trPr><w:trHeight w:val=\"555\"/></w:trPr>" + cells + "</w:tr>" : "<table:table-row table:style-name=\"R1\">" + cells + "</table:table-row>"; };
+        const std::string head = row(cell("Name", "2E4057") + cell("Sum", "2E4057"));
+        const std::string rows = row(cell("Tea", "FFFFFF") + cell("one", "FFFFFF")) + row(cell("Milk", "E8F5E9") + cell("two", "E8F5E9")) + row(cell("Salt", "FFFFFF") + cell("three", "FFFFFF"));
+        const std::string table = word ? "<w:tbl><w:tblPr><w:tblStyle w:val=\"Tabellenraster\"/><w:tblW w:w=\"2468\" w:type=\"dxa\"/><w:tblLook w:val=\"0020\" w:firstRow=\"1\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"1234\"/><w:gridCol w:w=\"1234\"/></w:tblGrid>" + head + rows + "</w:tbl>"
+                                       : "<table:table table:name=\"Prices\" table:style-name=\"T9\"><table:table-column table:style-name=\"W1\" table:number-columns-repeated=\"2\"/><table:table-header-rows>" + head + "</table:table-header-rows>" + rows + "</table:table>";
+        const std::string list = (word ? "" : "<text:list xml:id=\"l7\" text:style-name=\"L2\">") + item("first item", 60) + item("second item", 30) + item("third item", 60) + (word ? "" : "</text:list>");
+        std::string styles = word ? "<w:style w:type=\"paragraph\" w:styleId=\"Loud\"><w:name w:val=\"Loud\"/><w:basedOn w:val=\"Standard\"/><w:rPr><w:b/></w:rPr></w:style>" : "";
+        if (!word) {
+            const auto shape = [](const char* name, const char* what) { return std::string("<style:style style:name=\"") + name + "\" style:family=\"paragraph\" style:parent-style-name=\"Text_20_body\"><style:paragraph-properties " + what + "/></style:style>"; };
+            styles = shape("C1", "fo:margin-left=\"1cm\"") + shape("C2", "fo:break-before=\"page\"") + shape("C3", "fo:margin-top=\"2cm\"") + "<style:style style:name=\"Loud\" style:family=\"paragraph\" style:parent-style-name=\"Text_20_body\"><style:text-properties fo:font-weight=\"bold\"/></style:style>";
+            for (const char* fill : {"2E4057", "FFFFFF", "E8F5E9"}) styles += std::string("<style:style style:name=\"C") + fill + "\" style:family=\"table-cell\"><style:table-cell-properties fo:border=\"2pt solid #ff0000\" fo:background-color=\"#" + fill + "\"/></style:style>";
+        }
+        const std::string first = p("Alpha beta gamma.", spaced), marked = Replaced(Replaced(first, word ? "<w:r>" : "Alpha", mark + (word ? "<w:r>" : "Alpha")), word ? "</w:p>" : "</text:p>", unmark + (word ? "</w:p>" : "</text:p>"));
+        const std::string body = marked + p("Second one here.", paged) + table + p("After the table.", tight) + list + p("Loud words.", word ? "<w:pStyle w:val=\"Loud\"/>" : "Loud") + p("The last.", tight);
+        const std::string file = With(kind, body, styles), mdp = ToMdp(file, kind.format).text;
+        const auto bodyOf = [&](const std::string& saved) {
+            const std::string text = Parts(saved)[kind.text], open = word ? "<w:body>" : "<office:text>";
+            const std::size_t begin = text.find(open) + open.size();
+            return text.substr(begin, text.rfind(word ? "<w:sectPr" : "</office:text>") - begin);
+        };
+        // Saves one change. Then body must be the text of the file, if given; nothing may be lost unless said.
+        const auto save = [&](const std::string& name, const std::string& edited, const std::string& want, const std::string& lost = {}) {
+            const Converted saved = SaveInto(file, edited, kind.format);
+            std::vector<std::string> said = saved.simplified;
+            std::ranges::sort(said);
+            Equal(kind.name + ", " + name + ": what is lost", Joined(said), lost);
+            Equal(kind.name + ", " + name + ": reads right", ToMdp(saved.text, kind.format).text, edited);
+            const std::string got = bodyOf(saved.text);
+            if (!want.empty()) Equal(kind.name + ", " + name, got, want);
+            for (const auto& [part, bytes] : Parts(saved.text)) {
+                if (part.ends_with(".xml")) True(kind.name + ", " + name + ": " + part + " is well formed", ParseXml(bytes).has_value());
+            }
+            std::string file_ = name;
+            std::ranges::replace(file_, ' ', '-');
+            Keep("carry-" + file_ + "." + kind.name, saved.text);
+            return got;
+        };
+        // Words written here are said to keep their spaces.
+        const auto t = [&](const std::string& words) { return word ? "<w:t xml:space=\"preserve\">" + words + "</w:t>" : words; };
+        const auto was = [&](const std::string& words) { return word ? "<w:t>" + words + "</w:t>" : words; };
+        const auto plainCell = [&](const std::string& text) { return word ? text : Replaced(text, " office:value-type=\"string\"", ""); };
+
+        save("nothing", mdp, body);
+        save("paragraph", Replaced(mdp, "Alpha beta", "Alpha delta"), Replaced(body, was("Alpha beta gamma."), t("Alpha delta gamma.")));
+        const std::string centred = save("centred", Replaced(mdp, "Alpha beta gamma.", "<div align=\"center\">\n\nAlpha beta gamma.\n\n</div>"), "", word ? "" : "spacing, indents and frames of paragraphs\n");
+        if (word) True("docx: centred in the right place", centred.find("<w:ind w:left=\"333\"/><w:jc w:val=\"center\"/><w:outlineLvl w:val=\"9\"/></w:pPr>" + mark) != std::string::npos);
+        const std::string added = save("new paragraph", Replaced(mdp, "Alpha beta gamma.\n", "Alpha beta gamma.\n\nQuite new.\n"), "");
+        True(kind.name + ": a new paragraph looks like the one before", Count(added, word ? "<w:ind w:left=\"333\"/>" : "\"C1\"") == Count(body, word ? "<w:ind w:left=\"333\"/>" : "\"C1\"") + 1 && Count(added, mark) == 1 && added.starts_with(marked));
+        const std::string next = save("new after a new page", Replaced(mdp, "Second one here.\n", "Second one here.\n\nQuite new.\n"), "");
+        Equal(kind.name + ": but begins no page", std::to_string(Count(next, word ? "<w:pageBreakBefore/>" : "\"C2\"")), "1");
+        save("both", Replaced(mdp, "Alpha beta gamma.\n\nSecond one here.", "Alpha gamma.\n\nSecond one there."), Replaced(Replaced(body, was("Alpha beta gamma."), t("Alpha gamma.")), was("Second one here."), t("Second one there.")));
+        save("taken out", Replaced(mdp, "Alpha beta gamma.\n\n", ""), Replaced(body, marked, ""));
+        save("cell", Replaced(mdp, ">two", ">twenty"), Replaced(body, cell("two", "E8F5E9"), plainCell(Replaced(cell("two", "E8F5E9"), was("two"), t("twenty")))));
+        const std::string line = mdp.substr(mdp.find("| <!--mdp background=#e8f5e9-->Milk"), mdp.find("| Salt") - mdp.find("| <!--mdp background=#e8f5e9-->Milk"));
+        save("row taken out", Replaced(mdp, line, ""), Replaced(body, row(cell("Milk", "E8F5E9") + cell("two", "E8F5E9")), ""));
+        const std::string twice = save("new row", Replaced(mdp, line, line + "| Honey | ten |\n"), "");
+        Equal(kind.name + ": the new row looks like the others", std::to_string(Count(twice, word ? "<w:trHeight" : "\"R1\"")), "5");
+        True(kind.name + ": the old rows stay", twice.find(head) != std::string::npos && twice.find(row(cell("Salt", "FFFFFF") + cell("three", "FFFFFF"))) != std::string::npos);
+        save("row at the end", Replaced(mdp, "| Salt | three |\n", "| Salt | three |\n| Honey | ten |\n"), "");
+        save("other colour", Replaced(mdp, "<!--mdp background=#e8f5e9-->two", "<!--mdp background=#ff00ff-->two"), "", word ? "" : "borders and widths of tables\n");
+        // Another number of columns is another table.
+        const std::size_t from = mdp.find("| <!--mdp"), to = mdp.find("After the table.");
+        std::string wide;
+        for (std::size_t at = from; at < to;) {
+            const std::size_t end = mdp.find('\n', at);
+            const std::string each = mdp.substr(at, end - at);
+            wide += each.empty() ? "\n" : each + (each.starts_with("| ---") ? " --- |\n" : " x |\n");
+            at = end + 1;
+        }
+        save("new column", mdp.substr(0, from) + wide + mdp.substr(to), "", "borders and widths of tables\n" + std::string("spacing, indents and frames of paragraphs\n"));
+        const auto plainList = [&](const std::string& text) { return text; };
+        save("item", Replaced(mdp, "second item", "second thing"), plainList(Replaced(body, was("second item"), t("second thing"))));
+        const std::string more = save("new item", Replaced(mdp, "2. second item\n3. third item", "2. second item\n3. between\n4. third item"), "");
+        if (word) True("docx: the numbers go on", Count(more, "<w:numId w:val=\"2\"/>") == 4 && Count(more, "<w:numId ") == 4 && more.find(item("third item", 60)) != std::string::npos);
+        else True("odt: the numbers go on", Count(more, "text:style-name=\"L2\"") == 1 && more.find("<text:list xml:id=\"l7\"") != std::string::npos);
+        save("item taken out", Replaced(mdp, "2. second item\n3. third", "2. third"), Replaced(body, item("second item", 30), ""));
+        // What the old shape says may be wrong now.
+        save("no longer bold", Replaced(mdp, "<strong>Loud words.</strong>", "Loud words."), "", word ? "the names of paragraph styles\n" : "");
+        save("still bold", Replaced(mdp, "Loud words.", "Loud new words."), "");
+        save("now a heading", Replaced(mdp, "The last.", "## The last."), "", "spacing, indents and frames of paragraphs\n");
+    }
+}
+
+// Changes far apart in a long document leave all between them alone.
+void FarApart() {
+    for (const Kind& kind : kKinds) {
+        std::string body, mdp;
+        constexpr int kMany = 6000;
+        for (int i = 0; i < kMany; ++i) {
+            const std::string words = i % 3 ? "Paragraph " + std::to_string(i) : "Again";
+            body += kind.format == Format::Docx ? "<w:p><w:pPr><w:spacing w:after=\"" + std::to_string(i) + "\"/></w:pPr><w:r><w:t>" + words + "</w:t></w:r></w:p>" : "<text:p text:style-name=\"P3\" xml:id=\"i" + std::to_string(i) + "\">" + words + "</text:p>";
+        }
+        const std::string file = With(kind, body, "");
+        mdp = ToMdp(file, kind.format).text;
+        Change(mdp, "Paragraph 5\n", "Paragraph five\n");
+        Change(mdp, "Paragraph 3001\n\n", "");
+        Change(mdp, "Paragraph 5996\n", "Paragraph the third to last\n\nNew\n");
+        const Converted saved = SaveInto(file, mdp, kind.format);
+        Equal(kind.name + ", far apart: nothing lost", Joined(saved.simplified), "");
+        True(kind.name + ", far apart: reads right", ToMdp(saved.text, kind.format).text == mdp);
+        const std::string text = Parts(saved.text)[kind.text];
+        std::size_t there = 0;
+        for (int i = 0; i < kMany; ++i) there += text.find(kind.format == Format::Docx ? "<w:spacing w:after=\"" + std::to_string(i) + "\"/>" : "xml:id=\"i" + std::to_string(i) + "\"") != std::string::npos;
+        Equal(kind.name + ", far apart: all but one are there", std::to_string(there), std::to_string(kMany - 1));
+    }
+}
+
+// Any change at all must read as it was meant.
+void AnyChange() {
+    std::mt19937 random(11);
+    for (const Kind& kind : kKinds) {
+        const std::string file = Load("report." + kind.name), mdp = ToMdp(file, kind.format).text;
+        const std::size_t data = mdp.find("<!--mdp-data");
+        std::vector<std::string> words;
+        for (std::size_t at = 0; at < data;) {
+            const std::size_t end = std::min(mdp.find("\n\n", at), data);
+            words.push_back(mdp.substr(at, end - at));
+            at = end + 2;
+        }
+        for (int i = 0; i < 400; ++i) {
+            std::vector<std::string> blocks = words;
+            for (int change = static_cast<int>(random() % 3); change >= 0; --change) {
+                const std::size_t at = 1 + random() % (blocks.size() - 2);
+                std::string& one = blocks[at];
+                if (one.starts_with("<!--") || one.starts_with("<div") || one.starts_with("</div") || one.starts_with("[^") || one.find("[^") != std::string::npos) continue;
+                switch (random() % 5) {
+                case 0: blocks.erase(blocks.begin() + static_cast<std::ptrdiff_t>(at)); break;
+                case 1: blocks.insert(blocks.begin() + static_cast<std::ptrdiff_t>(at), "New words " + std::to_string(i)); break;
+                case 2: blocks.insert(blocks.begin() + static_cast<std::ptrdiff_t>(at), std::string(one)); break;
+                case 3: { // Another word somewhere.
+                    const std::size_t letter = one.find_first_of("abcdefgh", random() % one.size());
+                    if (letter == std::string::npos || one[0] == '<') break;
+                    const std::size_t open = one.rfind('<', letter), close = one.rfind('>', letter); // Not in the name of a tag.
+                    if (open == std::string::npos || (close != std::string::npos && close > open)) one.insert(letter, "zz");
+                    break;
+                }
+                default: { // A line twice, or gone: an item, or a row.
+                    const std::size_t line = one.rfind('\n');
+                    if (line == std::string::npos || one[0] == '<' || one[0] == '`') break;
+                    if (random() % 2) one += one.substr(line);
+                    else if (one.find("---") == std::string::npos || line > one.find("---") + 5) one.erase(line);
+                }
+                }
+            }
+            std::string edited;
+            for (const std::string& each : blocks) edited += each + "\n\n";
+            edited += mdp.substr(data);
+            const Converted saved = SaveInto(file, edited, kind.format);
+            const auto said = [](std::string text) { // One <div> around two paragraphs, or one around each, is the same.
+                for (const std::string mark : {"<div align=\"center\">", "</div>"}) {
+                    for (std::size_t at = 0; (at = text.find(mark, at)) != std::string::npos;) text.erase(at, mark.size());
+                }
+                return Letters(text);
+            };
+            const std::string got = said(ToMdp(saved.text, kind.format).text), want = said(edited);
+            if (got != want) {
+                Equal(kind.name + ": change " + std::to_string(i) + "\n" + edited.substr(0, edited.find("<!--mdp-data")), got, want);
+                break;
+            }
+            for (const auto& [name, bytes] : Parts(saved.text)) {
+                if (name.ends_with(".xml") && !ParseXml(bytes)) True(kind.name + ": change " + std::to_string(i) + " leaves " + name + " well formed", false);
+            }
+            if (i < 25) Keep("change-" + std::to_string(i) + "." + kind.name, saved.text);
+        }
     }
 }
 
@@ -279,6 +495,9 @@ int main(int count, char** arguments) {
     if (count > 1) folder = arguments[1];
     Reading();
     Saving();
+    Carrying();
+    FarApart();
+    AnyChange();
     ThereAndBack();
     Xml();
     Zip();

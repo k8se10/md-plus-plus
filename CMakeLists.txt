@@ -78,6 +78,7 @@ include(vendor/editor.cmake)
 # Converters between MDP and the other markup formats. App licence, not MIT.
 add_library(mdpp_formats STATIC
     src/convert/bbcode.cpp
+    src/convert/carry.cpp
     src/convert/formats.cpp
     src/convert/docx.cpp
     src/convert/odt.cpp
