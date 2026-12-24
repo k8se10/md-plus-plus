@@ -89,11 +89,15 @@ def tiles():
         "page": '<rect x="8" y="4" width="80" height="92" rx="10"/><path d="M24 28H60M24 48H72M24 64H72M24 80H52"/>',
         "file": '<path d="M12 14a10 10 0 0 1 10-10H60L86 30V86a10 10 0 0 1-10 10H22a10 10 0 0 1-10-10Z"/><path d="M58 4V32H86"/><circle cx="34" cy="50" r="8"/><path d="M24 82L44 62L56 74L64 66L76 80"/>',
         "back": '<path d="M12 50a38 38 0 1 1 12 28"/><path d="M8 26L12 52L36 46"/><path d="M50 28V52L66 62"/>',
+        "say": '<rect x="4" y="20" width="92" height="60" rx="14"/><path d="M38 34L26 66"/><path class="spark" d="M52 36V64"/>',
+        "learn": '<path d="M4 36L50 16L96 36L50 56Z"/><path d="M22 46V70C34 84 66 84 78 70V46"/><path class="spark" d="M96 36V66"/>',
         "live": '<path d="M8 86L16 62L62 16L82 36L36 82Z"/><path class="spark" d="M78 60V84M66 72H90"/>',
     }
     for name, title, one, two, accent, icon in (
             ("tile-view", "Opens as a page", "Rendered the way GitHub does.", "Ctrl+E when you want to write.", BLUE, "page"),
             ("tile-mdp", "One file, everything", "Style, motion, data and files,", "still plain text.", TEAL, "file"),
+            ("tile-quick", "Say it, and it's there", "Type / and what you want.", "No syntax to know.", GREEN, "say"),
+            ("tile-learn", "Learn by writing", "HTML, CSS, JSON and more,", "one small step at a time.", PINK, "learn"),
             ("tile-history", "Work that comes back", "After a crash, or a change of mind.", "Even just one part of it.", VIOLET, "back"),
             ("tile-ai", "Write with an AI, live", "See each change as it is made.", "Keep it or undo it.", ORANGE, "live")):
         body = (text(36, 118, title, 38, bold=True) + text(36, 168, one, 25, SOFT) + text(36, 202, two, 25, SOFT)
@@ -105,10 +109,10 @@ def tiles():
 def view():
     raw = [("# Night walk", BLUE), ("", ""), ("The light came at **04:12**, first", SOFT), ("<!--mdp color=green-->green<!--/mdp-->, then all of it.", SOFT), ("", ""),
            ("- [x] Flask", SOFT), ("- [ ] Warmer gloves", SOFT), ("", ""), ("> [!TIP]", GREEN), ("> Look up.", SOFT)]
-    body = box(48, 122, 542, 304, 16, "#0b1322") + "".join(code(70, 162 + i * 27, words, 17, color) for i, (words, color) in enumerate(raw) if words)
+    body = box(48, 122, 542, 304, 16, "#0b1322") + "".join(code(70, 162 + i * 27, words, 16, color) for i, (words, color) in enumerate(raw) if words)
     x = 640
     body += (box(610, 122, 542, 304, 16, "#0d1626") + text(x, 172, "Night walk", 34, bold=True) + f'<path d="M{x} 188H1124" stroke="#2a3b58" stroke-width="2"/>'
-             + f'<text x="{x}" y="222" class="t" font-size="21" fill="{TEXT}">The light came at <tspan class="b">04:12</tspan>, first <tspan fill="{GREEN}">green</tspan>, then all of it.</text>'
+             + f'<text x="{x}" y="222" class="t" font-size="20" fill="{TEXT}">The light came at <tspan class="b">04:12</tspan>, first <tspan fill="{GREEN}">green</tspan>, then all of it.</text>'
              + f'<rect x="{x}" y="246" width="19" height="19" rx="5" fill="{BLUE}"/><path d="M{x + 5} 256L{x + 9} 260L{x + 15} 251" fill="none" stroke="#05203a" stroke-width="3"/>' + text(x + 32, 263, "Flask", 21)
              + f'<rect x="{x + 1}" y="279" width="17" height="17" rx="5" fill="none" stroke="{SOFT}" stroke-width="2"/>' + text(x + 32, 295, "Warmer gloves", 21)
              + f'<rect x="{x}" y="326" width="5" height="68" rx="2" fill="{GREEN}"/>' + text(x + 22, 352, "Tip", 20, GREEN, True) + text(x + 22, 384, "Look up.", 21))
@@ -197,10 +201,55 @@ def deck():
             x += 6
             body += f'<rect x="{x - 6:.1f}" y="334" width="{wide + 12:.1f}" height="36" rx="6" fill="#ffd479"/>'
         body += text(round(x, 1), 360, words, 26, "#0a1120" if kind == "mark" else GREEN if kind == GREEN else TEXT, kind == "bold", more='xml:space="preserve"')
-        x += wide
+        x += wide + (8 if kind == "mark" else 0)
     panel("deck", 1200, 412, "The command deck", body,
           ".bub{animation:b 9s cubic-bezier(.3,1.3,.5,1) infinite}@keyframes b{0%,26%,100%{transform:none}33%,59%{transform:translateX(666px)}66%,92%{transform:translateX(777px)}}",
           BLUE, "Hold Alt and press the letter you see", "Nothing to memorise. The mouse and the arrow keys work too.")
+
+
+def quick():
+    """Three things typed after a slash, one after the other, with what each becomes."""
+    def table(y):
+        rows = [("Name", "Price", "Stock"), ("Tea", "3.20", "14"), ("Cake", "4.50", "6")]
+        return "".join(box(640 + c * 160, y + r * 46, 160, 46, 0, "#7bd88f2e" if r == 0 else "#ffffff0a", "#4a6a7c") + text(720 + c * 160, y + 30 + r * 46, words, 20, bold=r == 0, anchor="middle")
+                       for r, row in enumerate(rows) for c, words in enumerate(row))
+
+    def ticks(y):
+        return "".join(f'<rect x="642" y="{y + i * 46 + 8}" width="24" height="24" rx="6" fill="none" stroke="{GREEN}" stroke-width="2.5"/>' + text(684, y + i * 46 + 29, words, 24) for i, words in enumerate(("Milk", "Eggs", "Bread")))
+
+    def bar(y):
+        return (text(640, y + 40, "Painting the shed", 24) + text(1120, y + 40, "70%", 24, bold=True, anchor="end") + box(640, y + 60, 480, 20, 10)
+                + f'<rect x="640" y="{y + 60}" width="336" height="20" rx="10" fill="{GREEN}"/>')
+
+    body = box(48, 124, 520, 206, 16, "#0b1322") + box(610, 124, 542, 206, 16, "#0d1626")
+    for i, (typed, result, made) in enumerate((("/table Name, Price, Stock", "Table, 3 columns", table(158)), ("/checklist milk, eggs and bread", "Tasks, 3 things", ticks(158)), ("/progress 70 Painting the shed", "Progress bar, 70%", bar(158)))):
+        body += (f'<g class="q" style="animation-delay:{i * 4 - 12}s" opacity="{int(i == 0)}">' + code(76, 180, typed, 24, TEXT)
+                 + box(76, 206, 464, 62, 12, "#7bd88f26", GREEN) + text(98, 245, result, 22, bold=True) + text(518, 244, "Enter", 17, SOFT, anchor="end") + made + "</g>")
+    body += text(76, 306, "Esc leaves what you typed as text.", 17, SOFT)
+    panel("quick", 1200, 360, "Quick commands: type a slash and what you want", body,
+          ".q{animation:q 12s infinite}@keyframes q{0%{opacity:0;transform:translateY(8px)}3%,31%{opacity:1;transform:none}34%,100%{opacity:0}}",
+          GREEN, "Say it, and it's there", "On an empty line, type / and what you want. Slips are fine, and so is any of six languages.")
+
+
+def learn():
+    """A lesson: the text on the left, its page on the right, and the word that it worked."""
+    body = (box(48, 124, 1104, 62, 14, "#ffffff10") + text(76, 163, "Put <b> before the word and </b> after it.", 22) + f'<g class="ok">{box(966, 134, 162, 42, 21, GREEN, GREEN)}{text(1047, 162, "That's it!", 20, "#06230f", True, "middle")}</g>'
+            + box(48, 200, 542, 128, 16, "#0b1322") + box(610, 200, 542, 128, 16, "#0d1626"))
+    typed = "<p>I like <b>tea</b>.</p>"
+    body += (code(76, 272, typed, 26, TEXT) + f'<clipPath id="left"><rect x="60" y="210" width="518" height="108"/></clipPath><g clip-path="url(#left)"><rect class="cover" x="74" y="236" width="500" height="56" fill="#0b1322"/></g>'
+             + f'<rect class="caret" x="74" y="246" width="3" height="34" fill="{PINK}"/>'
+             + f'<g class="page"><text x="640" y="274" class="t" font-size="32" fill="{TEXT}">I like <tspan class="b">tea</tspan>.</text></g>')
+    x = 48
+    for name, color in (("HTML", ORANGE), ("CSS", BLUE), ("SVG", TEAL), ("Markdown", GREEN), ("BBCode", PINK), ("Wiki", GREEN), ("JSON", "#ffd479"), ("YAML", VIOLET), ("INI", BLUE), ("XML", TEAL), ("Search patterns", ORANGE)):
+        wide = round(width(name, 18)) + 34
+        body += box(x, 348, wide, 38, 19, color + "26", color + "99") + text(x + wide / 2, 373, name, 18, anchor="middle")
+        x += wide + 11
+    steps = len(typed)
+    panel("learn", 1200, 414, "A lesson in MD++: you type, and the page follows", body,
+          f".cover{{animation:o 10s steps({steps}) infinite}}@keyframes o{{0%{{transform:none}}45%,100%{{transform:translateX({steps * 14.3:.0f}px);}}}}.cover{{opacity:0;animation:o 10s steps({steps}) infinite,h 10s infinite}}@keyframes h{{0%,45%{{opacity:1}}46%,100%{{opacity:0}}}}"
+          f".caret{{opacity:0;animation:o 10s steps({steps}) infinite,k 10s infinite}}@keyframes k{{0%,96%{{opacity:1}}97%,100%{{opacity:0}}}}"
+          ".page{animation:l 10s infinite}.ok{animation:l 10s infinite;transform-origin:1047px 155px}@keyframes l{0%,46%{opacity:0;transform:scale(.96)}50%,96%{opacity:1;transform:none}100%{opacity:0}}",
+          PINK, "Learn a language by writing it", "Help > Learn. You type, the page follows, and MD++ says when it works.")
 
 
 def ai():
@@ -244,5 +293,5 @@ def install():
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    for draw in (tiles, what, view, formats, history, deck, ai, sealed, install):
+    for draw in (tiles, what, view, quick, learn, formats, history, deck, ai, sealed, install):
         draw()

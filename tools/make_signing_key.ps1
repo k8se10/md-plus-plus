@@ -5,7 +5,13 @@
 param([string]$KeyFile = "$env:USERPROFILE\.mdpp-signing\mdpp_release.pfx", [securestring]$Password, [string]$Header = (Join-Path $PSScriptRoot "..\src\update\signing_key.h"))
 $ErrorActionPreference = "Stop"
 if (Test-Path $KeyFile) { throw "$KeyFile exists already. Replacing it would cut off every installed copy from updates." }
-if (-not $Password) { $Password = Read-Host "Choose a password for the key" -AsSecureString }
+if (-not $Password) {
+    $Password = Read-Host "Choose a password for the key" -AsSecureString
+    # A slip here would be found at the next release, when nothing can be done about it.
+    $again = Read-Host "The same password again" -AsSecureString
+    $plain = { param($secret) [System.Net.NetworkCredential]::new("", $secret).Password }
+    if ((& $plain $Password) -cne (& $plain $again)) { throw "Those two were not the same. Nothing was made; run this again." }
+}
 if ($Password.Length -lt 12) { throw "Use at least 12 characters." }
 
 $curve = [System.Security.Cryptography.ECCurve]::CreateFromFriendlyName("nistP256")

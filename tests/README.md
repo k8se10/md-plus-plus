@@ -6,7 +6,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Needs Python 3, and takes about four minutes. **`app` opens and drives the real app**, so
+Needs Python 3, and takes about seven minutes. **`app` opens and drives the real app**, so
 it needs a signed-in desktop, and it is best to leave the PC alone meanwhile. To run
 only one, add `-R name`.
 

@@ -8,7 +8,7 @@
 | `make_payload.cmake` | Packs the app into the installer. The build runs it |
 | `make_icons.py` | Makes the app and document icons from `assets/icon-source.png` |
 | `make_readme_art.py` | Draws the README's animated panels into `assets/readme/` |
-| `make_readme_live.py` | Draws the README's hero and numbers from real data. GitHub runs it every hour and publishes them to the `readme-live` branch |
+| `make_readme_live.py` | Draws the README's live panels from real data: the hero, the numbers, what works, and what is going on. GitHub runs it every hour and publishes them to the `readme-live` branch |
 | `count_mdp.py` | Counts public `.mdp` files, from [`docs/mdp-places.txt`](../docs/mdp-places.txt) and GitHub's search. Runs with the panels |
 
 So far GitHub's search refuses the hourly job with "too many requests" (HTTP 429), so new files

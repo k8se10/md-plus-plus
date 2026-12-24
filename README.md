@@ -3,17 +3,17 @@
 </p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/Status-Version_1_in_development-64b5ff?style=for-the-badge&labelColor=0a1120" alt="Status: Version 1 in development">
+<a href="https://github.com/k8se10/md-plus-plus/releases/latest"><img src="https://img.shields.io/badge/Status-Version_1-64b5ff?style=for-the-badge&labelColor=0a1120" alt="Status: Version 1"></a>
 <img src="https://img.shields.io/badge/Platform-Windows-3ddcc8?style=for-the-badge&labelColor=0a1120" alt="Platform: Windows">
 <a href="https://github.com/k8se10/md-plus-plus/commits/master"><img src="https://img.shields.io/github/last-commit/k8se10/md-plus-plus?style=for-the-badge&label=Last%20commit&labelColor=0a1120&color=c79bff" alt="Last commit"></a>
-<a href="LICENSE-MIT"><img src="https://img.shields.io/badge/Markdown_Plus-v1_draft%2C_MIT-7bd88f?style=for-the-badge&labelColor=0a1120" alt="Markdown Plus v1 draft, MIT"></a>
+<a href="LICENSE-MIT"><img src="https://img.shields.io/badge/Markdown_Plus-v1%2C_MIT-7bd88f?style=for-the-badge&labelColor=0a1120" alt="Markdown Plus v1, MIT"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/App-Free%2C_no_resale-ffb067?style=for-the-badge&labelColor=0a1120" alt="App: Free, no resale"></a>
 <a href="https://ko-fi.com/officialk8"><img src="https://img.shields.io/badge/Support_on_Ko--fi-ffb067?style=for-the-badge&logo=kofi&logoColor=0a1120" alt="Support on Ko-fi"></a>
 </p>
 
 <p align="center">
 <a href="https://k8se10.github.io/md-plus-plus/?src=experience.mdp"><img src="https://img.shields.io/badge/See_it_live-64b5ff?style=for-the-badge" alt="See it live"></a>
-<a href="#install"><img src="https://img.shields.io/badge/Get_started-16233a?style=for-the-badge" alt="Get started"></a>
+<a href="https://github.com/k8se10/md-plus-plus/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-3ddcc8?style=for-the-badge" alt="Download for Windows"></a>
 <a href="#what-is-mdp"><img src="https://img.shields.io/badge/What_is_an_.mdp%3F-16233a?style=for-the-badge" alt="What is an .mdp?"></a>
 <a href="docs/GUIDE.md"><img src="https://img.shields.io/badge/Guide-16233a?style=for-the-badge" alt="Guide"></a>
 <a href="docs/MDP_FORMAT.md"><img src="https://img.shields.io/badge/MDP_format-16233a?style=for-the-badge" alt="MDP format"></a>
@@ -36,12 +36,19 @@
 <a href="#mdp"><img src="assets/readme/tile-mdp.svg" width="49%" alt="One file, everything. Style, motion, data and files, still plain text."></a>
 </p>
 <p align="center">
+<a href="#quick"><img src="assets/readme/tile-quick.svg" width="49%" alt="Say it, and it's there. Type a slash and what you want. No syntax to know."></a>
+<a href="#learn"><img src="assets/readme/tile-learn.svg" width="49%" alt="Learn by writing: HTML, CSS, JSON and more, one small step at a time."></a>
+</p>
+<p align="center">
 <a href="#history"><img src="assets/readme/tile-history.svg" width="49%" alt="Work that comes back after a crash or a change of mind. Even just one part of it."></a>
 <a href="#ai"><img src="assets/readme/tile-ai.svg" width="49%" alt="Write with an AI, live. See each change as it is made, and keep it or undo it."></a>
 </p>
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/numbers.svg" width="100%" alt="Live counts: markup formats, other Markdowns recognised, the time to open a 100 MB file, test suites, lines of our own code, commits, and public Markdown Plus files found.">
+<img src="https://raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/numbers.svg" width="100%" alt="Live counts: markup formats, other Markdowns recognised, the time to open a 100 MB file, test suites, lines of our own code, languages to learn, and public Markdown Plus files found.">
+</p>
+<p align="center">
+<img src="https://raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/activity.svg" width="100%" alt="Live: commits on each of the last 14 days, and the latest changes in their own words.">
 </p>
 <p align="center"><sub>* Measured on the development PC. Do you use MDP? <a href="docs/mdp-places.txt">Add your files to the count</a>.</sub></p>
 
@@ -124,14 +131,16 @@ MDP will grow, so it has [its own version number](docs/MDP_FORMAT.md#versions), 
 
 ## Get started
 
+**[Download the installer](https://github.com/k8se10/md-plus-plus/releases/latest)** (`mdpp-v1-setup.exe`) and run it. It needs 64-bit Windows; the see-through glass needs Windows 11 22H2 or later. Nothing to install yet? [Try MDP in your browser](https://k8se10.github.io/md-plus-plus/?src=experience.mdp).
+
 > [!NOTE]
-> **Version 1 isn't released yet**, so there is nothing to download so far. You can [build MD++](#build), installer included, or [try MDP in your browser](https://k8se10.github.io/md-plus-plus/?src=experience.mdp) now.
+> Windows may say it "protected your PC", because the installer has no paid Windows certificate. **More info > Run anyway** goes on. If you'd rather check first, GitHub shows the file's SHA-256 beside the download, or you can [build it yourself](#build).
 
 <p align="center">
 <img src="assets/readme/install.svg" width="100%" alt="Run one file, with no administrator. Pick an installation for yourself or a portable copy in one folder. Then a walkthrough shows you around in the real app.">
 </p>
 
-The installer brings everything the app needs. A portable copy keeps the app, your settings and your history in one folder that you can carry around. Updates are built the same careful way: they ask first, and nothing that isn't signed is ever installed.
+The installer brings everything the app needs. A portable copy keeps the app, your settings and your history in one folder that you can carry around. Updates ask first, and MD++ never installs one that isn't signed with our key.
 
 New to all this? The walkthrough at the first start shows each part on the real window, and **Help > Show Me Around** brings it back. The [guide](docs/GUIDE.md) has every feature and shortcut.
 
@@ -153,6 +162,12 @@ Everything else that is text opens straight in the editor: settings, logs, scrip
 
 You never have to remember a shortcut. The deck shows a few commands at a time with their letters, and they change with what you're doing. Hold `Alt` and a glass bubble flies to them. Or press `Alt+/` and type what you want in your own words.
 
+<a id="quick"></a>
+
+<p align="center">
+<img src="assets/readme/quick.svg" width="100%" alt="Type /table Name, Price, Stock and a table appears. A checklist and a progress bar work the same way.">
+</p>
+
 **You don't need to know any syntax either.** On an empty line, type `/` and say what should go there. It works in Markdown Plus, HTML, BBCode, Textile, MediaWiki and reStructuredText.
 
 | You type | You get |
@@ -160,9 +175,15 @@ You never have to remember a shortcut. The deck shows a few commands at a time w
 | `/table Name, Price, Stock` | A table with those titles |
 | `/checklist milk, eggs and bread` | Three boxes to tick |
 | `/link example.org Our website` | A link that works |
-| `/diagram Order, Pack, Send` | Boxes with arrows between them |
+| `/diagram Order, Pack, Send` | A Mermaid diagram. GitHub draws it; MD++ still shows its text |
 | `/recipe`, `/letter`, `/week plan` | A whole page to fill in |
 | `/table 3x4 in HTML` | The same thing, in the language you name |
+
+<a id="learn"></a>
+
+<p align="center">
+<img src="assets/readme/learn.svg" width="100%" alt="A lesson: you type HTML on the left, the page on the right follows, and MD++ says That's it.">
+</p>
 
 **And if you want to learn the languages, MD++ teaches them.** Help > Learn has 16 short courses. You type, the page beside it follows, and MD++ tells you when it works. They go well beyond our own format: HTML, CSS, SVG, Markdown, BBCode, MediaWiki, Textile, reStructuredText, Mermaid, TeX formulas, JSON, YAML, INI, XML and search patterns. Walkthroughs for people coming from Word, Notepad++ or the web show the rest.
 
@@ -273,6 +294,10 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 
 <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> means our tests or we have seen it work in the real app. MD++ is new, so expect rough edges.
 
+<p align="center">
+<img src="https://raw.githubusercontent.com/k8se10/md-plus-plus/readme-live/works.svg" width="100%" alt="Live: every part of the table below with a sign for tested, partly tested, not tested or not built.">
+</p>
+
 | | Status |
 |---|---|
 | Editing, tabs, find and replace, encodings, 100 MB files | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
@@ -285,7 +310,7 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 | Command deck, quick commands, Do Anything, walkthroughs and lessons | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Installer | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> The portable copy, yes. A normal installation and fetching WebView2, not yet |
 | Editing with an AI | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> With Claude Code |
-| Updates | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> Every step but a real download. They start with the first release |
+| Updates | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> Every step but a real download, which needs a Version 2 to exist |
 | High-DPI, several screens and dragging files in | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Screen readers, high contrast | <img src="https://img.shields.io/badge/Not_tested-ff8fb8?style=flat-square" alt="Not tested"> |
 | Colours for programming languages, maths, Mermaid diagrams, live data in drawings | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> |
@@ -318,7 +343,7 @@ Already cloned without `--recurse-submodules`? Run `git submodule update --init 
 <details>
 <summary><b>Run the tests</b></summary>
 
-They need Python 3 and take about three minutes. One of them opens and drives the real app, so leave the PC alone meanwhile.
+They need Python 3 and take about seven minutes. One of them opens and drives the real app, so leave the PC alone meanwhile.
 
 ```
 cmake -B build -S . -DBUILD_TESTING=ON

@@ -32,12 +32,12 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
   colour into tinted glass over Windows' own blur. So draw through `Painter`: plain
   GDI leaves holes in the glass. `KeepSolid` is for standard text boxes.
 - `field`: the look of every standard text box and list, in dialogs, the find bar and Do Anything.
+  The room around the text is the control's own border, so Windows still does the rest.
 - `lesson_panel` and `main_window_learn`: lessons, with the text and its page side by side. What is
   taught and how it is checked is in `src/learn`.
 - `print_window`: Ctrl+P. `src/convert/print_page` makes the page, and the browser shows its preview.
   The page's policy lets no script of a document run; only one line of ours does, which says when the
   preview has closed. Each preview has a number, as changing between View and Edit closes one too.
-  The room around the text is the control's own border, so Windows still does the rest.
 - `tab_strip`, `status_bar`: standard Windows controls with their painting
   replaced, so they keep their accessibility. `mode_switch` is the View / Edit
   switch.

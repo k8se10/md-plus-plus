@@ -6,6 +6,7 @@
 | [`editor`](editor/README.md) | Scintilla, opening and saving, formatting commands | Only `editor_view` | App |
 | [`history`](history/README.md) | Versions and crash recovery | No | App |
 | [`convert`](convert/README.md) | Every other format to and from MDP | No | App, but `mdp_to_markdown` is MIT |
+| [`learn`](learn/README.md) | The lessons, and how they are checked | No | App |
 | [`mdp`](mdp/README.md) | Packed files and document types | No | MIT |
 | [`markdown`](markdown/README.md) | Markdown to HTML | No | MIT |
 | [`markup`](markup/README.md) | Reads BBCode, Textile, MediaWiki, reStructuredText and XML into MDP | No | MIT |

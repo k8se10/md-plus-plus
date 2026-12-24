@@ -26,9 +26,13 @@ updates.** A lost key means installed copies can never be updated again.
 For each version:
 
 1. Raise `MDPP_VERSION`, move the notes in `PATCHNOTES.md` under it, and build.
-2. Run `tools/package_release.ps1`.
+2. Run `tools/package_release.ps1`, and install the result once by hand.
 3. Make a GitHub release with the tag it names and attach both files.
    `.github/workflows/versions-db.yml` then updates `versions.json`.
+
+A new version of the MDP format is a release of its own, with the tag `mdp-vN` and the
+specification attached. Don't mark it as the latest: that link is the app's download. The
+updater and the README's panels only look at `vN`.
 
 If the version fixes something critical, first add it to `release_policy.json` with
 `"update": "required"` and the versions it is for.

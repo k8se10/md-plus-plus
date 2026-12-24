@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the README's two live panels, the hero and the numbers, from real data.
+"""Draws the README's live panels from real data: the hero, the numbers, what works, and what is going on.
 
 Usage: GITHUB_TOKEN=... python3 tools/make_readme_live.py --repo k8se10/md-plus-plus --count mdp-count.json --out live
 Needs: pip install fonttools brotli pillow, and the full history (git fetch --unshallow)
@@ -10,7 +10,8 @@ master. No count, date, version or status is typed in here. To change one, chang
   what it is            the repository's description on GitHub
   release, downloads    GitHub Releases, drafts included (they are archived releases)
   before a release      the Status badge in README.md
-  commits               git history, without the bots
+  commits, latest work  git history, without the bots. Changes are the "feat:" and "fix:" commits
+  languages to learn    Courses() in src/learn/courses.cpp
   formats               kKnown in src/ui/import_export.cpp
   Markdown variants     kNames in src/convert/markdown_variants.cpp
   100 MB file           PATCHNOTES.md: the newest "A 100 MB file opens in about ..."
@@ -34,12 +35,18 @@ import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
 
+from fontTools.ttLib import TTFont
 from PIL import Image
 
-from make_readme_art import BLUE, GREEN, ORANGE, PINK, ROOT, SOFT, TEAL, TEXT, VIOLET, box, panel, text, width
+from make_readme_art import BLUE, GREEN, LINE, ORANGE, PINK, ROOT, SOFT, TEAL, TEXT, VIOLET, box, panel, text, width
 
 LONDON = ZoneInfo("Europe/London")
+LETTERS = set(map(chr, TTFont(ROOT / "vendor/isotherm-sans/IsothermSans-Medium.ttf").getBestCmap()))
 CODE = {".cpp", ".h", ".c", ".js", ".mjs", ".ts", ".py", ".ps1", ".cmake", ".html", ".css"}
+
+
+MARKS = {"Tested": GREEN, "Partly tested": ORANGE, "Not tested": PINK, "Not built": "#8795a8"}
+MADE = {"feat": "New", "fix": "Fixed"}
 
 
 def api(path):
@@ -101,12 +108,19 @@ def collect(repo, count):
     suites = {name for name in suites if name != "npm_package_made"}
 
     table = find(r"## What works today\n(.*?)\n## ", "README.md")
-    marks = re.findall(r"^\| [^|]+ \| <img [^>]*alt=\"([^\"]+)\"", table, re.M)
-    log = [line.split("\t") for line in git("log", "--format=%aI%x09%an") if "[bot]" not in line]
+    parts = [(re.sub(r"`| \([^)]*\)", "", name), mark) for name, mark in re.findall(r"^\| ([^|]+) \| <img [^>]*alt=\"([^\"]+)\"", table, re.M)]
+    marks = [mark for _, mark in parts]
+    if unknown := set(marks) - set(MARKS):
+        raise SystemExit(f"README.md has a status that no panel knows: {unknown}")
+    log = [line.split("\t", 2) for line in git("log", "--format=%aI%x09%an%x09%s")]
+    log = [(when, subject) for when, who, subject in log if "[bot]" not in who]
+    changes = [(MADE[kind], words, day(when)) for when, subject in log for kind, _, words in [subject.partition(": ")] if kind in MADE]
+    courses = re.findall(r"\{Subject::", find(r"Courses\(\) \{(.*?)\n\}", "src/learn/courses.cpp"))
     files = [ROOT / name for name in git("ls-files", "src", "tests", "tools") if pathlib.PurePath(name).suffix in CODE]
     data = {
         "about": about, "formats": formats, "variants": [name for name in variants if name != "GitHub"], "suites": len(suites),
-        "tested": marks.count("Tested"), "parts": len(marks), "commits": len(log), "last": max(day(when) for when, _ in log),
+        "tested": marks.count("Tested"), "parts": len(marks), "board": parts, "commits": len(log), "last": max(day(when) for when, _ in log),
+        "days": [day(when) for when, _ in log], "changes": changes[:4], "courses": len(courses),
         "lines": sum(len(path.read_text(encoding="utf-8", errors="replace").splitlines()) for path in files),
         "speed": find(r"100 MB file opens in about ([\d.]+ m?s)\b", "PATCHNOTES.md"),
         "status": urllib.parse.unquote(find(r"/badge/Status-((?:[^-]|--)+)-", "README.md")).replace("_", " ").replace("--", "-"),
@@ -124,14 +138,16 @@ def hero(data, out):
     picture.save(packed, "WEBP", quality=88)
     icon = base64.b64encode(packed.getvalue()).decode()
 
-    public = [each for each in data["releases"] if not each["draft"]]
+    # mdp-v1 and the like are releases of the format, with nothing to install.
+    app = [each for each in data["releases"] if re.fullmatch(r"v\d+", each["tag_name"])]
+    public = [each for each in app if not each["draft"]]
     facts = [f"{many(data['commits'], 'commit')}, the latest {ago(data['last'])}",
              f"{many(data['suites'], 'test suite')}, {data['tested']} of {data['parts']} parts fully tested"]
     if public:
         newest = max(public, key=lambda each: each["published_at"])
-        got = sum(asset["download_count"] for each in data["releases"] for asset in each["assets"])
+        got = sum(asset["download_count"] for each in app for asset in each["assets"])
         facts = [f"{newest['tag_name']}, released {ago(day(newest['published_at']))}",
-                 f"{many(got, 'download')} across {many(len(data['releases']), 'release')}", *facts]
+                 f"{many(got, 'download')} across {many(len(app), 'release')}", *facts]
     else:
         facts = [data["status"], *facts]
     turn = 100 / len(facts)
@@ -168,7 +184,7 @@ def hero(data, out):
 def numbers(data, out):
     facts = [(len(data["formats"]), "markup formats, both ways", PINK), (len(data["variants"]), "other Markdowns recognised", ORANGE),
              (data["speed"], "to open a 100 MB file*", GREEN), (data["suites"], "test suites, one drives the app", BLUE),
-             (data["lines"], "lines of our own code", VIOLET), (data["commits"], "commits", TEAL)]
+             (data["lines"], "lines of our own code", VIOLET), (data["courses"], "languages to learn in it", TEAL)]
     body = ""
     for i, (number, words, color) in enumerate(facts):
         x, y = 24 + i % 3 * 390, 24 + i // 3 * 150
@@ -181,6 +197,77 @@ def numbers(data, out):
     panel("numbers", 1200, 452, "MD++ in numbers", body, ".n rect{animation:n 6s ease-in-out infinite;animation-delay:inherit}@keyframes n{0%,30%,100%{fill-opacity:1}12%{fill-opacity:2.6;stroke-width:3}}", BLUE, out=out)
 
 
+def cut(words, size, room):
+    """Whole words only, with an ellipsis if some had to go."""
+    if width(known(words), size) <= room:
+        return known(words)
+    kept = known(words).split()
+    while kept and width(" ".join(kept).rstrip(",;:") + "…", size) > room:
+        kept.pop()
+    return " ".join(kept).rstrip(",;:") + "…"
+
+
+def known(words):
+    """Commit messages may hold letters that the font lacks."""
+    return "".join(c if c in LETTERS else " " for c in words)
+
+
+def sign(x, y, mark, color):
+    inside = {"Tested": '<path d="M-6 0L-2 5L7 -5"/>', "Partly tested": '<path d="M-6 0H6"/>', "Not tested": '<path d="M0 -6V1M0 5V6"/>', "Not built": '<path d="M-5 -5L5 5M5 -5L-5 5"/>'}[mark]
+    return (f'<g transform="translate({x} {y})" fill="none" stroke="#0a1120" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'
+            f'<circle r="13" fill="{color}" stroke="none"/>{inside}</g>')
+
+
+def works(data, out):
+    """Every row of the README's table, with a sign of its own for each status, so colour is never the only clue."""
+    board, rows = data["board"], (len(data["board"]) + 1) // 2
+    counts = [(mark, sum(status == mark for _, status in board)) for mark in MARKS]
+    counts = [(mark, count) for mark, count in counts if count]
+    body, x, gap = "", 48, 4
+    for i, (mark, count) in enumerate(counts):  # The bar, then its key.
+        wide = (1104 - gap * (len(counts) - 1)) * count / len(board)
+        body += f'<rect class="w" style="animation-delay:{i * .6}s" x="{x:.1f}" y="118" width="{wide:.1f}" height="16" rx="5" fill="{MARKS[mark]}"/>'
+        x += wide + gap
+    x = 48
+    for mark, count in counts:
+        words = f"{count} {mark.lower()}"
+        body += sign(x + 13, 164, mark, MARKS[mark]) + text(x + 36, 171, words, 20, TEXT)
+        x += 36 + width(words, 20) + 40
+    for i, (name, mark) in enumerate(board):
+        x, y = 48 + i // rows * 562, 200 + i % rows * 46
+        body += box(x, y, 542, 38, 10, "#ffffff0a", LINE) + sign(x + 24, y + 19, mark, MARKS[mark]) + text(x + 50, y + 26, cut(name, 18, 474), 18, TEXT)
+    panel("works", 1200, 200 + rows * 46 + 22, "What works, from the table below", body,
+          ".w{animation:w 6s ease-in-out infinite}@keyframes w{0%,24%,100%{opacity:1}10%{opacity:.55}}",
+          GREEN, "What works right now", "Drawn from the table below.", out=out)
+
+
+def activity(data, out):
+    """Commits on each of the last 14 days, and the latest changes in their own words."""
+    today = dt.datetime.now(LONDON).date()
+    days = [today - dt.timedelta(back) for back in range(13, -1, -1)]
+    counts = [data["days"].count(each) for each in days]
+    most, busiest = max(counts), max(range(14), key=lambda i: counts[i])
+    body = text(48, 146, f"{many(sum(counts), 'commit')} in 14 days", 24, bold=True) + f'<path d="M48 352H528" stroke="{LINE}" stroke-width="2"/>'
+    for i, (each, count) in enumerate(zip(days, counts)):
+        x, high = 50 + i * 34.4, 150 * count / most if most else 0
+        if count:
+            high = max(high, 6)
+            body += f'<path class="bar" style="animation-delay:{i * .05:.2f}s" d="M{x:.1f} 351V{351 - high + 4:.1f}q0 -4 4 -4h16q4 0 4 4V351Z" fill="{BLUE}"/>'
+        if count and i in (busiest, 13):
+            body += text(x + 12, 340 - high, str(count), 18, bold=True, anchor="middle")
+        if i in (0, 13):
+            body += text(48 if i == 0 else 528, 380, "today" if i == 13 else f"{each.day} {each:%b}", 17, SOFT, anchor="start" if i == 0 else "end")
+    body += text(588, 146, "Latest changes", 24, bold=True)
+    for i, (made, words, when) in enumerate(data["changes"]):
+        y, color = 166 + i * 54, GREEN if made == "New" else ORANGE
+        body += (f'<g class="late" style="animation-delay:{i * 1.5}s">{box(588, y, 564, 46, 12, "#ffffff0a", LINE)}</g>' + box(598, y + 9, 66, 28, 14, color, color) + text(631, y + 29, made, 16, "#0a1120", True, "middle")
+                 + text(678, y + 30, cut(words, 18, 462), 18))
+    panel("activity", 1200, 408, "What is going on: commits on each of the last 14 days, and the latest changes", body,
+          ".bar{animation:u 1s cubic-bezier(.2,.9,.3,1) both;transform-origin:0 351px}@keyframes u{from{transform:scaleY(0)}}"
+          ".late rect{animation:t 6s infinite;animation-delay:inherit}@keyframes t{0%,28%,100%{stroke-opacity:1;stroke-width:1}10%{stroke:#64b5ff;stroke-width:3}}",
+          BLUE, "Going on now", "Straight from the project's history.", out=out)
+
+
 def main():
     arguments = argparse.ArgumentParser(description="Draws the README's live panels.")
     arguments.add_argument("--repo", required=True)
@@ -191,6 +278,8 @@ def main():
     arguments.out.mkdir(parents=True, exist_ok=True)
     hero(data, arguments.out)
     numbers(data, arguments.out)
+    works(data, arguments.out)
+    activity(data, arguments.out)
     print({name: value if name != "releases" else len(value) for name, value in data.items()})
 
 

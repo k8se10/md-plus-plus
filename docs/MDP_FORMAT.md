@@ -1,8 +1,8 @@
-# Markdown Plus (MDP) v1 (draft)
+# Markdown Plus (MDP) v1
 
 This specification is under the MIT License. Anyone may implement it.
 
-MDP is short for Markdown Plus. An `.mdp` file is UTF-8 text: GitHub Flavored
+MDP is short for Markdown Plus. An `.mdp` file is UTF-8 text, with or without a byte order mark: GitHub Flavored
 Markdown, a few additions, and an optional data block at the end. Any Markdown file is already a valid `.mdp`.
 `mdp2md` turns an `.mdp` into ordinary Markdown for GitHub and other tools.
 
@@ -23,7 +23,10 @@ may still use Markdown Plus v1, and Markdown Plus v2 may arrive between two edit
 
 | Version | Status | Brings |
 |---|---|---|
-| 1 | Draft; may change until it is final | Everything on this page |
+| 1 | Final, 2026-12-24 | Everything on this page |
+
+Final means that what a version 1 document says will not change. This page may still be
+made clearer, and mistakes in it corrected.
 
 ## Things that are already Markdown
 
@@ -101,6 +104,14 @@ Other Markdown tools leave most of this out, GitHub included.
 Normal, <!--mdp color=red size=20-->large red<!--/mdp--> and normal again.
 ```
 
+| Key | Value |
+|---|---|
+| `color`, `background` | A CSS colour name, or `#` and hexadecimal digits as in CSS |
+| `size` | A whole number from 6 to 200, in CSS pixels |
+| `font` | The name of a font, up to 100 bytes: letters of any script, digits, spaces and `-_.+`. A reader without that font uses its own |
+| `markup` | A language, see *Mixed languages* |
+
+- A key or value that is not in this table has no effect; the words still show.
 - A `background` around everything in a table cell is the colour of the cell.
 - A viewer may show a colour lighter or darker where it could hardly be seen on its page.
 - An opening mark is `<!--mdp key=value key="two words"-->` on one line. The
@@ -111,8 +122,6 @@ Normal, <!--mdp color=red size=20-->large red<!--/mdp--> and normal again.
 - Marks are removed **before** the Markdown is parsed, so a line may start with
   one. A mark alone on its line acts as a blank line. Where removing a mark
   would join two runs of `` ` ``, `*`, `_` or `~`, an empty comment is left.
-- `font` takes the name of any font, in any script: letters, digits, spaces and `-_.+`. A
-  reader without that font uses its own.
 - Marks inside code blocks and code spans are ordinary text.
 - A mark cannot contain a backtick, a line break, `<` or `-->`.
 - Markdown cannot express these styles, so conversion removes the marks, keeps
@@ -227,7 +236,7 @@ end
 ```
 
 - Each record is a header line, base64 lines, then `end`.
-- `path` is relative with `/` separators. Absolute paths, `..`, characters
+- `path` is relative with `/` separators, and at most 200 bytes long. Absolute paths, `..`, characters
   Windows forbids and reserved device names are rejected, as are paths that
   differ only by letter case.
 - `size` and `sha256` describe the decoded bytes. A record that does not match

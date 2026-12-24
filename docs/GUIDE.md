@@ -14,6 +14,8 @@ to know beforehand.
 right follows. MD++ looks at what your text *does*, so your own words count, not only the
 example.
 
+![A lesson: the text on the left, its page on the right](../assets/readme/app-learn.png)
+
 - **Show me** (or `F1`) types the answer for you. **Let me try** takes it out again.
 - **Next** goes on (`Ctrl+Enter`), **Skip** passes over a step, and **Back** goes back.
 - **Leave** (or `Esc`) ends the lesson at any time. MD++ remembers where you were.
@@ -55,7 +57,7 @@ Say what you want and MD++ writes it. **On an empty line, type `/`**, then some 
 | `/warning The plate is hot` | A coloured box. Also `note` and `tip` |
 | `/hidden Answer: it was the cat` | Words that show after a click |
 | `/red Hello` | Words in a colour. Also `bold`, `italic`, `underline` and `highlight` |
-| `/diagram Order, Pack, Send` | Boxes with arrows. Also `chart Rent 60, Food 40` and `formula` |
+| `/diagram Order, Pack, Send` | Boxes with arrows, as a Mermaid diagram. Also `chart Rent 60, Food 40` and `formula` |
 | `/progress 70 Painting the shed` | A bar that fills |
 | `/timeline 2020 Start, 2024 Growth` | Events in order, as a Mermaid diagram |
 | `/calendar march` | A month, as a table |
@@ -228,7 +230,8 @@ goes to the AI app you chose, under that app's own terms.
 
 ## Install, update, remove
 
-- **Install:** run the installer. It needs no administrator. **Portable copy**
+- **Install:** [download](https://github.com/k8se10/md-plus-plus/releases/latest) the installer and run it. It needs no administrator. If Windows
+  says it protected your PC, choose **More info > Run anyway**: the installer has no paid certificate. **Portable copy**
   keeps everything in one folder instead. The app's font is put in a `fonts` folder,
   free to use anywhere.
 - **Open files with a double-click:** `.mdp` files open with MD++ once it is installed.
@@ -243,8 +246,8 @@ goes to the AI app you chose, under that app's own terms.
   menu, it is under **Show more options**; MD++ says so when you tick it.
 - **From a script:** `mdpp-setup.exe --quiet [--to FOLDER] [--portable] [--desktop]`.
   A quiet portable copy needs `--to`.
-- **Update:** MD++ will look for a new version at the start and ask, once there are
-  releases. **Help > Check at Every Start** turns that off.
+- **Update:** MD++ looks for a new version at the start and asks before installing it.
+  **Help > Check at Every Start** turns that off, and **Help > Check for Updates** looks now.
 - **Remove:** in Windows' **Installed apps**. Delete the folder of a portable copy.
   Your own documents stay.
 
@@ -277,5 +280,6 @@ goes to the AI app you chose, under that app's own terms.
 | Letters look wrong | **Format > Reopen with Encoding** |
 | A page is missing its game, chart or buttons | Press **Run scripts** above it |
 | Maths or a Mermaid diagram shows as text | They aren't drawn yet |
+| Code in a programming language has no colours | Only markup formats and XML have them so far |
 
 Anything else? [Open an issue](https://github.com/k8se10/md-plus-plus/issues).

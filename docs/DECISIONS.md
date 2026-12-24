@@ -159,6 +159,10 @@ line (`mdp=1`); without one it is read as version 1.
 
 **Versions (user, 2026-12-22):** whole numbers, like Chrome: Version 1, Version 2.
 
+**Version 1 of both (user, 2026-12-24):** Markdown Plus v1 is final, and what its documents say
+no longer changes; anything new to say needs v2. The editor is released as `v1`, the format
+as `mdp-v1`.
+
 **Updates (user, 2026-12-22):** the mechanism of MW32011NCP, with a signing key of
 MD++'s own (`src/update/README.md`). Nothing unsigned is ever installed.
 

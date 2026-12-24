@@ -1,27 +1,22 @@
 # PATCHNOTES
 
-## v0.0.0 — Scaffold
+## Version 1 — 2026-12-24
 
-**Added**
-- Initial git repository, `.gitignore`/`.gitattributes` for a Windows/CMake/MSVC C++ project.
-- `LICENSE` — source-available, no commercial charge (matches the OneEncode/MW3-controller precedent), with third-party component terms documented (`cmark-gfm`; Scintilla pending).
-- `README.md` — public-facing project description, planned-feature list, architecture diagram, build instructions, and honest current-status section.
-- Top-level `CMakeLists.txt` (CMake + MSVC, locked build system) and a minimal `src/main.cpp` smoke-test entry point — a blank Win32 window, nothing else, proving the toolchain builds end to end. **Verified live:** configured and built successfully (`mdpp.exe` produced).
-- `vendor/cmark-gfm` vendored as a git submodule, pinned to release tag `0.29.0.gfm.13` (GitHub's own GFM reference implementation, BSD-2-Clause). **Verified live:** builds successfully as a static library (`cmark-gfm_static.lib`) via its own CMake project, wired into the top-level build with a scoped `CMAKE_POLICY_VERSION_MINIMUM` workaround for its outdated `cmake_minimum_required` floor (vendored source left unpatched).
-- Module skeleton (`src/editor/`, `src/markdown/`, `src/convert/`, `src/ui/`, `tests/`), each with a `README.md` recording its intended scope — no implementation yet in any of them.
+The first release of MD++ and of its format, **Markdown Plus v1**, which is now final.
 
-**Investigated, not resolved**
-- Scintilla vendoring: not added. Its canonical distribution is a Mercurial repository (scintilla.org), not a single obviously-official Git/GitHub source — rather than guess at an unofficial mirror for something vendored into a public repo, this needs a deliberate decision before it's added. Tracked in `CLAUDE.md`/`AGENTS.md` §2 and `vendor/README.md`.
+- Markdown opens as a page like GitHub's, and `Ctrl+E` turns it into a fast editor for any text file.
+- One `.mdp` file holds colour, moving drawings, whole web pages, other markup languages and packed files.
+- Word, OpenOffice, HTML, BBCode, Textile, MediaWiki, reStructuredText, RTF and XML, both ways.
+- Type `/` and what you want, or learn 16 languages by writing them.
+- Your work comes back after a crash, one part at a time if you like. An AI can edit along, if you let it.
 
-**Docs**
-- `CLAUDE.md`/`AGENTS.md` updated across this project's design conversation with locked decisions: View/Edit mode split (OpenIV precedent, View-mode-by-default), preview fidelity (mimic GitHub's actual rendering), editor scope (general editor, Markdown-first), cross-format conversion (BBCode/HTML/Textile/MediaWiki/reStructuredText/RTF, both directions, in-house, v1 scope), build system (CMake + MSVC), Markdown parser (`cmark-gfm`, vendored), Scintilla integration approach (vendored source), and licensing (source-available, no commercial charge).
-
-## Unreleased
+Everything in it, and what is not tested or missing:
 
 **Docs**
 - `CLAUDE.md`/`AGENTS.md` gained a new "THE MDP VISION" section recording the long-term roadmap beyond v1: an eventual `.MDP` container format (Markdown as the mandatory backwards-compatible fallback layer, plus metadata/asset/history layers), attached-file/metadata support, non-linear "surgical" version history for granular recovery (not just linear undo), crash-resilient persistent history, real-time-visible AI/MCP-driven editing, and a game-inspired contextual command-layer keyboard UI (mouse stays fully usable) with formatting exposed as first-class UI. Explicitly recorded as intent, not locked architecture — v1 scope (editor core, View/Edit split, GFM preview, converters) is unchanged and remains the near-term build target; each MDP-vision piece needs its own dated, locked decision before implementation.
 - Decided: Version 2 is about porting MD++ to Linux, Android and macOS. No iOS. Nothing of it is built yet. Word, OpenOffice and XML move into Version 1.
 - **New README** with animated panels, pictures of the real app and an honest table of what is tested. `tools/make_readme_art.py` draws the panels.
+- **New graphics in the README**: quick commands and lessons move in panels of their own, the pictures of the app are new, and two more panels are live: what works, drawn from the README's own table, and the commits and changes of the last 14 days.
 - **The README's hero and numbers are live.** `tools/make_readme_live.py` counts them from the source, the history and GitHub's releases, and `readme-live.yml` redraws them every hour. The test suites had already fallen behind (22 shown, 25 real).
 - **The README counts public MDP files**, at least those that can be found: in GitHub's code search and in `docs/mdp-places.txt`, which anyone may join. Only files that say they are Markdown Plus count, and copies count once. MD++ and the renderer report nothing. `mdp-count.json` on the `readme-live` branch has the number for widgets. The hourly job is live. **Known limit:** GitHub's search answered it with "too many requests" both times it was reached, so for now only the listed places are counted.
 - **A guide** (`docs/GUIDE.md`) to every feature and shortcut, an index of all docs, a map of the code, and notes for the folders that had none. Outdated notes corrected.
@@ -49,7 +44,7 @@
 - **Mix languages in one line.** BBCode, wiki, Textile and reStructuredText marks work in the middle of an MDP document, without a block. Where a mark means different things in two languages, MD++ goes by the same line, then by what is around it, and draws a **jagged yellow line** below it; right-click to choose the language. Tested in the real app. Ordinary Markdown files are read as before.
 - **Whole documents come into MDP from all six formats.** Tested in the real app with one realistic file each: imported, shown, saved, edited and opened again. New: footnotes from Textile, MediaWiki, reStructuredText and RTF; BBCode lines and videos; Textile pictures with descriptions; wiki definitions and categories; reStructuredText fields, drawn tables and definitions; RTF lists, code and letters of other alphabets. **Pictures inside RTF and HTML files are packed into the `.mdp`.** What cannot come along is said.
 - **MDP as a library**, MIT: safe HTML from the C++ core with a C interface (`src/library`), and an npm package for browsers and Node.js, ready but not published. Tested with thousands of attacks, and against the browser renderer on every document here.
-- MDP format, version 1 draft (`docs/MDP_FORMAT.md`): Markdown plus text styling, in-document SVG drawings and packed attachments.
+- **Markdown Plus v1, final** (`docs/MDP_FORMAT.md`): Markdown plus text styling, in-document SVG drawings and packed attachments.
 - `mdp2md`: converts `.mdp` to ordinary Markdown with a folder for drawings and attachments. Refuses to overwrite without `--force`, reports dropped styling, and still converts the text when attachments are damaged. **Verified live:** converted `docs/showcase.mdp` and rendered the result through GitHub's own Markdown service with no MDP syntax left over.
 - Web renderer (`docs/mdp-renderer.js`), the same C++ core compiled to WebAssembly, with an allowlist sanitiser. **Verified live** in Edge, including hostile documents.
 - Showcase page (`docs/index.html`) that displays a real `.mdp` and its source, and opens `.mdp` files from disk or a public GitHub link.
@@ -89,7 +84,7 @@
 - **A glass bubble shows where the keys go.** Hold `Alt` and it flies from your text to the command deck; press a key and it snaps onto that command; let go and it flies back. It never takes a click or slows typing, leaves when `Alt` is meant for something else (menus, column selection, other windows), and stays still if Windows' animations are off.
 - **Other kinds of Markdown.** MD++ recognises Obsidian, Pandoc, MultiMarkdown, Markdown Extra, kramdown, Quarto, MDX, MkDocs, GitLab, Discord, Reddit and Slack, and says how sure it is in the status bar ("Obsidian 97%"). View then shows what GitHub would not: wiki links, highlights, callouts, admonitions, definitions, abbreviations, raised and lowered text, spoilers and more; expanding, exporting or saving as MDP turns them into MDP. Click the status bar to choose another kind. Files that look like GitHub's are shown exactly as GitHub shows them, and reading never changes a file. Components, includes, citations and live code are left as they are.
 - **Files without a telling name.** A `.txt` file, or one without an extension, that is clearly Markdown, BBCode, HTML, Textile, MediaWiki, reStructuredText or RTF gets its colours and a View. It still opens as text.
-- **A walkthrough** at the first start: the window dims around one real thing at a time while the app types, formats, switches to View and converts a forum post by itself, and one step is yours to do. Skip or `Esc` leaves at any point, and Help > Show Me Around brings it back. Updates can show what they brought in the same way, once; Version 1 has nothing newer to show yet. It stays away if you opened a file, and does not glide if Windows' animations are off. Two steps answer "What is an .mdp file?": a page gets colour and a moving drawing while you watch.
+- **A walkthrough** at the first start: the window dims around one real thing at a time while the app types, formats, switches to View and converts a forum post by itself, and one step is yours to do. Skip or `Esc` leaves at any point, and Help > Show Me Around brings it back. Updates can show what they brought in the same way, once. It stays away if you opened a file, and does not glide if Windows' animations are off. Two steps answer "What is an .mdp file?": a page gets colour and a moving drawing while you watch.
 - **One-click installer**, `mdpp-setup.exe`: no administrator, and everything the app needs. A **portable copy** from the same installer keeps the app, settings and history in one folder. Removing MD++ leaves your own files alone. **Verified live:** portable install, use and removal. The normal install was tested only against a scratch folder and registry, and fetching WebView2 not at all. It is not signed with a Windows certificate, so SmartScreen may warn.
 - **New app icon**, and one for `.mdp` files.
 - **Isotherm Sans** is the app's font, in menus and dialogs too. It is built in, so nothing needs installing, and it is first in the list when choosing a font for your own text. The installer puts the font files in a `fonts` folder, free to use anywhere (SIL OFL).
@@ -97,7 +92,7 @@
 - **Own title bar.** Icon, menus, document name and window buttons share one glass row. Dragging, double-clicking, snapping, Alt+letter, F10 and the window menu work as usual.
 - **Document types.** The first line of an `.mdp` can say what it is: text, mixed, webpage, config, script or code (Format > Document Type). **An `.mdp` can also be a working file in another language**, with the MDP in its comments: `docs/settings.mdp` is a real INI file and reads as a manual. Formatting commands are off there, since they would break the file. **Verified live:** Windows' own INI functions and Python's parser read a saved one, and Python runs an `.mdp` script.
 - **Versions are whole numbers**, starting with Version 1: Help > About MD++, the file's properties, and the release tags (`v1`, `v2`).
-- **Updates**, brought over from MW32011NCP: finds new versions, asks, checks size, SHA-256, signature and version, installs all or nothing, and offers to restart. Help > Check at Every Start turns the check off. **Not active yet:** it needs a signing key and a first release (`src/update/README.md`). Tested without a network: version rules, signatures, installing, undoing and finishing an interrupted installation. A real download is untested.
+- **Updates**, brought over from MW32011NCP: finds new versions, asks, checks size, SHA-256, signature and version, installs all or nothing, and offers to restart. Help > Check at Every Start turns the check off. Tested without a network: version rules, signatures, installing, undoing and finishing an interrupted installation. A real download is untested until there is a Version 2.
 - **Liquid glass.** The window is see-through: Windows blurs what is behind it, and tabs, tiles and buttons lie on it as softly lit glass, with a clear blue accent. View > Theme > Glass Tint sets how much: a dark tint in dark mode, white in light mode, and 100% is solid. Needs Windows 11 22H2 or later with transparency effects on; otherwise, and in contrast themes, it stays solid. Dialogs and text boxes are always solid.
 - **Light and dark themes** using GitHub's page colours, for the editor, View mode, menus and dialogs. Follows Windows, or choose in View > Theme. High contrast uses your Windows colours.
 - A View / Edit switch beside the tabs; tabs with close buttons, unsaved dots, middle-click closing and dragging; pickers for colour, size and font that work like the deck; a status bar you can click to change line endings and encoding; and an app icon.
@@ -105,6 +100,8 @@
 
 **Not tested yet**
 - Screen readers and high contrast.
+- A normal installation on a fresh PC, and fetching WebView2.
+- Printing on a real printer, and Word and OpenOffice files in Word, LibreOffice or OpenOffice.
 
 **Known limits**
 - In Edit mode, very dark text colours without a highlight look faint in the dark theme when the window is very see-through.
@@ -159,3 +156,19 @@
 - Long documents are laid out as you scroll instead of all at once: a dense 1 MB one shows 0.85 s after launch instead of 1.7 s, a 15 MB one 7.5 s instead of 17 s.
 - The MDP format and renderer are now MIT-licensed so any site or app can adopt them. The MD++ app stays source-available with no commercial charge.
 - `cmark-gfm` is now configured as a static library only; MD++ never ships its DLL.
+
+## v0.0.0 — Scaffold
+
+**Added**
+- Initial git repository, `.gitignore`/`.gitattributes` for a Windows/CMake/MSVC C++ project.
+- `LICENSE` — source-available, no commercial charge (matches the OneEncode/MW3-controller precedent), with third-party component terms documented (`cmark-gfm`; Scintilla pending).
+- `README.md` — public-facing project description, planned-feature list, architecture diagram, build instructions, and honest current-status section.
+- Top-level `CMakeLists.txt` (CMake + MSVC, locked build system) and a minimal `src/main.cpp` smoke-test entry point — a blank Win32 window, nothing else, proving the toolchain builds end to end. **Verified live:** configured and built successfully (`mdpp.exe` produced).
+- `vendor/cmark-gfm` vendored as a git submodule, pinned to release tag `0.29.0.gfm.13` (GitHub's own GFM reference implementation, BSD-2-Clause). **Verified live:** builds successfully as a static library (`cmark-gfm_static.lib`) via its own CMake project, wired into the top-level build with a scoped `CMAKE_POLICY_VERSION_MINIMUM` workaround for its outdated `cmake_minimum_required` floor (vendored source left unpatched).
+- Module skeleton (`src/editor/`, `src/markdown/`, `src/convert/`, `src/ui/`, `tests/`), each with a `README.md` recording its intended scope — no implementation yet in any of them.
+
+**Investigated, not resolved**
+- Scintilla vendoring: not added. Its canonical distribution is a Mercurial repository (scintilla.org), not a single obviously-official Git/GitHub source — rather than guess at an unofficial mirror for something vendored into a public repo, this needs a deliberate decision before it's added. Tracked in `CLAUDE.md`/`AGENTS.md` §2 and `vendor/README.md`.
+
+**Docs**
+- `CLAUDE.md`/`AGENTS.md` updated across this project's design conversation with locked decisions: View/Edit mode split (OpenIV precedent, View-mode-by-default), preview fidelity (mimic GitHub's actual rendering), editor scope (general editor, Markdown-first), cross-format conversion (BBCode/HTML/Textile/MediaWiki/reStructuredText/RTF, both directions, in-house, v1 scope), build system (CMake + MSVC), Markdown parser (`cmark-gfm`, vendored), Scintilla integration approach (vendored source), and licensing (source-available, no commercial charge).
