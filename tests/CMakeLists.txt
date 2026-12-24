@@ -43,6 +43,10 @@ add_executable(command_search_test command_search_test.cpp ../src/ui/command_sea
 target_link_libraries(command_search_test PRIVATE mdpp_platform user32)
 add_test(NAME command_search COMMAND command_search_test)
 
+add_executable(quick_commands_test quick_commands_test.cpp ../src/ui/quick_commands.cpp ../src/ui/command_search.cpp)
+target_link_libraries(quick_commands_test PRIVATE mdpp_formats mdpp_platform user32)
+add_test(NAME quick_commands COMMAND quick_commands_test)
+
 add_executable(mixed_test mixed_test.cpp)
 target_link_libraries(mixed_test PRIVATE mdpp_core)
 add_test(NAME mixed COMMAND mixed_test)

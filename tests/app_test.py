@@ -685,6 +685,107 @@ def do_anything(app, typed, press=0x0D):
     app.send(app.window, 0)
 
 
+def quick_commands(exe, data, root, shots):
+    finder = "MDPlusPlusFinder"
+    text = lambda: bytes(app.sci(2007, i) & 255 for i in range(app.sci(SCI_GETLENGTH)))
+
+    def ask(typed, press=0x0D, first="/", shot=None):
+        app.sci(SCI_DOCUMENTEND)
+        if first:
+            app.type(first)
+        box = wait(lambda: app.find(finder), 3)
+        if not box:
+            return False
+        edit = wintypes.HWND(user32.GetDlgItem(wintypes.HWND(box), 1))
+        for letter in typed:
+            user32.PostMessageW(edit, 0x100 if letter == "\t" else 0x102, ord(letter), 0)
+        app.send(box, 0)
+        if shot and shots:
+            time.sleep(0.4)
+            screenshot(app, shots / shot, box)
+        user32.PostMessageW(edit, 0x100, press, 0)
+        closed = wait(lambda: not app.find(finder), 3)
+        app.send(app.window, 0)
+        return closed
+
+    path = root / "quick.mdp"
+    path.write_bytes(b"One\n\n")
+    app = App(exe, data, [path])
+    check("quick file loads", app.loaded("quick.mdp", 5) and app.rendered())
+    app.command(TOGGLE_VIEW)
+    check("/ asks", ask("table Name, Price 1 row", shot="quick-table.png"))
+    table = b"One\n\n| Name | Price |\n| --- | --- |\n|  |  |"
+    check(f"and puts it there: {text()}", text() == table)
+    app.command(UNDO)
+    check(f"one undo takes it out, and the / with it: {text()}", text() in (b"One\n\n/", b"One\n\n"))
+    app.command(REDO)
+    app.type("\r\r")
+    app.sci(SCI_DOCUMENTEND)
+    app.type("\r\r")
+    before = text()
+    check("Esc closes", ask("usr", 0x1B))
+    check(f"and leaves what was typed: {text()}", text() == before + b"/usr")
+    app.type("/bin")
+    time.sleep(0.2)
+    check("a / inside a line is only a /", not app.find(finder) and text() == before + b"/usr/bin")
+    app.type("\r")
+    before = text()
+    check("Backspace takes the / away", ask("", 8) and text() == before)
+    ask("bold Hi\t\t", shot="quick-language.png")  # Tab: HTML, then BBCode.
+    check(f"Tab chooses another language: {text()[-14:]}", text() == before + b"[b]Hi[/b]")
+    app.sci(SCI_SETSEL, 0, 3)
+    app.command(LAYER + 2)
+    user32.PostMessageW(app.window, WM_COMMAND, LAYER_KEY + ord("Q"), 0)  # It answers once the box is closed.
+    box = wait(lambda: app.find(finder), 3)
+    check("the deck has it too", box)
+    if shots:
+        time.sleep(0.4)
+        screenshot(app, shots / "quick-list.png", box)
+    edit = wintypes.HWND(user32.GetDlgItem(wintypes.HWND(box), 1))
+    for letter in "blue":
+        user32.PostMessageW(edit, 0x102, ord(letter), 0)
+    user32.PostMessageW(edit, 0x100, 0x0D, 0)
+    check(f"selected words get the colour: {text()[:60]}", wait(lambda: text().startswith(b"<!--mdp color=#0969da-->One<!--/mdp-->")))
+    app.command(UNDO)
+    app.sci(SCI_DOCUMENTEND)
+    before = text()
+    do_anything(app, "red Hot")
+    check(f"Ctrl+P understands it: {text()[-50:]}", text() == before + b"<!--mdp color=#d1242f-->Hot<!--/mdp-->")
+    do_anything(app, "table")
+    check("a name alone is still the command", text().endswith(b"| Column 1 | Column 2 |\n| --- | --- |\n|  |  |"))
+    app.command(114)
+    app.sci(SCI_DOCUMENTEND)
+    app.type("\r\r/")
+    time.sleep(0.3)
+    check("it can be turned off", not app.find(finder))
+    app.command(114)
+    app.command(SAVE)
+    check("closes after quick commands", app.close() == 0)
+
+    # Another markup language: its own marks. A program: only when asked for a language.
+    path = root / "quick.bbcode"
+    path.write_bytes(b"One\r\n")
+    app = App(exe, data, [path])
+    check("bbcode loads", app.loaded("quick.bbcode", 5))
+    check(f"BBCode gets BBCode: {text()}", ask("list a, b") and b"[list]\r\n[*]a\r\n[*]b\r\n[/list]" in text())
+    app.command(SAVE)
+    check("closes after bbcode", app.close() == 0)
+    path = root / "quick.py"
+    path.write_bytes(b"x = 1\n")
+    app = App(exe, data, [path])
+    check("python loads", app.loaded("quick.py", 6))
+    app.sci(SCI_DOCUMENTEND)
+    app.type("/")
+    time.sleep(0.3)
+    check("programs are left alone", not app.find(finder))
+    app.command(UNDO)
+    app.sci(SCI_DOCUMENTEND)
+    do_anything(app, "bold Hi in html")
+    check(f"unless a language is named: {text()}", text() == b"x = 1\n<strong>Hi</strong>")
+    app.command(SAVE)
+    check("closes after python", app.close() == 0)
+
+
 def navigation(exe, data, root):
     path, other = root / "find me.md", root / "second.txt"
     original = b"word\n\n# Same\n\n```\n# Not one\n```\n\n# Same\n"
@@ -2402,6 +2503,7 @@ def main():
         history(exe, data, root, shots)
         formatting(exe, data, root, shots)
         command_deck(exe, data, root)
+        quick_commands(exe, data, root, shots)
         navigation(exe, data, root)
         everything_into_mdp(exe, data, root, shots)
         other_languages(exe, data, root)

@@ -149,6 +149,7 @@ add_executable(mdpp WIN32
     src/ui/command_finder.cpp
     src/ui/command_layers.cpp
     src/ui/command_search.cpp
+    src/ui/quick_commands.cpp
     src/ui/dialog.cpp
     src/ui/field.cpp
     src/ui/file_types_window.cpp

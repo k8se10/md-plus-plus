@@ -21,10 +21,18 @@ struct FinderItem {
     std::function<void()> run;
 };
 
-// Shows the finder with its top edge centred on a screen point. search returns
-// the best items first, for each change of the typed text. Returns what to do,
-// or nothing if it was closed. chosen receives the name.
-std::function<void()> ShowFinder(HWND owner, HINSTANCE instance, POINT top, const std::function<std::vector<FinderItem>(const std::wstring&)>& search,
-                                 std::wstring& chosen);
+struct FinderAsk {
+    POINT at{};           // On screen: the middle of its top edge,
+    bool corner = false;  // or its top left corner. It moves up if there is no room below.
+    const wchar_t* question = L"";
+    std::function<std::vector<FinderItem>(const std::wstring&)> search; // The best items first, for each change of the typed text.
+    std::function<std::wstring(const std::wstring&)> next;              // What Tab makes of the typed text.
+};
+struct FinderAnswer {
+    std::function<void()> run; // Nothing if it was closed.
+    std::wstring name, typed;
+    bool erased = false;       // Closed with Backspace, when there was nothing left to erase.
+};
+FinderAnswer ShowFinder(HWND owner, HINSTANCE instance, const FinderAsk& ask);
 
 } // namespace mdpp::ui

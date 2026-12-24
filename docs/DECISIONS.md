@@ -115,6 +115,12 @@ bound and not a Markdown renderer.
 - One of 19 recorded WebView2 launches stalled for 4.9 s creating the view. Cause not
   established; the launch before it had just closed the same profile.
 
+## For everyone, not only power users
+
+**User, 2026-12-24.** The power is there; now anyone must be able to reach it without knowing a
+language. The first step is quick commands: `/` on an empty line, then plain words, in any language
+the converters write. The list says what comes before it is chosen, and nothing typed is ever lost.
+
 ## More decisions, by topic
 
 **Format question before editing (user, 2026-12-22):** before the first change to

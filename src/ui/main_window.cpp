@@ -49,6 +49,7 @@ constexpr UINT kFilesChangedMessage = WM_APP + 6;
 constexpr UINT kAskLinkMessage = WM_APP + 5;
 constexpr UINT kViewStateMessage = WM_APP + 3;
 constexpr UINT kPageMadeMessage = WM_APP + 8;
+constexpr UINT kSlashMessage = WM_APP + 10;
 constexpr UINT_PTR kHistoryTimer = 1, kMixedTimer = 2;
 constexpr UINT kMixedDelayMs = 250; // After the last key.
 constexpr UINT kHistoryDelayMs = 1000; // The most typing a crash can lose.
@@ -225,7 +226,7 @@ bool MainWindow::Create(int showCommand) {
     InsertMenuW(fileMenu, 1, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(newIn), L"Ne&w in Another Format");
     InsertMenuW(fileMenu, 3, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(recentMenu_), L"Open &Recent");
     popup(L"&Edit", {{kUndo, L"&Undo\tCtrl+Z"}, {kRedo, L"&Redo\tCtrl+Y"}, {0, nullptr}, {kCut, L"Cu&t\tCtrl+X"}, {kCopy, L"&Copy\tCtrl+C"},
-        {kPaste, L"&Paste\tCtrl+V"}, {kSelectAll, L"Select &All\tCtrl+A"}, {0, nullptr}, {kFind, L"&Find...\tCtrl+F"},
+        {kPaste, L"&Paste\tCtrl+V"}, {kSelectAll, L"Select &All\tCtrl+A"}, {0, nullptr}, {kQuick, L"&Insert by Asking..."}, {kQuickSlash, L"As&k After / on an Empty Line"}, {0, nullptr}, {kFind, L"&Find...\tCtrl+F"},
         {kReplace, L"R&eplace...\tCtrl+H"}, {kFindNext, L"Find &Next\tF3"}, {kFindPrevious, L"Find Pre&vious\tShift+F3"},
         {kGoToLine, L"&Go to Line...\tCtrl+G"}});
     popup(L"&View", {{kFindAnything, L"&Do Anything...\tCtrl+P"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
@@ -634,6 +635,9 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         OpenFiles(paths, data.dwData == kEditFilesMessage);
         return TRUE;
     }
+    case kSlashMessage:
+        if (!tabs_.empty()) QuickInsert(true);
+        return 0;
     case kViewStateMessage: // For the tests: which render is on screen.
         return Current().viewing ? static_cast<LRESULT>(web_.ShownDocument()) : 0;
     case kUpdateMessage:
@@ -1429,7 +1433,7 @@ bool MainWindow::Expressible(convert::Format format, const LayerAction& action) 
     case LayerAction::Kind::Marks: known->second = convert::MarksIn(format, action.text, action.second).has_value(); break;
     case LayerAction::Kind::Lines: known->second = convert::RestyleLinesIn(format, "words", action.style).has_value(); break;
     case LayerAction::Kind::Block: known->second = convert::BlockIn(format, action.text).has_value(); break;
-    case LayerAction::Kind::Link: known->second = convert::WordsIn(format, "[text](address)").has_value(); break;
+    case LayerAction::Kind::Link: known->second = convert::WordsIn(format, "[text](https://address)").has_value(); break;
     case LayerAction::Kind::Color: known->second = style("color=#d1242f"); break;
     case LayerAction::Kind::Background: known->second = style("background=#fff18a"); break;
     case LayerAction::Kind::Size: known->second = style("size=20"); break;
@@ -1543,6 +1547,7 @@ std::vector<Findable> MainWindow::Findables() {
         {kGuide, L"Command deck", L"bar toolbar hide show on off", L"", Icon::Settings, false},
         {kWebPictures, L"Always load pictures from the web", L"images remote privacy tracking internet online show", L"", Icon::Image, false},
         {kRunScripts, L"Run or stop this document's scripts", L"javascript html interactive", L"", Icon::Code, false},
+        {kQuickSlash, L"Ask after / on an empty line", L"slash quick commands on off", L"", Icon::Insert, true},
         {kSession, L"Reopen documents at start", L"session remember last opened files tabs restore", L"", Icon::Document, false},
         {kFileTypes, L"Files that open with MD++", L"default app associate association file type extension double click windows assign", L"", Icon::Document, false},
         {kAskFormats, L"Ask about formats again", L"keep original expand mdp choice remember", L"", Icon::Convert, false},
@@ -1666,6 +1671,13 @@ void MainWindow::FindAnything() {
         }
         std::ranges::stable_sort(fits, std::greater{}, [](const auto& fit) { return fit.first; });
         std::vector<FinderItem> items;
+        if (!blank) {
+            // Something to put in comes first, unless what was typed is the name of a command.
+            std::vector<FinderItem> quick = QuickItems(typed, false);
+            const auto words = std::ranges::count(typed.substr(0, typed.find_last_not_of(L' ') + 1).substr(typed.find_first_not_of(L' ')), L' ') + 1;
+            const bool command = std::ranges::any_of(all, [&](const Findable& each) { return MatchScore(typed, each.item.name, L"") > (words * 100 - 1) * 100; });
+            if (!command) items = std::move(quick);
+        }
         if (!blank && !Current().viewing && typed.size() < 10 && std::ranges::all_of(typed, [](wchar_t c) { return c >= L'0' && c <= L'9'; })) {
             const long long line = std::stoll(typed);
             items.push_back({L"Go to line " + typed, L"", L"", Icon::Lines, CurrentTheme().Of(Tint::Lines), [this, line] { editor_.GoToLine(line); FocusActiveView(); }});
@@ -1679,14 +1691,68 @@ void MainWindow::FindAnything() {
     GetClientRect(window_, &client);
     POINT top{client.right / 2, MulDiv(6, static_cast<int>(dpi_), 96)};
     ClientToScreen(window_, &top);
-    std::wstring chosen;
-    const auto run = ShowFinder(window_, instance_, top, search, chosen);
+    const FinderAnswer answer = ShowFinder(window_, instance_, {top, false, L"What do you want to do?", search, {}});
     FocusActiveView();
-    if (!run) return;
-    std::erase(lastFound_, chosen);
-    lastFound_.insert(lastFound_.begin(), chosen);
-    if (lastFound_.size() > kMostRemembered) lastFound_.pop_back();
-    run();
+    if (!answer.run) return;
+    if (std::ranges::any_of(all, [&](const Findable& each) { return each.item.name == answer.name; })) {
+        std::erase(lastFound_, answer.name);
+        lastFound_.insert(lastFound_.begin(), answer.name);
+        if (lastFound_.size() > kMostRemembered) lastFound_.pop_back();
+    }
+    answer.run();
+}
+
+// --- Quick commands -------------------------------------------------------------
+
+QuickPlace MainWindow::PlaceForQuick() const {
+    const Tab& tab = *tabs_[current_];
+    const auto language = LanguageOf(tab);
+    return {language, Mixes(tab), !language && !IsMarkdown(tab)};
+}
+
+std::vector<FinderItem> MainWindow::QuickItems(const std::wstring& typed, bool all) {
+    std::vector<FinderItem> items;
+    if (Current().viewing || Current().loading || editor_.ReadOnly()) return items;
+    const QuickPlace place = PlaceForQuick();
+    for (const QuickRequest& request : UnderstandQuick(typed, all)) {
+        const auto made = MakeQuick(request, place);
+        if (!made || (made->text.empty() && !request.named && request.words.empty())) continue; // Not in this language, and not asked for by name.
+        std::function<void()> run;
+        if (!made->text.empty()) run = [this, request] { RunQuick(request); };
+        items.push_back({made->name, made->detail, L"", made->icon, CurrentTheme().Of(run ? Tint::Insert : Tint::File), std::move(run)});
+    }
+    return items;
+}
+
+void MainWindow::RunQuick(const QuickRequest& request) {
+    if (!MayEdit()) return;
+    const auto made = MakeQuick(request, PlaceForQuick()); // Again: the document may have become an MDP just now.
+    if (!made || made->text.empty()) {
+        MessageBeep(MB_OK);
+        return;
+    }
+    if (!LanguageOf(Current())) editor_.SelectAfter(mdp::WriteDocumentType(editor_.Head(kHeadSize), {}, {}).end);
+    if (made->block) editor_.InsertBlock(made->text, made->select);
+    else if (!made->open.empty() && editor_.HasSelection()) editor_.ToggleMarks(made->open, made->close);
+    else editor_.InsertText(made->text, made->select);
+}
+
+void MainWindow::QuickInsert(bool fromSlash) {
+    if (Current().viewing || Current().loading || editor_.ReadOnly()) return;
+    const auto slash = [this] { // On a line of its own, just before the caret.
+        const std::size_t caret = editor_.CaretOffset();
+        return caret > 0 && !editor_.HasSelection() && editor_.LineAtCaret() == "/" && editor_.Text()[caret - 1] == '/';
+    };
+    if (fromSlash && !slash()) return; // Typed on already.
+    const POINT below = editor_.CaretPoint();
+    const FinderAnswer answer = ShowFinder(window_, instance_, {{below.x, below.y + MulDiv(4, static_cast<int>(dpi_), 96)}, true, L"What do you want to put here?",
+        [this](const std::wstring& typed) { return QuickItems(typed, true); }, [](const std::wstring& typed) { return NextQuickLanguage(typed); }});
+    FocusActiveView();
+    editor_.Group([&] {
+        if (fromSlash && (answer.run || answer.erased) && slash()) editor_.Replace(editor_.CaretOffset() - 1, editor_.CaretOffset(), {});
+        if (answer.run) answer.run();
+        else if (fromSlash && !answer.typed.empty()) editor_.InsertText(platform::ToUtf8(answer.typed), {}); // It was meant to be text.
+    });
 }
 
 // --- Packed files -------------------------------------------------------------
@@ -1821,10 +1887,10 @@ void MainWindow::RunLayerAction(std::size_t layer, std::size_t index) {
         const std::string words = editor_.SelectedText();
         const bool address = words.starts_with("http://") || words.starts_with("https://");
         if (language) {
-            std::string link = *convert::WordsIn(*language, "[LINKTEXT](LINKADDRESS)");
+            std::string link = *convert::WordsIn(*language, "[LINKTEXT](https://LINKADDRESS)");
             const auto fill = [&](std::string_view what, const std::string& with) { link.replace(link.find(what), what.size(), with); };
             fill("LINKTEXT", address || words.empty() ? "text" : words);
-            fill("LINKADDRESS", address ? words : "address");
+            fill("https://LINKADDRESS", address ? words : "address");
             editor_.InsertText(link, address || words.empty() ? "text" : "address");
         } else if (address) editor_.InsertText("[text](" + words + ")", "text");
         else editor_.InsertText("[" + (words.empty() ? "text" : words) + "](address)", words.empty() ? "text" : "address");
@@ -2447,6 +2513,8 @@ void MainWindow::UpdateMenu(HMENU menu) {
     enable(kExport, !tab.loading && !tab.large);
     check(kGuide, settings_.guide);
     check(kSession, settings_.session);
+    check(kQuickSlash, settings_.slash);
+    enable(kQuick, writable && !PlaceForQuick().plain);
     check(kWebPictures, settings_.pictures);
     check(kAutoUpdate, settings_.updates);
     enable(kCheckUpdates, !updating_);
@@ -2570,6 +2638,11 @@ void MainWindow::OnCommand(int id, int code) {
         UpdateDeck();
         break;
     case kFindAnything: FindAnything(); break;
+    case kQuick: QuickInsert(false); break;
+    case kQuickSlash:
+        settings_.slash = !settings_.slash;
+        settings_.Save();
+        break;
     case kGlass: ChooseTint(); break;
     case kDocumentType:
         if (!Current().loading && !Current().large && !Current().inexact && !PackedIn(Current())) ChooseType();
@@ -2747,6 +2820,9 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         }
         UpdateStatus();
         UpdateDeck();
+        break;
+    case SCN_CHARADDED: // Not from in here: the finder has a message loop of its own.
+        if (reinterpret_cast<const SCNotification&>(header).ch == '/' && settings_.slash && CurrentContext() == Context::Writing && !Current().large) PostMessageW(window_, kSlashMessage, 0, 0);
         break;
     case SCN_STYLENEEDED: editor_.StyleTo(static_cast<std::size_t>(reinterpret_cast<const SCNotification&>(header).position)); break;
     case SCN_MODIFIED:

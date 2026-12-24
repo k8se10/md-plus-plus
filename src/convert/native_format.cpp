@@ -47,13 +47,19 @@ std::optional<std::string> WithoutParagraph(const Paragraph& plain, const std::s
 
 } // namespace
 
-std::optional<std::string> WordsIn(Format format, std::string_view mdp) {
-    const Converted made = FromMdp(mdp, format);
-    if (!made.simplified.empty()) return std::nullopt;
+Converted NearestIn(Format format, std::string_view mdp, bool block) {
+    Converted made = FromMdp(mdp, format);
     const Paragraph plain = PlainIn(format);
     const Parts parts = Split(format, made.text);
-    if (parts.head != plain.head) return std::nullopt; // Needs more than these words, such as RTF's list of colours.
-    return WithoutParagraph(plain, parts.body);
+    if (parts.head != plain.head) made.text.clear(); // Needs more than these words, such as RTF's list of colours.
+    else made.text = block ? parts.body : WithoutParagraph(plain, parts.body).value_or(std::string());
+    return made;
+}
+
+std::optional<std::string> WordsIn(Format format, std::string_view mdp) {
+    Converted made = NearestIn(format, mdp, false);
+    if (!made.simplified.empty() || made.text.empty()) return std::nullopt;
+    return std::move(made.text);
 }
 
 std::optional<NativeMarks> MarksIn(Format format, std::string_view open, std::string_view close) {
@@ -66,11 +72,9 @@ std::optional<NativeMarks> MarksIn(Format format, std::string_view open, std::st
 }
 
 std::optional<std::string> BlockIn(Format format, std::string_view mdp) {
-    const Converted made = FromMdp(mdp, format);
-    if (!made.simplified.empty()) return std::nullopt;
-    const Parts parts = Split(format, made.text);
-    if (parts.head != PlainIn(format).head || parts.body.empty()) return std::nullopt;
-    return parts.body;
+    Converted made = NearestIn(format, mdp, true);
+    if (!made.simplified.empty() || made.text.empty()) return std::nullopt;
+    return std::move(made.text);
 }
 
 bool UnderlinesHeading(Format format, std::string_view line) {

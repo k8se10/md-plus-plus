@@ -3,12 +3,39 @@
 Everything the app does and how to reach it. If you'd rather be shown, use
 **Help > Show Me Around**.
 
-[Find anything](#find-anything) · [View and Edit](#view-and-edit) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+[Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
 
 ## Find anything
 
 Press `Ctrl+P` and type. The box finds every command, open document, recent file,
 heading and line number. Everyday words work: "todo" finds Tasks.
+
+## Quick commands
+
+Say what you want and MD++ writes it. **On an empty line, type `/`**, then some words, then
+`Enter`. The list shows what you will get before you choose it.
+
+| Type | You get |
+|---|---|
+| `/table 3x4` | A table with 3 columns and 4 rows |
+| `/table Name, Price, Stock` | A table with these titles |
+| `/checklist milk, eggs and bread` | Three boxes to tick. `list` and `steps` work the same way |
+| `/heading My holiday` | A heading. `section` makes a smaller one |
+| `/link example.org Our website` | A link. `picture` works the same way |
+| `/warning The plate is hot` | A coloured box. Also `note` and `tip` |
+| `/hidden Answer: it was the cat` | Words that show after a click |
+| `/red Hello` | Words in a colour. Also `bold`, `italic`, `underline` and `highlight` |
+| `/diagram Order, Pack, Send` | Boxes with arrows. Also `chart Rent 60, Food 40` and `formula` |
+| `/code python`, `/line`, `/date` | Code, a line across, today's date |
+
+- **In any language:** end with "in HTML", "in BBCode", "in Textile", "in wiki" or "in rst", or press
+  `Tab` to go through them. Without that you get the language of the document. Where a language has
+  nothing quite like it, the list says what you get instead.
+- **Small slips are fine:** "tabel 3 by 4" works.
+- **You only wanted a slash?** `Esc` leaves everything you typed as text. **Edit > Ask After / on an
+  Empty Line** turns it off, and **Edit > Insert by Asking** opens the same list anywhere.
+- `Ctrl+P` understands the same words. In a file that is not markup, such as a program, name the
+  language there: "table 2x2 in HTML".
 
 ## View and Edit
 
@@ -37,7 +64,7 @@ again takes the formatting off.
 |---|---|
 | **1 Text** | **B**old, **I**talic, **U**nderline, **S**trike, **C**ode, Lin**k** (K), Colour (**T**), Highlight (**M**), Size (**X**), Fo**n**t (N), Raised (**P**), Lowere**d** (D) |
 | **2 Blocks** | Heading 1, 2, 3 (**A**, **S**, **D**), **P**aragraph, **B**ullets, **N**umbers, **T**asks, **Q**uote |
-| **3 Insert** | **A**ttach file, **T**able, **C**ode block, **I**mage, **N**ote, Spoiler (**D**), Line (**R**), Drawin**g** (G) |
+| **3 Insert** | **A**ttach file, **T**able, **C**ode block, **I**mage, **N**ote, Spoiler (**D**), Line (**R**), Drawin**g** (G), **Q**uick |
 | **4 Lines** | Move **u**p, Move dow**n** (N), **D**uplicate, Delete (**X**), **J**oin, **S**ort, **I**ndent, Unindent (**W**), Upper case (**K**), **L**ower case, **T**rim ends |
 | **5 File** | **N**ew, Open (**D**), **S**ave, Save **a**s, Histo**r**y (R), **P**acked files, **I**mport, E**x**port (X), To MDP (**C**) |
 

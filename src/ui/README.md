@@ -21,6 +21,8 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
   for commands that need a choice.
 - `command_finder` is the Ctrl+P box and `command_search` decides what fits the
   typed words. `MainWindow::Findables` lists what it can reach.
+- `quick_commands`: "table 3x4 in HTML" and the like. It reads the words and writes the element, with
+  the converters doing the other languages. The "/" list and Ctrl+P only show what it understood.
 - `icons`: our own icons, as shapes on a 24 by 24 grid.
 - `theme`: every colour. Add colours there, not in the controls. `painter` has
   the drawing helpers and fonts.

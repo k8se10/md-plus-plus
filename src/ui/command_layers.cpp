@@ -39,6 +39,12 @@ constexpr LayerAction kBlocks[] = {
     {'Q', L"Quote", Kind::Lines, Icon::Quote, L"blockquote citation", "", "", LineStyle::Quote},
 };
 
+constexpr LayerAction Does(char key, const wchar_t* name, int command, Icon icon, const wchar_t* words) {
+    LayerAction action{key, name, Kind::Command, icon, words};
+    action.command = command;
+    return action;
+}
+
 constexpr LayerAction kInsert[] = {
     {'A', L"Attach file", Kind::Attach, Icon::Attach, L"pack add picture attachment embed"},
     {'T', L"Table", Kind::Block, Icon::Table, L"grid rows columns cells", "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |", "Column 1"},
@@ -52,13 +58,8 @@ constexpr LayerAction kInsert[] = {
      "  <circle cx=\"30\" cy=\"30\" r=\"20\" fill=\"#0969da\">\n"
      "    <animate attributeName=\"cx\" values=\"30;170;30\" dur=\"3s\" repeatCount=\"indefinite\"/>\n  </circle>\n</svg>\n```",
      "#0969da"},
+    Does('Q', L"Quick", kQuick, Icon::Insert, L"commands slash ask say type words element anything add make create put in"),
 };
-
-constexpr LayerAction Does(char key, const wchar_t* name, int command, Icon icon, const wchar_t* words) {
-    LayerAction action{key, name, Kind::Command, icon, words};
-    action.command = command;
-    return action;
-}
 
 constexpr LayerAction kLines[] = {
     Does('U', L"Move up", kLineMoveUp, Icon::MoveUp, L"line swap above"),

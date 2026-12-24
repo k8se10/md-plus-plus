@@ -28,7 +28,9 @@
 #include "../platform/win32.h"
 #include "command_deck.h"
 #include "key_bubble.h"
+#include "command_finder.h"
 #include "command_layers.h"
+#include "quick_commands.h"
 #include "mode_switch.h"
 #include "picker.h"
 #include "session.h"
@@ -177,6 +179,11 @@ private:
     void MoveTab(std::size_t from, std::size_t to);
     void OpenStatusMenu(int part);
     void FindAnything();
+    // Elements asked for in plain words. fromSlash: a "/" was typed for it.
+    void QuickInsert(bool fromSlash);
+    QuickPlace PlaceForQuick() const;
+    std::vector<FinderItem> QuickItems(const std::wstring& typed, bool all);
+    void RunQuick(const QuickRequest& request);
     std::vector<Findable> Findables();
 
     std::optional<convert::Format> PackedIn(const Tab& tab) const; // Its file is a Word or OpenOffice document; the text is MDP made from it.

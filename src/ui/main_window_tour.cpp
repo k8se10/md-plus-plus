@@ -167,9 +167,24 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     plus.beats = {{500, act([=] { view(true); })}};
     steps.push_back(std::move(plus));
 
-    Step say{L"Or just say it", L"Looking for something? Press these and type what you want: \"table\", \"dark\", \"save\". Everyday words work."};
-    say.keys = {L"Ctrl", L"P"};
-    say.target = [this] { return BoxOf(finderButton_); };
+    Step say{L"Or just say it", L"On an empty line, type / and what you want: \"table Name, Price\" or \"checklist milk, eggs\". For everything else, such as \"dark\" or \"save\", press Ctrl and P."};
+    say.keys = {L"/"};
+    say.target = page;
+    say.beats = {{200, act([=, this] { view(false); editor_.ReplaceAllText({}); editor_.MoveCaret(0); })}};
+    const auto ask = [&](const char* words, const wchar_t* same) {
+        int pause = 700;
+        for (const char* c = words; *c; ++c) say.beats.push_back({std::exchange(pause, 55), act([this, c] { editor_.InsertText(std::string(1, *c), {}); })});
+        say.beats.push_back({900, act([this, size = std::string_view(words).size(), same] {
+            const auto made = MakeQuick(UnderstandQuick(same, true)[0], {});
+            const std::size_t caret = editor_.CaretOffset();
+            if (caret >= size) editor_.Replace(caret - size, caret, {});
+            editor_.InsertBlock(made->text, {});
+        })});
+    };
+    ask("/table Name, Price", L"table Name, Price");
+    say.beats.push_back({1000, act([this] { editor_.InsertText("\n\n", {}); })});
+    ask("/checklist milk, eggs", L"checklist milk, eggs");
+    say.beats.push_back({1300, act([=] { view(true); })});
     steps.push_back(std::move(say));
 
     Step open{L"Bring what you have", L"Forum posts, web pages, wikis, RTF, settings files: open them, keep them as they are, or turn them into one MDP that can do it all."};

@@ -20,7 +20,7 @@ constexpr int kTextId = 1;
 constexpr int kWidth = 640, kTop = 54, kRow = 44, kRows = 9, kFooter = 30;
 
 struct State {
-    const std::function<std::vector<FinderItem>(const std::wstring&)>& search;
+    const FinderAsk& ask;
     int dpi;
     Fonts fonts;
     HWND text = nullptr;
@@ -29,6 +29,7 @@ struct State {
     std::size_t first = 0; // The topmost row on screen.
     bool done = false;
     bool chosen = false;
+    bool erased = false;
 
     int Scale(int value) const { return MulDiv(value, dpi, 96); }
     RECT Row(std::size_t row, int width) const {
@@ -37,10 +38,19 @@ struct State {
     }
 };
 
-void Refresh(HWND window, State& state) {
+std::wstring Typed(const State& state) {
     std::wstring typed(static_cast<std::size_t>(GetWindowTextLengthW(state.text)), L'\0');
     GetWindowTextW(state.text, typed.data(), static_cast<int>(typed.size()) + 1);
-    state.items = state.search(typed);
+    return typed;
+}
+
+void Choose(State& state) { // An item that only tells something cannot be chosen.
+    if (state.at < state.items.size() && state.items[state.at].run) state.chosen = state.done = true;
+    else MessageBeep(MB_OK);
+}
+
+void Refresh(HWND window, State& state) {
+    state.items = state.ask.search(Typed(state));
     state.at = state.first = 0;
     // As tall as its results, so there is nothing empty to look at.
     RECT client;
@@ -82,7 +92,7 @@ void Paint(HWND window, State& state, HDC dc) {
         if (rest.right > rest.left + state.Scale(20)) painter.Text(item.detail, rest, state.fonts.caption.get(), theme.muted, DT_LEFT | DT_NOPREFIX | DT_PATH_ELLIPSIS);
     }
     if (state.items.empty()) painter.Text(L"Nothing matches. Try another word, or press Esc.", state.Row(0, client.right), state.fonts.text.get(), theme.muted);
-    painter.Text(L"\x2191 \x2193  choose      Enter  go      Esc  close", {0, client.bottom - state.Scale(kFooter), client.right, client.bottom}, state.fonts.caption.get(), theme.muted);
+    painter.Text(state.ask.next ? L"\x2191 \x2193  choose      Enter  go      Tab  another language      Esc  close" : L"\x2191 \x2193  choose      Enter  go      Esc  close", {0, client.bottom - state.Scale(kFooter), client.right, client.bottom}, state.fonts.caption.get(), theme.muted);
 }
 
 LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
@@ -121,7 +131,7 @@ LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
     case WM_LBUTTONUP:
         if (const std::size_t item = under(); item < state->items.size()) {
             state->at = item;
-            state->chosen = state->done = true;
+            Choose(*state);
         }
         return 0;
     case WM_ACTIVATE:
@@ -135,8 +145,7 @@ LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
 
 } // namespace
 
-std::function<void()> ShowFinder(HWND owner, HINSTANCE instance, POINT top, const std::function<std::vector<FinderItem>(const std::wstring&)>& search,
-                                 std::wstring& chosen) {
+FinderAnswer ShowFinder(HWND owner, HINSTANCE instance, const FinderAsk& ask) {
     WNDCLASSEXW wc{sizeof wc};
     wc.style = CS_DROPSHADOW;
     wc.lpfnWndProc = Procedure;
@@ -145,17 +154,21 @@ std::function<void()> ShowFinder(HWND owner, HINSTANCE instance, POINT top, cons
     wc.lpszClassName = kClass;
     RegisterClassExW(&wc);
     const UINT dpi = GetDpiForWindow(owner);
-    State state{search, static_cast<int>(dpi), Fonts(dpi)};
+    State state{ask, static_cast<int>(dpi), Fonts(dpi)};
     RECT parent;
     GetClientRect(owner, &parent);
     const int width = std::min(state.Scale(kWidth), static_cast<int>(parent.right) - state.Scale(24)), height = state.Scale(kTop + 12 + kRows * kRow + kFooter);
-    const HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, kClass, L"Do anything", WS_POPUP | WS_CAPTION | WS_CLIPCHILDREN, top.x - width / 2, top.y, width, height, owner, nullptr, instance, &state);
+    MONITORINFO monitor{sizeof monitor};
+    GetMonitorInfoW(MonitorFromPoint(ask.at, MONITOR_DEFAULTTONEAREST), &monitor);
+    const int left = ask.corner ? std::max<int>(monitor.rcWork.left, std::min<int>(ask.at.x, monitor.rcWork.right - width)) : ask.at.x - width / 2;
+    const int top = ask.corner ? std::max<int>(monitor.rcWork.top, std::min<int>(ask.at.y, monitor.rcWork.bottom - height)) : ask.at.y;
+    const HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, kClass, L"Do anything", WS_POPUP | WS_CAPTION | WS_CLIPCHILDREN, left, top, width, height, owner, nullptr, instance, &state);
     if (!window) return {};
     const int line = state.Scale(36);
     state.text = CreateWindowExW(0, WC_EDITW, L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, state.Scale(46), (state.Scale(kTop) - line) / 2, width - state.Scale(56), line, window,
                                  reinterpret_cast<HMENU>(static_cast<INT_PTR>(kTextId)), instance, nullptr);
     SendMessageW(state.text, WM_SETFONT, reinterpret_cast<WPARAM>(state.fonts.large.get()), 0);
-    SendMessageW(state.text, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"What do you want to do?"));
+    SendMessageW(state.text, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(ask.question));
     ThemeControl(state.text);
     Refresh(window, state);
     constexpr DWORD kCorners = 33, kSmallRound = 3; // Rounded on Windows 11, ignored before it.
@@ -176,7 +189,17 @@ std::function<void()> ShowFinder(HWND owner, HINSTANCE instance, POINT top, cons
             case VK_DOWN: Move(window, state, 1); break;
             case VK_PRIOR: Move(window, state, -std::min<int>(kRows, static_cast<int>(state.at))); break;
             case VK_NEXT: Move(window, state, std::min<int>(kRows, static_cast<int>(state.items.size()) - 1 - static_cast<int>(state.at))); break;
-            case VK_RETURN: state.chosen = state.done = !state.items.empty(); break;
+            case VK_RETURN: Choose(state); break;
+            case VK_TAB:
+                if (ask.next) {
+                    SetWindowTextW(state.text, ask.next(Typed(state)).c_str());
+                    SendMessageW(state.text, EM_SETSEL, 0x7FFF, 0x7FFF); // The caret goes behind it.
+                }
+                break;
+            case VK_BACK:
+                if (GetWindowTextLengthW(state.text) > 0) taken = false;
+                else state.done = state.erased = ask.corner;
+                break;
             case VK_ESCAPE: state.done = true; break;
             default: taken = false; break;
             }
@@ -186,13 +209,13 @@ std::function<void()> ShowFinder(HWND owner, HINSTANCE instance, POINT top, cons
         DispatchMessageW(&message);
     }
     if (!state.done) PostQuitMessage(static_cast<int>(message.wParam)); // The app is closing.
-    std::function<void()> run;
+    FinderAnswer answer{{}, {}, Typed(state), state.erased};
     if (state.chosen && state.at < state.items.size()) {
-        chosen = state.items[state.at].name;
-        run = std::move(state.items[state.at].run);
+        answer.name = state.items[state.at].name;
+        answer.run = std::move(state.items[state.at].run);
     }
     DestroyWindow(window);
-    return run;
+    return answer;
 }
 
 } // namespace mdpp::ui
