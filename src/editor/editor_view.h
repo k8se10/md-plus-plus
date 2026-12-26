@@ -21,6 +21,7 @@
 #include "folding.h"
 #include "markdown_edits.h"
 #include "markup_colors.h"
+#include "tables.h"
 #include "text_file.h"
 #include "typing.h"
 
@@ -136,6 +137,10 @@ public:
     void SetHighlight(const Coloring& coloring);
     void SetWriting(const WritingOptions& options); // Shows with the next ApplyTheme.
     void Typed(int character);    // For every SCN_CHARADDED: indentation, lists and brackets.
+    // Markdown tables, with the caret in one. Each edit is one undo step, and lines the columns up.
+    bool InTable() const;
+    bool ChangeTable(TableEdit edit);
+    bool TableKey(WPARAM key, bool shift); // Tab and Enter there: the next cell, the next row. False: it is an ordinary key.
     bool DeletePair();            // Before Backspace, between a bracket and the one that came with it.
     void MatchBrackets();         // For every SCN_UPDATEUI.
     bool CanComment() const;
@@ -301,6 +306,8 @@ private:
     void ApplyLooks(); // The styles of the shown text's language.
     void MarkFound();
     void SetMarks(int indicator, std::vector<std::pair<LRESULT, LRESULT>> wanted, LRESULT from, LRESULT to); // Between the last two.
+    struct TableLines { std::size_t first = 0; std::vector<std::string_view> lines; };
+    std::optional<TableLines> TableHere() const;
     void Leave(); // Notes where the reader is in the shown text.
     void Enter(); // Goes back there.
     void ShowCaretLine(); // Not in a compared text, where it would cover the colours of the differences.

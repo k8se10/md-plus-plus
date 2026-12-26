@@ -25,6 +25,7 @@
 - `folding`: where Markdown, MediaWiki and Textile fold; Lexilla does the programs. What is folded is kept with
   the tab, since Scintilla forgets it whenever a document is shown or even made. Packed files are hidden lines
   outside every fold, and `HideMarked` hides them again after anything that shows lines.
+- `tables`: Markdown tables by their cells. The lines of one in and out, with the columns lined up.
 - `typing`: what `Enter` adds, how a text is indented, and comments. Needs no window.
 - `markup_colors`: colours for the markup formats, and the colours people give
   their words. Needs no window. Only text near the screen is coloured.

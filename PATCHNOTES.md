@@ -7,6 +7,7 @@ macOS move to Version 3.
 
 **Added**
 - **Formulas and diagrams are drawn**, in View and on paper: `$x^2$`, `$$x^2$$` and `mermaid` blocks, as on GitHub. MathJax and Mermaid run without a network, in a sealed frame of their own. Letters such as ℝ come from the PC's fonts for now. The web renderer has them too.
+- **Tables without lining up a single `|`.** `Tab` goes from cell to cell and `Enter` from row to row, adding rows as needed. Format > Table does the rest.
 - **Colours for programming languages.** 59 of them, such as Python, C++, JavaScript, JSON, SQL and Dockerfiles, known by the file's name or its first line. The status bar says which, and Format > Language for Colours chooses another. You can describe a language of your own in a small text file (`docs/GUIDE.md`).
 - **Help while typing.** `Enter` keeps the indentation, goes on with a list and ends it on an empty item. In code it goes further in after `{` or Python's `:`, and brackets and quotes close themselves. The partner of a bracket lights up.
 - **`Ctrl+/` comments out** the selected lines, or brings them back, with the marks of the file's language.

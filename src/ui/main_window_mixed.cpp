@@ -88,6 +88,13 @@ void MainWindow::OpenEditorMenu(POINT at, bool fromKeyboard) {
     const HMENU menu = GetSubMenu(menu_, kEditMenu);
     UINT added = 0;
     if (const auto place = fromKeyboard ? std::optional(editor_->CaretOffset()) : editor_->OffsetAt(at); place && (added = AddSuggestions(menu, *place)) > 0) InsertMenuW(menu, added++, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
+    if (editor_->InTable()) {
+        const HMENU table = CreatePopupMenu();
+        for (const auto& [id, name] : {std::pair(kTableRow, L"Add a &Row Below"), {kTableColumn, L"Add a &Column to the Right"}, {kTableRowDelete, L"&Delete This Row"}, {kTableColumnDelete, L"Delete &This Column"},
+                                       {kTableLeft, L"Column to the &Left"}, {kTableCenter, L"Column in the &Middle"}, {kTableRight, L"Column to the Ri&ght"}, {kTableTidy, L"Line Up the Colu&mns"}}) AppendMenuW(table, MF_STRING, static_cast<UINT_PTR>(id), name);
+        InsertMenuW(menu, added++, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(table), L"Ta&ble");
+        InsertMenuW(menu, added++, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
+    }
     asked_.reset();
     if (const Tab& tab = Current(); Mixes(tab) && !tab.large && !editor_->ReadOnly()) {
         const std::string_view text = editor_->OpenText();

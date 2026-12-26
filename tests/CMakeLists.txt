@@ -89,6 +89,13 @@ add_executable(file_search_test file_search_test.cpp)
 target_link_libraries(file_search_test PRIVATE mdpp_platform)
 add_test(NAME file_search COMMAND file_search_test)
 
+add_executable(tables_test tables_test.cpp)
+target_link_libraries(tables_test PRIVATE mdpp_code)
+if(MSVC)
+    target_compile_options(tables_test PRIVATE /W4 /utf-8 /permissive-)
+endif()
+add_test(NAME tables COMMAND tables_test)
+
 add_executable(math_test math_test.cpp)
 target_link_libraries(math_test PRIVATE mdpp_core)
 if(MSVC)

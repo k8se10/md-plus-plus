@@ -3321,6 +3321,54 @@ def outline_and_words(exe, data, root, shots):
     check(f"closes after counting {done}", done == 0)
 
 
+def tables(exe, data, root, shots):
+    """Tables by their cells: Tab and Enter, rows and columns, without lining anything up."""
+    ROW, ROW_DELETE, COLUMN, RIGHT = 162, 163, 164, 168
+    data = root / "tables data"
+    data.mkdir()
+    (data / "settings.ini").write_text("session=0\nupdates=0\ntour=99\nedit.Markdown=keep\nspelling=0\n")
+    path = root / "table.md"
+    path.write_bytes(b"Hi\n\n|Name|Price|\n|-|-|\n|Tea|2|\n\nBye\n")
+    app = App(exe, data, [path])
+    check("opens with a table", app.loaded("table.md", len(path.read_bytes())))
+    app.command(TOGGLE_VIEW)
+    text = lambda: bytes(app.sci(2007, i) & 255 for i in range(app.sci(SCI_GETLENGTH))).decode()
+    chosen = lambda: text().encode()[app.sci(2143):app.sci(2145)].decode()
+    key = lambda code: (user32.PostMessageW(app.editor, 0x100, code, 0), app.send(app.window, 0), time.sleep(0.05))
+    app.sci(SCI_GOTOPOS, 6)
+    key(9)
+    check(f"Tab lines the columns up and goes on: {chosen()}", "| Name | Price |\n| ---- | ----- |\n| Tea  | 2     |" in text() and chosen() == "Price")
+    key(9)
+    key(9)
+    check(f"to the last cell: {chosen()}", chosen() == "2")
+    key(9)
+    app.type("Milk")
+    key(9)
+    app.type("1.50")
+    check("a new row by itself", "| Tea  | 2     |\n| Milk | 1.50" in text())
+    app.command(RIGHT)
+    check("numbers to the right", "| ---- | ----: |\n| Tea  |     2 |\n| Milk |  1.50 |" in text())
+    app.command(COLUMN)
+    app.type("New")
+    check("a new column", "| Milk |  1.50 | New" in text())
+    if shots:
+        time.sleep(0.3)
+        screenshot(app, shots / "table.png")
+    key(13)
+    check("Enter goes to a new row below", text().count("\n|") == 5)
+    app.command(ROW_DELETE)
+    check("which can go", text().count("\n|") == 4)
+    key(13)
+    key(13)
+    check("Enter in an empty last row ends the table", text().count("\n|") == 4 and "|\n\n\nBye" in text())
+    app.type("x")
+    key(9)
+    check("outside, Tab is a tab", "x  " in text() or "x\t" in text())
+    app.command(SAVE)
+    done = app.close()
+    check(f"closes after tables {done}", done == 0)
+
+
 def main():
     exe = str(pathlib.Path(sys.argv[1]).resolve())
     shots = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -3346,6 +3394,7 @@ def main():
         spelling(exe, data, root, shots)
         two_documents(exe, data, root, shots)
         outline_and_words(exe, data, root, shots)
+        tables(exe, data, root, shots)
         navigation(exe, data, root)
         printing(exe, data, root, shots)
         everything_into_mdp(exe, data, root, shots)

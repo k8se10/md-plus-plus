@@ -101,6 +101,20 @@ bool SamePath(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
 
+editor::TableEdit TableEditOf(int command) {
+    using editor::TableEdit;
+    switch (command) {
+    case kTableRow: return TableEdit::AddRow;
+    case kTableRowDelete: return TableEdit::DeleteRow;
+    case kTableColumn: return TableEdit::AddColumn;
+    case kTableColumnDelete: return TableEdit::DeleteColumn;
+    case kTableLeft: return TableEdit::AlignLeft;
+    case kTableCenter: return TableEdit::AlignCenter;
+    case kTableRight: return TableEdit::AlignRight;
+    default: return TableEdit::Tidy;
+    }
+}
+
 std::wstring FileName(const std::wstring& path) { return std::filesystem::path(path).filename().wstring(); }
 
 editor::Highlight HighlightOf(convert::Format format) {
@@ -280,6 +294,10 @@ bool MainWindow::Create(int showCommand) {
     InsertMenuW(format, 0, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(reopen), L"&Reopen with Encoding");
     InsertMenuW(format, 1, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(encode), L"&Save with Encoding");
     InsertMenuW(format, 2, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
+    const HMENU table = popup(nullptr, {{kTableRow, L"Add a &Row Below"}, {kTableColumn, L"Add a &Column to the Right"}, {kTableRowDelete, L"&Delete This Row"}, {kTableColumnDelete, L"Delete &This Column"}, {0, nullptr},
+        {kTableLeft, L"Column to the &Left"}, {kTableCenter, L"Column in the &Middle"}, {kTableRight, L"Column to the Ri&ght"}, {0, nullptr}, {kTableTidy, L"Line Up the Colu&mns"}});
+    InsertMenuW(format, 0, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(table), L"Ta&ble");
+    InsertMenuW(format, 1, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
     // The deck's commands are in the menu too, which screen readers can use.
     UINT place = 0;
     for (std::size_t i = 0; i < Layers().size(); ++i) {
@@ -839,6 +857,7 @@ int MainWindow::Run() {
         if (down && message.wParam != VK_MENU && message.wParam != VK_SHIFT) bubble_.Dismiss();
         if (message.hwnd == editor_->Window() && !tabs_.empty() && StartsChange(message) && !MayEdit()) continue;
         if (message.hwnd == editor_->Window() && message.message == WM_KEYDOWN && message.wParam == VK_BACK && GetKeyState(VK_CONTROL) >= 0 && editor_->DeletePair()) continue;
+        if (message.hwnd == editor_->Window() && message.message == WM_KEYDOWN && (message.wParam == VK_TAB || message.wParam == VK_RETURN) && GetKeyState(VK_CONTROL) >= 0 && editor_->TableKey(message.wParam, GetKeyState(VK_SHIFT) < 0)) continue;
         if ((inFindBar && IsDialogMessageW(window_, &message)) || (inSide && IsDialogMessageW(side_.Window(), &message))) continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);
@@ -1655,6 +1674,14 @@ std::vector<Findable> MainWindow::Findables() {
         {kTakeDifference, L"Take the other version here", L"compare merge copy difference replace accept", L"", Icon::Beside, false},
         {kOutline, L"Outline", L"headings contents structure sections table of contents side bar", L"Ctrl+Shift+O", Icon::Heading, false},
         {kCounts, L"Word count", L"count words letters characters paragraphs length reading time statistics", L"", Icon::Text, false},
+        {kTableRow, L"Table: add a row below", L"insert line new", L"", Icon::Table, true},
+        {kTableColumn, L"Table: add a column to the right", L"insert new", L"", Icon::Table, true},
+        {kTableRowDelete, L"Table: delete this row", L"remove line", L"", Icon::Table, true},
+        {kTableColumnDelete, L"Table: delete this column", L"remove", L"", Icon::Table, true},
+        {kTableLeft, L"Table: column to the left", L"align", L"", Icon::Table, true},
+        {kTableCenter, L"Table: column in the middle", L"align center centre", L"", Icon::Table, true},
+        {kTableRight, L"Table: column to the right", L"align numbers", L"", Icon::Table, true},
+        {kTableTidy, L"Table: line up the columns", L"tidy format align pretty clean", L"", Icon::Table, true},
         {kGoToLine, L"Go to line", L"jump number", L"Ctrl+G", Icon::Lines, true},
         {kComment, L"Comment out or back", L"toggle comment uncomment code disable line", L"Ctrl+/", Icon::Code, true},
         {kBookmark, L"Set or remove a bookmark", L"mark line remember place pin flag", L"Ctrl+F2", Icon::Bookmark, true},
@@ -2705,6 +2732,8 @@ void MainWindow::UpdateMenu(HMENU menu) {
     check(kToggleView, tab.viewing);
     enable(kPaste, writable);
     enable(kComment, writable && editor_->CanComment());
+    const bool inTable = writable && editor_->InTable();
+    for (int id = kTableRow; id <= kTableTidy; ++id) enable(id, inTable);
     enable(kLanguage, !tab.loading && !tab.large);
     enable(kRunScripts, tab.viewing);
     enable(kConvert, !tab.loading && !tab.large && CanExpand(tab));
@@ -2850,6 +2879,7 @@ void MainWindow::OnCommand(int id, int code) {
         case kZoomOut: web_->Zoom(-1); return;
         case kZoomReset: web_->Zoom(0); return;
         case kUndo: case kRedo: case kCut: case kPaste: case kReplace: case kFindNext: case kFindPrevious: case kGoToLine:
+        case kTableRow: case kTableRowDelete: case kTableColumn: case kTableColumnDelete: case kTableLeft: case kTableCenter: case kTableRight: case kTableTidy:
         case kWrap: case kWhitespace: case kComment: case kFold: case kUnfold: case kFoldAll: case kUnfoldAll:
         case kBookmark: case kNextBookmark: case kPreviousBookmark: case kClearBookmarks: case kEolCrLf: case kEolLf: case kEolCr: return;
         default: break;
@@ -2997,6 +3027,10 @@ void MainWindow::OnCommand(int id, int code) {
         break;
     case kClearBookmarks: editor_->ClearBookmarks(); break;
     case kCounts: ShowCounts(); break;
+    case kTableRow: case kTableRowDelete: case kTableColumn: case kTableColumnDelete: case kTableLeft: case kTableCenter: case kTableRight: case kTableTidy:
+        if (!editor_->InTable()) MessageBeep(MB_OK);
+        else if (MayEdit()) editor_->ChangeTable(TableEditOf(id));
+        break;
     case kSettings: OpenSettings(); break;
     case kLanguage: ChooseLanguage(); break;
     case kGoToLine: GoToLine(); break;

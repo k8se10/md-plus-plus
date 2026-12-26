@@ -28,6 +28,7 @@ main one if there is one.
 | `document_type` | Type lines, and files in other languages |
 | `text_file` | Encodings, and saving without losing anything |
 | `file_search` | Finding in files: encodings, regex, what is left out, damaged letters |
+| `tables` | Editing tables by their cells: rows, columns, wide letters, and that no words are lost |
 | `math` | Formulas in Markdown: what is one, what is money, and that nothing in them is read as Markdown |
 | `compare` | Two texts beside each other: what differs, and that equal lines are level |
 | `prose` | What the spell checker gets to see, and Windows' own checker |

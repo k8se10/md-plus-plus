@@ -1232,6 +1232,66 @@ void EditorView::Typed(int character) {
     Send(SCI_INDICATORFILLRANGE, caret, 1);
 }
 
+std::optional<EditorView::TableLines> EditorView::TableHere() const {
+    constexpr LRESULT kMostRows = 2000;
+    if (!shown_ || shown_->highlight_ != Highlight::Markdown || ReadOnly() || Send(SCI_GETSELECTIONS) != 1) return std::nullopt;
+    const LRESULT here = Send(SCI_LINEFROMPOSITION, Send(SCI_GETCURRENTPOS)), end = Send(SCI_LINEFROMPOSITION, EditableEnd());
+    if (Send(SCI_LINEFROMPOSITION, Send(SCI_GETANCHOR)) != here || Send(SCI_GETSTYLEAT, Send(SCI_POSITIONFROMLINE, here)) == SCE_MARKDOWN_CODEBK) return std::nullopt;
+    const auto line = [&](LRESULT at) {
+        const LRESULT begin = Send(SCI_POSITIONFROMLINE, at);
+        return Text().substr(static_cast<std::size_t>(begin), static_cast<std::size_t>(Send(SCI_GETLINEENDPOSITION, at) - begin));
+    };
+    const auto row = [&](LRESULT at) { return line(at).find('|') != std::string_view::npos; };
+    if (here > end || !row(here)) return std::nullopt;
+    LRESULT first = here, last = here;
+    while (first > 0 && here - first < kMostRows && row(first - 1)) --first;
+    while (last < end && last - here < kMostRows && row(last + 1)) ++last;
+    for (; first <= here && first < last; ++first) { // Words with a | can stand right above.
+        TableLines table{static_cast<std::size_t>(first), {line(first), line(first + 1)}};
+        if (!IsTable(table.lines)) continue;
+        for (LRESULT at = first + 2; at <= last; ++at) table.lines.push_back(line(at));
+        return table;
+    }
+    return std::nullopt;
+}
+
+bool EditorView::InTable() const { return TableHere().has_value(); }
+
+bool EditorView::ChangeTable(TableEdit edit) {
+    const auto table = TableHere();
+    if (!table) return false;
+    const LRESULT caret = Send(SCI_GETCURRENTPOS), line = Send(SCI_LINEFROMPOSITION, caret), begin = Send(SCI_POSITIONFROMLINE, table->first), end = Send(SCI_GETLINEENDPOSITION, table->first + table->lines.size() - 1);
+    const auto edited = EditTable(table->lines, static_cast<std::size_t>(line) - table->first, static_cast<std::size_t>(caret - Send(SCI_POSITIONFROMLINE, line)), edit);
+    if (!edited) return false;
+    const std::string text = WithLineEndings(edited->text);
+    if (text != Text().substr(static_cast<std::size_t>(begin), static_cast<std::size_t>(end - begin))) { // Going to another cell alone is no change.
+        Send(SCI_SETTARGETRANGE, begin, end);
+        Send(SCI_REPLACETARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
+    }
+    const auto place = [&](std::size_t at) { return begin + static_cast<LRESULT>(WithLineEndings(std::string_view(edited->text).substr(0, at)).size()); };
+    Send(SCI_SETSEL, place(edited->begin), place(edited->end));
+    Send(SCI_SCROLLCARET);
+    return true;
+}
+
+bool EditorView::TableKey(WPARAM key, bool shift) {
+    const auto table = TableHere();
+    if (!table) return false;
+    if (key == VK_TAB) return ChangeTable(shift ? TableEdit::PreviousCell : TableEdit::NextCell);
+    if (shift) return false;
+    const LRESULT line = Send(SCI_LINEFROMPOSITION, Send(SCI_GETCURRENTPOS)), begin = Send(SCI_POSITIONFROMLINE, line);
+    // Behind the table's own lines, Enter only makes a new line, and in an empty last row it ends the table.
+    const std::string_view words = table->lines[static_cast<std::size_t>(line) - table->first];
+    const bool last = static_cast<std::size_t>(line) + 1 == table->first + table->lines.size();
+    if (last && static_cast<std::size_t>(line) > table->first + 1 && words.find_first_not_of("| \t") == std::string_view::npos) {
+        Send(SCI_SETTARGETRANGE, begin, Send(SCI_GETLINEENDPOSITION, line));
+        Send(SCI_REPLACETARGET, 0, reinterpret_cast<LPARAM>(""));
+        Send(SCI_SETSEL, begin, begin);
+        return true;
+    }
+    return ChangeTable(TableEdit::NextRow);
+}
+
 bool EditorView::DeletePair() {
     if (!shown_ || shown_->highlight_ != Highlight::Code || ReadOnly() || HasSelection() || Send(SCI_GETSELECTIONS) != 1) return false;
     const LRESULT caret = Send(SCI_GETCURRENTPOS);
