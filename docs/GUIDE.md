@@ -3,7 +3,7 @@
 Everything the app does and how to reach it. If you'd rather be shown, use
 **Help > Show Me Around**. If you'd rather learn by doing, use [Help > Learn](#learn).
 
-[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Folders](#folders-and-finding-in-files) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Spelling](#spelling) · [Folders](#folders-and-finding-in-files) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
 
 ## Learn
 
@@ -126,6 +126,18 @@ types=number text
 ```
 
 Only `name` and `files` are needed. `like` is a language that looks alike; without it, that is C++.
+
+## Spelling
+
+A red jagged line marks a word that Windows' dictionary doesn't know. **Right-click it** for better words, or press `F7`
+to go from one to the next and pick from the same menu. There you can also add a word to your dictionary, which other
+apps use too, or ignore it until you close MD++.
+
+Code, links, tags, file names and words in capitals are left alone, and so are programs and logs. The word
+you are writing is not marked before it is finished.
+
+**Edit > Spelling** has **Check Spelling** to turn this off, and **Language of the Dictionary** to choose another one. Languages missing from that
+list come with Windows' own settings, under **Language & region**. Nothing you write leaves your PC.
 
 ## Folders and finding in files
 
@@ -316,6 +328,7 @@ goes to the AI app you chose, under that app's own terms.
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next tab, previous tab |
 | `Ctrl+F`, `Ctrl+H`, `F3`, `Shift+F3` | Find, replace, next, previous |
 | `Ctrl+Shift+F`, `F4`, `Shift+F4` | Find in files, next place, previous place |
+| `F7` | Next misspelled word |
 | `Ctrl+Shift+E` | Side bar |
 | `Ctrl+G` | Go to line |
 | `Ctrl+F2`, `F2`, `Shift+F2` | Set or remove a bookmark, next, previous |

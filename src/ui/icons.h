@@ -12,7 +12,7 @@ enum class Icon {
     MoveUp, MoveDown, Duplicate, Delete, Join, Sort, Indent, Outdent, Upper, Lower, Trim,
     New, Open, Save, SaveAs, History, Packed, Import, Export, Convert,
     Edit, View, Find, Copy, SelectAll, ZoomIn, ZoomOut, ActualSize,
-    Text, Blocks, Insert, Lines, File, Heading, Page, Document, Theme, Close, Settings, Ai, Minimize, Maximize, Restore, Bookmark, Fold, Count
+    Text, Blocks, Insert, Lines, File, Heading, Page, Document, Theme, Close, Settings, Ai, Minimize, Maximize, Restore, Bookmark, Fold, Spelling, Count
 };
 
 // Shapes on a 24 by 24 grid, separated by '|'. The first letter of each says how

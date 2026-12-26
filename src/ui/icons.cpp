@@ -80,6 +80,7 @@ constexpr std::string_view kShapes[] = {
     "sR4.5 8.5 11 11 2.5|sM9 5H16.5C18.2 5 19.5 6.3 19.5 8V15.5", // Restore
     "fM6 3.5H18V20.5L12 15.5L6 20.5Z|sM6 3.5H18V20.5L12 15.5L6 20.5Z", // Bookmark
     "sM10.5 5H20.5M10.5 19H20.5|wM10.5 12H16|dM2.8 9.5H8.8L5.8 14.5Z", // Fold
+    "wM3 13L6.5 4L10 13M4.2 10H8.8M13.5 13V4H15.5C18.8 4 18.8 8.2 15.5 8.2H13.5H16C19.6 8.2 19.6 13 16 13Z|sM3 19L5.5 17L8 19L10.5 17L13 19L15.5 17L18 19L20.5 17", // Spelling
 };
 static_assert(sizeof kShapes / sizeof kShapes[0] == static_cast<std::size_t>(Icon::Count));
 

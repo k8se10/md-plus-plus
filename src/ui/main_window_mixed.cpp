@@ -87,6 +87,7 @@ void MainWindow::OpenEditorMenu(POINT at, bool fromKeyboard) {
     constexpr int kEditMenu = 1;
     const HMENU menu = GetSubMenu(menu_, kEditMenu);
     UINT added = 0;
+    if (const auto place = fromKeyboard ? std::optional(editor_.CaretOffset()) : editor_.OffsetAt(at); place && (added = AddSuggestions(menu, *place)) > 0) InsertMenuW(menu, added++, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
     asked_.reset();
     if (const Tab& tab = Current(); Mixes(tab) && !tab.large && !editor_.ReadOnly()) {
         const std::string_view text = editor_.OpenText();

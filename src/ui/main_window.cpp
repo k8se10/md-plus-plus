@@ -77,7 +77,7 @@ constexpr ACCEL kKeys[] = {
     {FCONTROL | FVIRTKEY, VK_OEM_2, kComment}, // The / key too.
     {FCONTROL | FVIRTKEY, VK_OEM_COMMA, kSettings},
     {FCONTROL | FSHIFT | FVIRTKEY, 'F', kFindInFiles}, {FVIRTKEY, VK_F4, kNextPlace}, {FSHIFT | FVIRTKEY, VK_F4, kPreviousPlace},
-    {FCONTROL | FSHIFT | FVIRTKEY, 'E', kSideBar},
+    {FCONTROL | FSHIFT | FVIRTKEY, 'E', kSideBar}, {FVIRTKEY, VK_F7, kNextMisspelled},
     {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_4, kFold}, {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_6, kUnfold}, // [ and ]
     {FCONTROL | FVIRTKEY, VK_F2, kBookmark}, {FVIRTKEY, VK_F2, kNextBookmark}, {FSHIFT | FVIRTKEY, VK_F2, kPreviousBookmark},
 };
@@ -252,6 +252,8 @@ bool MainWindow::Create(int showCommand) {
         {kFindInFiles, L"Find in F&iles...\tCtrl+Shift+F"}, {kNextPlace, L"Next Place Foun&d\tF4"}, {kPreviousPlace, L"Previous Place Found\tShift+F4"},
         {kGoToLine, L"&Go to Line...\tCtrl+G"}, {0, nullptr}, {kComment, L"Comment &Out or Back\tCtrl+/"}, {0, nullptr}, {kSettings, L"&Settings for Writing...\tCtrl+,"}});
     const HMENU bookmarks = popup(nullptr, {{kBookmark, L"&Set or Remove a Bookmark\tCtrl+F2"}, {kNextBookmark, L"&Next Bookmark\tF2"}, {kPreviousBookmark, L"&Previous Bookmark\tShift+F2"}, {kClearBookmarks, L"&Remove All Bookmarks"}});
+    const HMENU spelling = popup(nullptr, {{kSpelling, L"&Check Spelling"}, {kNextMisspelled, L"&Next Misspelled Word\tF7"}, {kSpellLanguage, L"&Language of the Dictionary..."}});
+    InsertMenuW(editMenu, GetMenuItemCount(editMenu) - 4, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(spelling), L"Spe&lling");
     InsertMenuW(editMenu, GetMenuItemCount(editMenu) - 4, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(bookmarks), L"Book&marks"); // Below Go to Line.
     popup(L"&View", {{kFindAnything, L"&Do Anything...\tAlt+/"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kSideBar, L"Side &Bar\tCtrl+Shift+E"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
         {kZoomOut, L"Zoom &Out\tCtrl+-"}, {kZoomReset, L"R&eset Zoom\tCtrl+0"}, {0, nullptr}, {kNextTab, L"&Next Tab\tCtrl+Tab"},
@@ -633,7 +635,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
             ShowFoundCount();
         } else if (w == kMixedTimer) {
             KillTimer(window_, kMixedTimer);
-            if (!tabs_.empty()) editor_.UpdateFolds(), ShowMixed();
+            if (!tabs_.empty()) editor_.UpdateFolds(), ShowMixed(), CheckSpelling();
         } else if (w == kHistoryTimer) {
             RecordChanges();
             UpdateType();
@@ -702,6 +704,9 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
     case kMixedMessage:
         MixedFound(static_cast<unsigned>(w), std::unique_ptr<std::vector<convert::MixedPart>>(reinterpret_cast<std::vector<convert::MixedPart>*>(l)));
         return 0;
+    case kSpelledMessage:
+        Spelled(static_cast<unsigned>(w), std::unique_ptr<editor::SpellChecker::Places>(reinterpret_cast<editor::SpellChecker::Places*>(l)));
+        return 0;
     case kPageMadeMessage: {
         const std::unique_ptr<std::string> page(reinterpret_cast<std::string*>(l));
         if (w != viewJob_ || !viewPending_) return 0; // Something else is shown by now.
@@ -749,6 +754,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
     case WM_DESTROY: {
         pipe_.Stop();
         watcher_.Stop();
+        speller_.Stop();
         web_.Close();
         side_.Close();
         loaders_.clear();
@@ -756,6 +762,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         while (PeekMessageW(&pending, window_, kLoadedMessage, kLoadedMessage, PM_REMOVE)) delete reinterpret_cast<Loaded*>(pending.lParam);
         while (PeekMessageW(&pending, window_, kPageMadeMessage, kPageMadeMessage, PM_REMOVE)) delete reinterpret_cast<std::string*>(pending.lParam);
         while (PeekMessageW(&pending, window_, kMixedMessage, kMixedMessage, PM_REMOVE)) delete reinterpret_cast<std::vector<convert::MixedPart>*>(pending.lParam);
+        while (PeekMessageW(&pending, window_, kSpelledMessage, kSpelledMessage, PM_REMOVE)) delete reinterpret_cast<editor::SpellChecker::Places*>(pending.lParam);
         for (auto& tab : tabs_) editor_.Forget(tab->buffer);
         tabs_.clear();
         PostQuitMessage(0);
@@ -1598,6 +1605,9 @@ std::vector<Findable> MainWindow::Findables() {
         {kFindInFiles, L"Find in files", L"search folder all everywhere project grep", L"Ctrl+Shift+F", Icon::Find, false},
         {kNextPlace, L"Next place found", L"search result files forward", L"F4", Icon::Find, false},
         {kPreviousPlace, L"Previous place found", L"search result files back", L"Shift+F4", Icon::Find, false},
+        {kNextMisspelled, L"Next misspelled word", L"spelling mistake typo correct check spell", L"F7", Icon::Spelling, true},
+        {kSpelling, L"Check spelling", L"spell mistake typo red line on off dictionary", L"", Icon::Spelling, false},
+        {kSpellLanguage, L"Language of the dictionary", L"spelling spell check english german french dictionary", L"", Icon::Spelling, false},
         {kGoToLine, L"Go to line", L"jump number", L"Ctrl+G", Icon::Lines, true},
         {kComment, L"Comment out or back", L"toggle comment uncomment code disable line", L"Ctrl+/", Icon::Code, true},
         {kBookmark, L"Set or remove a bookmark", L"mark line remember place pin flag", L"Ctrl+F2", Icon::Bookmark, true},
@@ -2432,6 +2442,7 @@ void MainWindow::ShowActiveView() {
         if (LessonHere()) ShowLessonPage();
         else web_.Hide();
         ShowMixed();
+        CheckSpelling();
         return;
     }
     if (findVisible_) ShowFindBar(false);
@@ -2652,6 +2663,8 @@ void MainWindow::UpdateMenu(HMENU menu) {
     enable(kExport, !tab.loading && !tab.large);
     check(kGuide, settings_.guide);
     check(kSideBar, settings_.side);
+    check(kSpelling, settings_.spelling);
+    enable(kNextMisspelled, Spells(tab));
     check(kSession, settings_.session);
     check(kQuickSlash, settings_.slash);
     enable(kQuick, writable && !PlaceForQuick().plain);
@@ -2748,6 +2761,10 @@ void MainWindow::OnCommand(int id, int code) {
     }
     if (id >= kAiConnect && id <= kAiUndoOne) {
         AiCommand(id);
+        return;
+    }
+    if ((id >= kSpelling && id <= kSpellLanguage) || (id >= kSuggestion && id <= kSpellIgnore)) {
+        SpellingCommand(id);
         return;
     }
     if (id >= kOpenFolder && id <= kPreviousPlace) {
@@ -2983,6 +3000,7 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         editor_.KeepCaretVisible();
         editor_.ShowTints();
         editor_.MatchBrackets();
+        editor_.ShowMisspelledAgain();
         if (findVisible_) ShowFoundCount();
         if (Current().aiMarksStale) {
             const bool any = !Current().aiChanges.All().empty();
@@ -3006,6 +3024,7 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         if (reinterpret_cast<const SCNotification&>(header).modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) {
             MixedOutdated();
             FoundOutdated();
+            ++spellJob_;
             SetTimer(window_, kMixedTimer, kMixedDelayMs, nullptr);
             LessonChanged();
         }

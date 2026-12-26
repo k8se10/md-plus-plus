@@ -3059,6 +3059,83 @@ def side_bar(exe, data, root, shots):
     check(f"closes without it {done}", done == 0)
 
 
+def spelling(exe, data, root, shots):
+    """Red lines below misspelled words, but not in code, and better words in a menu. Never adds to the user's dictionary."""
+    SPELLING, NEXT_WRONG = 147, 148
+    data = root / "spelling data"
+    data.mkdir()
+    (data / "settings.ini").write_text("session=0\nupdates=0\ntour=99\nedit.Markdown=keep\nspellinglanguage=en-US\n")
+    text = lambda: bytes(app.sci(2007, i) & 255 for i in range(app.sci(SCI_GETLENGTH))).decode()
+
+    def wrong():
+        words, at, end = [], 0, app.sci(SCI_GETLENGTH)
+        while at < end:
+            stop = app.sci(2509, 14, at)
+            if stop <= at:
+                break
+            if app.sci(2507, 14, at):
+                words.append((at, text()[at:stop]))
+            at = stop
+        return words
+
+    def finds(name, expected):
+        wait(lambda: wrong() == expected, 15 if name == "the first look" else 5)
+        check(f"{name}: {wrong()}", wrong() == expected)
+
+    def menu(*keys):
+        user32.PostMessageW(app.window, WM_COMMAND, NEXT_WRONG, 0)
+        shown = wait(lambda: app.find("#32768"))
+        check("a menu with better words", shown)
+        if shots and not (shots / "spelling.png").exists():
+            time.sleep(0.3)
+            screenshot(app, shots / "spelling.png")
+            screenshot(app, shots / "spelling-menu.png", shown)
+        for each in keys:
+            user32.PostMessageW(shown, 0x100, each, 0)
+        check("the menu closes", wait(lambda: not app.find("#32768")))
+        app.send(app.window, 0)
+
+    path = root / "spell.md"
+    path.write_bytes(b"A wrrong word, `wrrong` code and http://wrrong.example.\n")
+    app = App(exe, data, [path])
+    check("opens to spell", app.loaded("spell.md", len(path.read_bytes())))
+    app.command(TOGGLE_VIEW)
+    finds("the first look", [(2, "wrrong")])
+    app.sci(SCI_DOCUMENTEND)
+    app.type("Rihgt")
+    time.sleep(0.8)
+    finds("not the word that is being written", [(2, "wrrong")])
+    app.type(" ")
+    finds("but once it is", [(2, "wrrong"), (56, "Rihgt")])
+    app.sci(SCI_GOTOPOS, 0)
+    menu(0x28, 13)  # Down, Enter: the first one.
+    check(f"it is put right: {text()}", text().startswith("A wrong word"))
+    finds("only one is left", [(55, "Rihgt")])
+    menu(0x26, 0x26, 13)  # Up, Up, Enter: the last but one.
+    finds("ignored", [])
+    app.command(UNDO)
+    app.command(UNDO)
+    app.command(SAVE)
+    app.command(SPELLING)
+    app.type("wrrong ")
+    time.sleep(0.6)
+    finds("switched off", [])
+    app.command(SPELLING)
+    finds("and on again", [(2, "wrrong"), (app.sci(SCI_GETCURRENTPOS) - 7, "wrrong")])  # The first came back with Undo.
+    app.command(SAVE)
+    done = app.close()
+    check(f"closes after spelling {done}", done == 0)
+
+    for name, expected in (("spell.txt", [(0, "wrrong")]), ("spell.log", []), ("spell.py", []), ("spell.html", [(3, "wrrong")])):
+        content = "<p>wrrong</p>" if name.endswith("html") else "wrrong = 1"
+        (root / name).write_bytes(content.encode())
+        app = App(exe, data, [root / name])
+        check(f"{name} opens", app.loaded(name, len(content)))
+        time.sleep(0.5)
+        finds(name, expected)
+        app.close()
+
+
 def main():
     exe = str(pathlib.Path(sys.argv[1]).resolve())
     shots = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -3081,6 +3158,7 @@ def main():
         code(exe, data, root, shots)
         folding(exe, data, root, shots)
         side_bar(exe, data, root, shots)
+        spelling(exe, data, root, shots)
         navigation(exe, data, root)
         printing(exe, data, root, shots)
         everything_into_mdp(exe, data, root, shots)

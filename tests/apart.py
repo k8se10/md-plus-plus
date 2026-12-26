@@ -89,7 +89,8 @@ def run(command):
             kernel32.SetHandleInformation(handle, 1, 1)
         setattr(start, field, handle)
     made = Process()
-    line = ctypes.create_unicode_buffer(subprocess.list2cmdline(command))
+    program = os.path.abspath(command[0]) if os.path.exists(command[0]) else command[0]
+    line = ctypes.create_unicode_buffer(subprocess.list2cmdline([program, *command[1:]]))
     need(kernel32.CreateProcessW(None, line, None, None, True, CREATE_SUSPENDED | CREATE_NO_WINDOW, None, None, ctypes.byref(start), ctypes.byref(made)))
     if not kernel32.AssignProcessToJobObject(job, made.process):
         error = ctypes.get_last_error()

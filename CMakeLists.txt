@@ -115,6 +115,8 @@ add_library(mdpp_platform STATIC
     src/editor/file_watcher.cpp
     src/editor/markdown_edits.cpp
     src/editor/markup_colors.cpp
+    src/editor/prose.cpp
+    src/editor/spell_checker.cpp
     src/editor/text_file.cpp
     src/history/diff.cpp
     src/history/log.cpp
@@ -122,6 +124,7 @@ add_library(mdpp_platform STATIC
     src/mcp/json.cpp
     src/mcp/pipe.cpp
     src/mcp/protocol.cpp
+    src/platform/spelling.cpp
     src/platform/win32.cpp
     src/setup/edit_menu.cpp
     src/setup/file_types.cpp
@@ -180,6 +183,7 @@ add_executable(mdpp WIN32
     src/ui/main_window_ai.cpp
     src/ui/main_window_code.cpp
     src/ui/main_window_side.cpp
+    src/ui/main_window_spelling.cpp
     src/ui/side_bar.cpp
     src/ui/main_window_learn.cpp
     src/ui/print_window.cpp

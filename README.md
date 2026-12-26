@@ -313,7 +313,7 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 | Updates | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> Every step but a real download, which needs a Version 2 to exist |
 | High-DPI, several screens and dragging files in | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Screen readers, high contrast | <img src="https://img.shields.io/badge/Not_tested-ff8fb8?style=flat-square" alt="Not tested"> |
-| Colours for 59 programming languages, help while typing, folding, bookmarks, a side bar with a folder's files, finding in all of them | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> Comes with Version 2 |
+| Colours for 59 programming languages, help while typing, spell check, folding, bookmarks, a side bar with a folder's files, finding in all of them | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> Comes with Version 2 |
 | Maths, Mermaid diagrams, live data in drawings | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> |
 | Linux, Android, macOS | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> Planned for Version 3 |
 

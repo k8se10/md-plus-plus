@@ -22,7 +22,7 @@ constexpr std::size_t kMostFolded = 4 * 1024 * 1024; // Of text, to look for hea
 constexpr int kTextGap = 14;
 constexpr int kHiddenMarker = 1; // On the first hidden line, so it moves with the text.
 constexpr LRESULT kBadPattern = -2;
-constexpr int kTextTint = INDICATOR_CONTAINER, kBackTint = INDICATOR_CONTAINER + 1, kAiText = INDICATOR_CONTAINER + 2, kQuestion = INDICATOR_CONTAINER + 3, kFound = INDICATOR_CONTAINER + 4, kOwnBracket = INDICATOR_CONTAINER + 5;
+constexpr int kTextTint = INDICATOR_CONTAINER, kBackTint = INDICATOR_CONTAINER + 1, kAiText = INDICATOR_CONTAINER + 2, kQuestion = INDICATOR_CONTAINER + 3, kFound = INDICATOR_CONTAINER + 4, kOwnBracket = INDICATOR_CONTAINER + 5, kMisspelled = INDICATOR_CONTAINER + 6;
 constexpr wchar_t kFont[] = L"Cascadia Mono"; // Comes with Windows 11.
 constexpr wchar_t kFallbackFont[] = L"Consolas";
 constexpr LRESULT kMostSelected = 1024 * 1024; // Of selected text, to count the characters of on every key.
@@ -156,6 +156,7 @@ void EditorView::Enter() {
     ApplyIndent();
     ApplyLooks();
     foundAt_.reset();
+    unwritten_.reset();
     Send(SCI_SETSCROLLWIDTH, 1);
     ShowFoldMargin();
     for (const LRESULT line : buffer.folded_) Send(SCI_FOLDLINE, line, SC_FOLDACTION_CONTRACT);
@@ -329,6 +330,54 @@ void EditorView::ShowQuestions(const std::vector<Question>& questions) {
 
 int EditorView::QuestionAt(std::size_t offset) const { return static_cast<int>(Send(SCI_INDICATORVALUEAT, kQuestion, static_cast<LPARAM>(offset))); }
 
+void EditorView::ShowMisspelled(std::vector<std::pair<std::size_t, std::size_t>> words) {
+    const LRESULT caret = HasSelection() ? -1 : Send(SCI_GETCURRENTPOS), end = Send(SCI_GETLENGTH);
+    std::vector<std::pair<LRESULT, LRESULT>> marks;
+    unwritten_.reset();
+    for (const auto& [from, to] : words) {
+        const auto begin = static_cast<LRESULT>(from), stop = static_cast<LRESULT>(to);
+        if (stop > end) break;
+        if (caret > begin && caret <= stop) unwritten_.emplace(from, to);
+        else marks.emplace_back(begin, stop);
+    }
+    SetMarks(kMisspelled, std::move(marks), 0, end);
+}
+
+void EditorView::ShowMisspelledAgain() {
+    if (!unwritten_) return;
+    const auto [begin, end] = *unwritten_;
+    if (const std::size_t caret = CaretOffset(); caret > begin && caret <= end) return;
+    unwritten_.reset();
+    Send(SCI_SETINDICATORCURRENT, kMisspelled);
+    Send(SCI_SETINDICATORVALUE, 1);
+    Send(SCI_INDICATORFILLRANGE, begin, static_cast<LPARAM>(end - begin));
+}
+
+std::optional<std::pair<std::size_t, std::size_t>> EditorView::MisspelledAt(std::size_t offset) const {
+    if (!Send(SCI_INDICATORVALUEAT, kMisspelled, static_cast<LPARAM>(offset))) return std::nullopt;
+    return std::pair(static_cast<std::size_t>(Send(SCI_INDICATORSTART, kMisspelled, static_cast<LPARAM>(offset))), static_cast<std::size_t>(Send(SCI_INDICATOREND, kMisspelled, static_cast<LPARAM>(offset))));
+}
+
+std::optional<std::pair<std::size_t, std::size_t>> EditorView::NextMisspelled() const {
+    const auto length = static_cast<std::size_t>(Send(SCI_GETLENGTH)), from = static_cast<std::size_t>(Send(SCI_GETSELECTIONEND));
+    const auto first = [&](std::size_t at, std::size_t stop) -> std::optional<std::pair<std::size_t, std::size_t>> {
+        while (at < stop) {
+            if (const auto word = MisspelledAt(at)) return word;
+            const auto next = static_cast<std::size_t>(Send(SCI_INDICATOREND, kMisspelled, static_cast<LPARAM>(at)));
+            if (next <= at) break;
+            at = next;
+        }
+        return std::nullopt;
+    };
+    const auto after = first(from, length);
+    return after ? after : first(0, from);
+}
+
+std::pair<std::size_t, std::size_t> EditorView::OnScreen() const {
+    const LRESULT top = Send(SCI_GETFIRSTVISIBLELINE), bottom = top + Send(SCI_LINESONSCREEN) + 1;
+    return {static_cast<std::size_t>(Send(SCI_POSITIONFROMLINE, Send(SCI_DOCLINEFROMVISIBLE, top))), static_cast<std::size_t>(Send(SCI_GETLINEENDPOSITION, Send(SCI_DOCLINEFROMVISIBLE, bottom)))};
+}
+
 std::optional<std::size_t> EditorView::OffsetAt(POINT screen) const {
     ScreenToClient(window_, &screen);
     const LRESULT at = Send(SCI_CHARPOSITIONFROMPOINTCLOSE, screen.x, screen.y);
@@ -359,6 +408,10 @@ void EditorView::ShowAiText(const std::vector<std::pair<std::size_t, std::size_t
 void EditorView::ScrollTo(std::size_t begin, std::size_t end) { Send(SCI_SCROLLRANGE, begin, static_cast<LPARAM>(end)); }
 
 void EditorView::MoveCaret(std::size_t to) { Send(SCI_GOTOPOS, to); }
+void EditorView::Select(std::size_t begin, std::size_t end) {
+    Send(SCI_ENSUREVISIBLEENFORCEPOLICY, Send(SCI_LINEFROMPOSITION, begin));
+    Send(SCI_SETSEL, begin, static_cast<LPARAM>(end));
+}
 
 std::size_t EditorView::CaretOffset() const { return static_cast<std::size_t>(Send(SCI_GETCURRENTPOS)); }
 
@@ -949,7 +1002,9 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
     constexpr int kLineWidth = 125; // In hundredths of a pixel.
     Send(SCI_INDICSETSTYLE, kQuestion, INDIC_SQUIGGLE);
     Send(SCI_INDICSETFORE, kQuestion, static_cast<LPARAM>(palette.question));
-    Send(SCI_INDICSETSTROKEWIDTH, kQuestion, MulDiv(kLineWidth, static_cast<int>(dpi), 96));
+    Send(SCI_INDICSETSTYLE, kMisspelled, INDIC_SQUIGGLE);
+    Send(SCI_INDICSETFORE, kMisspelled, static_cast<LPARAM>(palette.looks[static_cast<int>(Look::Error)]));
+    for (const int indicator : {kQuestion, kMisspelled}) Send(SCI_INDICSETSTROKEWIDTH, indicator, MulDiv(kLineWidth, static_cast<int>(dpi), 96));
     Send(SCI_SETFOLDMARGINCOLOUR, TRUE, palette.page);
     Send(SCI_SETFOLDMARGINHICOLOUR, TRUE, palette.page);
     for (const int id : {SC_MARKNUM_FOLDER, SC_MARKNUM_FOLDEREND, SC_MARKNUM_FOLDEROPEN, SC_MARKNUM_FOLDEROPENMID}) {
@@ -1257,8 +1312,7 @@ void EditorView::MarkFound() {
     const LRESULT top = Send(SCI_POSITIONFROMLINE, Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE)));
     const LRESULT lastLine = Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE) + Send(SCI_LINESONSCREEN) + 1);
     const LRESULT bottom = std::min({Send(SCI_GETLINEENDPOSITION, lastLine), EditableEnd(), top + 256 * 1024});
-    // Only what differs is painted, or painting would cause the next painting.
-    std::vector<std::pair<LRESULT, LRESULT>> found, marked;
+    std::vector<std::pair<LRESULT, LRESULT>> found;
     if (!foundText_.empty()) {
         for (LRESULT from = top; from < bottom && found.size() < kMostMarked;) {
             const LRESULT at = SearchIn(from, bottom, foundText_, foundOptions_);
@@ -1268,21 +1322,25 @@ void EditorView::MarkFound() {
             from = end > at ? end : Send(SCI_POSITIONAFTER, at);
         }
     }
-    for (LRESULT at = top; at < bottom;) {
-        const LRESULT end = std::min(Send(SCI_INDICATOREND, kFound, at), bottom);
+    SetMarks(kFound, std::move(found), top, bottom);
+}
+
+void EditorView::SetMarks(int indicator, std::vector<std::pair<LRESULT, LRESULT>> wanted, LRESULT from, LRESULT to) {
+    std::vector<std::pair<LRESULT, LRESULT>> marked, joined;
+    for (LRESULT at = from; at < to;) {
+        const LRESULT end = std::min(Send(SCI_INDICATOREND, indicator, at), to);
         if (end <= at) break; // Nothing marked from here on.
-        if (Send(SCI_INDICATORVALUEAT, kFound, at)) marked.emplace_back(at, end);
+        if (Send(SCI_INDICATORVALUEAT, indicator, at)) marked.emplace_back(at, end);
         at = end;
     }
-    std::vector<std::pair<LRESULT, LRESULT>> joined; // Neighbours are one mark for Scintilla.
-    for (const auto& each : found) {
+    for (const auto& each : wanted) { // Neighbours are one mark for Scintilla.
         if (!joined.empty() && joined.back().second == each.first) joined.back().second = each.second;
         else joined.push_back(each);
     }
-    if (joined == marked) return;
-    Send(SCI_SETINDICATORCURRENT, kFound);
+    if (joined == marked) return; // Only what differs is painted, or painting would cause the next painting.
+    Send(SCI_SETINDICATORCURRENT, indicator);
     Send(SCI_SETINDICATORVALUE, 1);
-    if (bottom > top) Send(SCI_INDICATORCLEARRANGE, top, bottom - top);
+    if (to > from) Send(SCI_INDICATORCLEARRANGE, from, to - from);
     for (const auto& [begin, end] : joined) Send(SCI_INDICATORFILLRANGE, begin, end - begin);
 }
 

@@ -28,6 +28,7 @@ main one if there is one.
 | `document_type` | Type lines, and files in other languages |
 | `text_file` | Encodings, and saving without losing anything |
 | `file_search` | Finding in files: encodings, regex, what is left out, damaged letters |
+| `prose` | What the spell checker gets to see, and Windows' own checker |
 | `history` | The log, with one bad bit in 400 places, newer logs, renamed documents, and comparing versions |
 | `markdown_edits`, `markup_colors` | Formatting commands, and colours while editing |
 | `typing` | What `Enter` adds, indentation, comments, folding, and that every programming language gets its colours |

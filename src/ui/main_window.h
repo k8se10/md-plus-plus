@@ -15,6 +15,8 @@
 #include "../editor/change_set.h"
 #include "../editor/editor_view.h"
 #include "../editor/file_watcher.h"
+#include "../editor/prose.h"
+#include "../editor/spell_checker.h"
 #include "../convert/formats.h"
 #include "../convert/markdown_variants.h"
 #include "../markup/mixed.h"
@@ -26,6 +28,7 @@
 #include "../mcp/pipe.h"
 #include "../mcp/protocol.h"
 #include "../mdp/data_block.h"
+#include "../platform/spelling.h"
 #include "../platform/win32.h"
 #include "command_deck.h"
 #include "key_bubble.h"
@@ -230,6 +233,15 @@ private:
     void ShowFound();
     void ShowFoundCount(const wchar_t* note = nullptr);
     void FoundOutdated();
+    // Spelling, in main_window_spelling.cpp.
+    static constexpr UINT kSpelledMessage = WM_APP + 13;
+    bool Spells(const Tab& tab) const; // It is prose, and shown as text.
+    void CheckSpelling();              // A moment after a change, and for another tab.
+    void Spelled(unsigned job, std::unique_ptr<editor::SpellChecker::Places> places);
+    UINT AddSuggestions(HMENU menu, std::size_t offset); // At its top. Returns how many entries.
+    void NextMisspelled();
+    void ChooseSpelling();
+    void SpellingCommand(int id);
     // The side bar, in main_window_side.cpp.
     SideBar::Events SideEvents();
     int SideWidth(int clientWidth) const; // 0 while it is away.
@@ -403,6 +415,16 @@ private:
     bool sessionReady_ = false;
     std::wstring savedSession_;
     editor::FileWatcher watcher_;
+    editor::SpellChecker speller_;
+    bool spellsStarted_ = false;
+    unsigned spellJob_ = 0; // Counts texts, as mixedJob_ does.
+    std::optional<platform::Speller> suggester_; // For this thread.
+    struct Misspelled {
+        std::size_t at = 0;
+        std::string word;
+        std::vector<std::wstring> better;
+    };
+    std::optional<Misspelled> misspelled_; // What a menu was opened on.
     editor::EditorView editor_;
     WebView web_;
     unsigned mixedJob_ = 0; // Counts texts, so that what was found in an older one is dropped.

@@ -89,6 +89,10 @@ add_executable(file_search_test file_search_test.cpp)
 target_link_libraries(file_search_test PRIVATE mdpp_platform)
 add_test(NAME file_search COMMAND file_search_test)
 
+add_executable(prose_test prose_test.cpp)
+target_link_libraries(prose_test PRIVATE mdpp_platform)
+add_test(NAME prose COMMAND prose_test)
+
 add_executable(history_test history_test.cpp)
 target_link_libraries(history_test PRIVATE mdpp_platform)
 add_test(NAME history COMMAND history_test)

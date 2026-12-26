@@ -19,6 +19,8 @@
   what each of its styles looks like. A new one belongs in its table. `AddLanguage` reads the user's own.
 - `file_search`: words in all text files of a folder. Plain searches agree with Scintilla's about case and whole
   words. Needs no window.
+- `prose` and `spell_checker`: what in a document is meant to be read, and Windows' spell checker on a thread of its
+  own. It gets the whole text with spaces for all that is not prose, and remembers each line, so only new ones are checked.
 - `folding`: where Markdown, MediaWiki and Textile fold; Lexilla does the programs. What is folded is kept with
   the tab, since Scintilla forgets it whenever a document is shown or even made. Packed files are hidden lines
   outside every fold, and `HideMarked` hides them again after anything that shows lines.

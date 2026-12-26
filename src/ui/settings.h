@@ -34,6 +34,8 @@ public:
     int skippedVersion = 0;    // The user does not want this one.
     std::wstring versionStatus; // Of this version when last checked, "1 LTS" for example.
     editor::WritingOptions writing; // Font, tabs and typing help.
+    bool spelling = true;
+    std::wstring spellingLanguage; // "en-GB". Empty: the user's own.
     std::wstring folder;       // In the side bar.
     bool side = false;         // The side bar is there,
     int sideWidth = 280;       // this wide at 96 DPI.

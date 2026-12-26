@@ -182,11 +182,18 @@ public:
     };
     void ShowQuestions(const std::vector<Question>& questions);
     int QuestionAt(std::size_t offset) const; // 0 if there is none.
+    // Red jagged lines below misspelled words, except the one that is being written.
+    void ShowMisspelled(std::vector<std::pair<std::size_t, std::size_t>> words);
+    void ShowMisspelledAgain(); // For every SCN_UPDATEUI: the caret may have left that word.
+    std::optional<std::pair<std::size_t, std::size_t>> MisspelledAt(std::size_t offset) const;
+    std::optional<std::pair<std::size_t, std::size_t>> NextMisspelled() const; // After the selection, going round.
+    std::pair<std::size_t, std::size_t> OnScreen() const; // From and to.
     std::optional<std::size_t> OffsetAt(POINT screen) const; // The character there.
     std::string_view OpenText() const; // Without the hidden part. Valid until the next change.
     std::pair<std::size_t, std::size_t> Selection() const;
     void ScrollTo(std::size_t begin, std::size_t end); // Leaves the caret alone.
     void MoveCaret(std::size_t to);
+    void Select(std::size_t begin, std::size_t end);
     std::size_t CaretOffset() const;
     std::string_view LineAtCaret() const; // Only the start of a very long one.
     void EditLines(LineEdit edit); // Upper and Lower change only the selection, if there is one.
@@ -285,6 +292,7 @@ private:
     void ApplyIndent();
     void ApplyLooks(); // The styles of the shown text's language.
     void MarkFound();
+    void SetMarks(int indicator, std::vector<std::pair<LRESULT, LRESULT>> wanted, LRESULT from, LRESULT to); // Between the last two.
     void Leave(); // Notes where the reader is in the shown text.
     void Enter(); // Goes back there.
     std::vector<LRESULT> Folded() const;
@@ -294,6 +302,7 @@ private:
     Palette palette_{};
     UINT dpi_ = 96;
     const Language* looksOf_ = nullptr; // Whose styles are set now.
+    std::optional<std::pair<std::size_t, std::size_t>> unwritten_; // Misspelled so far, but the caret is still in it.
     std::string foundText_;
     SearchOptions foundOptions_;
     struct Places { std::vector<LRESULT> begins; bool more = false, badPattern = false; };

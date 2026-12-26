@@ -8,6 +8,7 @@ enum Command : int {
     kUndo = 120, kRedo, kCut, kCopy, kPaste, kSelectAll, kFind, kReplace, kFindNext, kFindPrevious, kGoToLine, kComment, kSettings, kLanguage,
     kFold, kUnfold, kFoldAll, kUnfoldAll, kBookmark, kNextBookmark, kPreviousBookmark, kClearBookmarks,
     kOpenFolder, kSideBar, kFindInFiles, kNextPlace, kPreviousPlace,
+    kSpelling, kNextMisspelled, kSpellLanguage,
     kWrap = 150, kWhitespace, kZoomIn, kZoomOut, kZoomReset, kNextTab, kPreviousTab, kToggleView, kGuide,
     kReopenUtf8 = 170, kReopenUtf16Le, kReopenUtf16Be, kReopenAnsi,
     kEncodeUtf8 = 180, kEncodeUtf8Bom, kEncodeUtf16Le, kEncodeUtf16Be, kEncodeAnsi,
@@ -17,6 +18,7 @@ enum Command : int {
     kNewFormat = 240,  // Plus the convert::Format.
     kAiConnect = 260, kAiHelp, kAiAllow, kAiStop, kAiPause, kAiNext, kAiKeepAll, kAiUndoAll, kAiKeepOne, kAiUndoOne, kAiText,
     kReadAs = 280, // Plus the convert::Markup.
+    kSuggestion = 290, kSpellAdd = 295, kSpellIgnore,
     kHistory = 200, kKeepHistory, kClearHistory, kDocumentType, kAbout, kCheckUpdates, kAutoUpdate, kTour, kVariant, kWebPictures,
     kFindText = 300, kReplaceText, kFindNextButton, kFindPreviousButton, kReplaceButton, kReplaceAllButton, kMatchCase, kWholeWord,
     kRegex, kFindStatus, kFindClose,
