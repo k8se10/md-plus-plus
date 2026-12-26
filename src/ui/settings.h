@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "../editor/editor_view.h"
+
 namespace mdpp::ui {
 
 class Settings {
@@ -31,6 +33,7 @@ public:
     std::map<std::wstring, int> lessons; // How many steps of each are done.
     int skippedVersion = 0;    // The user does not want this one.
     std::wstring versionStatus; // Of this version when last checked, "1 LTS" for example.
+    editor::WritingOptions writing; // Font, tabs and typing help.
     int tint = 55;     // Of the glass: 0 is clear, 100 solid.
     int theme = 0;     // A ThemeChoice.
     std::vector<std::wstring> keys; // KeyMap's changes.

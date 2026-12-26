@@ -11,7 +11,7 @@
 
 namespace mdpp::editor {
 
-enum class Highlight { None, Markdown, BBCode, Html, Textile, MediaWiki, ReStructuredText, Rtf };
+enum class Highlight { None, Markdown, BBCode, Html, Textile, MediaWiki, ReStructuredText, Rtf, Code /* languages.h */ };
 
 // Scintilla style numbers, above the ones it keeps for itself.
 enum MarkupStyle : unsigned char { kPlainText = 0, kMark = 40, kHeading, kBold, kItalic, kBoldItalic, kLink, kCode, kComment, kMarkupStyleEnd };

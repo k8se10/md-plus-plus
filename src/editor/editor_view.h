@@ -16,9 +16,11 @@
 
 #include "../platform/win32.h"
 #include "glass_look.h"
+#include "languages.h"
 #include "markdown_edits.h"
 #include "markup_colors.h"
 #include "text_file.h"
+#include "typing.h"
 
 struct SCNotification;
 
@@ -32,6 +34,7 @@ class GpuSurface;
 struct Palette {
     COLORREF page, text, muted, caret, selection, currentLine, code; // code: behind it.
     COLORREF heading, link, marker, guide, question; // question: "is this right?" below words.
+    COLORREF looks[static_cast<int>(Look::Count)]; // Of code.
 };
 
 struct SearchOptions {
@@ -45,7 +48,8 @@ enum class SearchResult { NotFound, Found, Wrapped, BadPattern };
 struct CaretInfo {
     long long line = 0;   // Both count from 1.
     long long column = 0;
-    long long selected = 0; // Bytes selected.
+    long long selected = 0; // Characters selected.
+    bool inBytes = false;   // Too many to count on every key: selected is in bytes.
 };
 
 // The range that changed since the last look: "removed" bytes at "offset" became
@@ -54,6 +58,26 @@ struct Change {
     std::size_t offset = 0;
     std::size_t removed = 0;
     std::size_t inserted = 0;
+};
+
+// How a text is coloured: as a markup language, or as a programming language.
+struct Coloring {
+    Highlight kind = Highlight::None;
+    const Language* language = nullptr;
+    Coloring(Highlight highlight = Highlight::None) : kind(highlight) {}
+    Coloring(const Language* code) : kind(code ? Highlight::Code : Highlight::None), language(code) {}
+    bool operator==(const Coloring&) const = default;
+};
+
+// What the user chose for writing.
+struct WritingOptions {
+    std::wstring font; // Empty: the usual one.
+    int points = 11;
+    Indent indent;
+    bool guessIndent = true;   // A file keeps the indentation it has.
+    bool closeBrackets = true; // In code.
+    bool lists = true;         // Enter goes on with a list.
+    bool operator==(const WritingOptions&) const = default;
 };
 
 // One open text with its undo history. Belongs to the EditorView that made it.
@@ -74,6 +98,9 @@ private:
     LRESULT anchor_ = 0;
     LRESULT firstLine_ = 0;
     Highlight highlight_ = Highlight::None;
+    const Language* language_ = nullptr; // For Highlight::Code.
+    Indent indent_;
+    bool indented_ = false; // indent_ is known, from the text or by choice.
     std::vector<Tint> tints_; // Painted already, for the text between these two.
     std::size_t tintBegin_ = 0, tintEnd_ = 0;
 };
@@ -94,8 +121,22 @@ public:
     void Forget(const TextBuffer& buffer); // Call before destroying a shown buffer.
 
     // Replaces everything in the shown buffer and clears its undo history.
-    void Load(std::string_view utf8, LineEnding ending, Highlight highlight, bool readOnly);
-    void SetHighlight(Highlight highlight);
+    void Load(std::string_view utf8, LineEnding ending, const Coloring& coloring, bool readOnly);
+    void SetHighlight(const Coloring& coloring);
+    void SetWriting(const WritingOptions& options); // Shows with the next ApplyTheme.
+    void Typed(int character);    // For every SCN_CHARADDED: indentation, lists and brackets.
+    bool DeletePair();            // Before Backspace, between a bracket and the one that came with it.
+    void MatchBrackets();         // For every SCN_UPDATEUI.
+    bool CanComment() const;
+    void ToggleComment();         // The selected lines.
+    // Marks every place a search finds, in what is on screen. An empty text ends it.
+    struct FoundCount {
+        long long count = 0, current = 0; // current: which one is selected, from 1; 0 for none.
+        bool more = false, badPattern = false; // more: it stopped counting there.
+    };
+    void ShowFound(std::string_view text, const SearchOptions& options);
+    FoundCount CountFound();
+    void FoundOutdated() { foundAt_.reset(); }
     void StyleTo(std::size_t end); // For every SCN_STYLENEEDED.
     void ShowTints();              // For every SCN_UPDATEUI: paints the words on screen in their own colours.
     // Valid until the next change.
@@ -223,6 +264,18 @@ private:
     platform::UniqueMemoryDc surfaceDc_; // Goes first: it holds the bitmap.
     LRESULT(__cdecl* direct_)(LRESULT, unsigned, WPARAM, LPARAM) = nullptr;
     LRESULT directPointer_ = 0;
+    void ApplyIndent();
+    void ApplyLooks(); // The styles of the shown text's language.
+    void MarkFound();
+    Writing WritingAt(LRESULT position) const;
+    WritingOptions writing_;
+    Palette palette_{};
+    UINT dpi_ = 96;
+    const Language* looksOf_ = nullptr; // Whose styles are set now.
+    std::string foundText_;
+    SearchOptions foundOptions_;
+    struct Places { std::vector<LRESULT> begins; bool more = false, badPattern = false; };
+    std::optional<Places> foundAt_;
     TextBuffer* shown_ = nullptr;
     Paper paper_{RGB(255, 255, 255), 0, 0, 255};
     bool changed_ = false;

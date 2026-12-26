@@ -86,6 +86,9 @@ private:
         convert::VariantGuess variant;    // Which Markdown it is written in.
         bool variantChosen = false;       // By the user.
         convert::LanguageGuess language;  // What is in it, if its name does not say.
+        const editor::Language* code = nullptr;       // The same for programs, from a #! line.
+        const editor::Language* chosenCode = nullptr; // By the user, if
+        bool codeChosen = false;                      // they chose. Nothing then means no colours.
         editor::FileStamp stamp;    // The version on disk this text came from.
         editor::FileStamp declined; // A newer version the user chose not to load.
         std::vector<std::string> unseen; // What is in a Word or OpenOffice file but not in this text.
@@ -212,6 +215,19 @@ private:
     std::function<convert::Converted()> AsMdp(const Tab& tab) const;
     void ShowPage(std::string_view text, bool html);
     void Print(); // In View mode.
+    // Programming languages, settings and what a search finds, in main_window_code.cpp.
+    static constexpr UINT_PTR kFoundTimer = 14;
+    void LoadLanguages();
+    editor::Coloring ColoringOf(const Tab& tab) const;
+    static editor::Highlight HighlightOfFormat(convert::Format format);
+    void ApplyColoring();
+    std::wstring CodeName(const Tab& tab) const;
+    void ChooseLanguage();
+    void OpenSettings();
+    editor::SearchOptions FindOptions() const;
+    void ShowFound();
+    void ShowFoundCount(const wchar_t* note = nullptr);
+    void FoundOutdated();
     void HideEditor();
     std::optional<convert::Format> FormatOfTab(const Tab& tab) const; // By its name, or else by what is in it.
     void ShowAbout();
@@ -260,7 +276,7 @@ private:
     void StopTyping();
     void LessonCommand(int id);
     bool LessonKey(const MSG& message);
-    static editor::Highlight HighlightOfName(const std::wstring& name);
+    static editor::Coloring HighlightOfName(const std::wstring& name);
 
     void CheckForUpdates(bool asked); // asked: by the user, who then also hears that there is none.
     void OnUpdateNews(int kind, int value);
@@ -362,6 +378,8 @@ private:
     std::unique_ptr<Fonts> fonts_;
     UINT dpi_ = 96;
     bool findVisible_ = false;
+    std::wstring foundNote_; // What the find bar says.
+    editor::WritingOptions shownWriting_;
     bool checkingFiles_ = false;
 
     Settings settings_;

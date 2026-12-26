@@ -17,6 +17,8 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
   the window menu is ours too.
 - `main_window_update`: asks about new versions; `src/update` does the work.
 - `main_window`: tabs, commands, loading and saving, import and export.
+- `main_window_code` chooses the colours of a file, shows what a search finds, and opens `settings_window`
+  ("Writing Settings").
 - `command_layers`: the table of layers and commands, and which key runs each.
 - `command_deck`: the hotbar that shows the active layer. `picker` is the pop-up
   for commands that need a choice.

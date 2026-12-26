@@ -19,16 +19,18 @@ constexpr int kLineNumberMargin = 0;
 constexpr int kTextGap = 14;
 constexpr int kHiddenMarker = 1; // On the first hidden line, so it moves with the text.
 constexpr LRESULT kBadPattern = -2;
-constexpr int kTextTint = INDICATOR_CONTAINER, kBackTint = INDICATOR_CONTAINER + 1, kAiText = INDICATOR_CONTAINER + 2, kQuestion = INDICATOR_CONTAINER + 3;
-constexpr int kFontPoints = 11;
+constexpr int kTextTint = INDICATOR_CONTAINER, kBackTint = INDICATOR_CONTAINER + 1, kAiText = INDICATOR_CONTAINER + 2, kQuestion = INDICATOR_CONTAINER + 3, kFound = INDICATOR_CONTAINER + 4, kOwnBracket = INDICATOR_CONTAINER + 5;
 constexpr wchar_t kFont[] = L"Cascadia Mono"; // Comes with Windows 11.
 constexpr wchar_t kFallbackFont[] = L"Consolas";
+constexpr LRESULT kMostSelected = 1024 * 1024; // Of selected text, to count the characters of on every key.
+constexpr LRESULT kMostMatched = 2 * 1024 * 1024; // Of text, to look for a bracket's partner in on every key.
 constexpr LRESULT kLongLine = 20'000; // Longer lines are not searched for marks on every key.
 
-std::string EditorFont() {
+std::string EditorFont(const std::wstring& chosen) {
+    const wchar_t* const kUsual = chosen.empty() || chosen.size() >= LF_FACESIZE ? kFont : chosen.c_str();
     LOGFONTW wanted{};
     wanted.lfCharSet = DEFAULT_CHARSET;
-    wcscpy_s(wanted.lfFaceName, kFont);
+    wcscpy_s(wanted.lfFaceName, kUsual);
     bool found = false;
     const HDC dc = GetDC(nullptr);
     EnumFontFamiliesExW(dc, &wanted, [](const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM result) {
@@ -36,7 +38,7 @@ std::string EditorFont() {
         return 0;
     }, reinterpret_cast<LPARAM>(&found), 0);
     ReleaseDC(nullptr, dc);
-    return platform::ToUtf8(found ? kFont : kFallbackFont);
+    return platform::ToUtf8(found ? kUsual : kFallbackFont);
 }
 
 // The first three come from our change to Scintilla; see vendor/README.md.
@@ -58,6 +60,9 @@ TextBuffer& TextBuffer::operator=(TextBuffer&& other) noexcept {
     std::swap(anchor_, other.anchor_);
     std::swap(firstLine_, other.firstLine_);
     std::swap(highlight_, other.highlight_);
+    std::swap(language_, other.language_);
+    std::swap(indent_, other.indent_);
+    std::swap(indented_, other.indented_);
     std::swap(tints_, other.tints_);
     std::swap(tintBegin_, other.tintBegin_);
     std::swap(tintEnd_, other.tintEnd_);
@@ -119,7 +124,9 @@ void EditorView::Show(TextBuffer& buffer) {
     shown_ = &buffer;
     Send(SCI_SETDOCPOINTER, 0, buffer.document_);
     Send(SCI_SETCODEPAGE, SC_CP_UTF8);
-    Send(SCI_SETTABWIDTH, 4);
+    ApplyIndent();
+    ApplyLooks();
+    foundAt_.reset();
     Send(SCI_SETSCROLLWIDTH, 1);
     Send(SCI_SETSEL, buffer.anchor_, buffer.caret_);
     Send(SCI_SETFIRSTVISIBLELINE, Send(SCI_VISIBLEFROMDOCLINE, buffer.firstLine_));
@@ -134,11 +141,16 @@ void EditorView::Forget(const TextBuffer& buffer) {
     Send(SCI_SETDOCPOINTER, 0, 0);
 }
 
-void EditorView::Load(std::string_view utf8, LineEnding ending, Highlight highlight, bool readOnly) {
+void EditorView::Load(std::string_view utf8, LineEnding ending, const Coloring& coloring, bool readOnly) {
     Send(SCI_SETREADONLY, 0);
     Send(SCI_SETUNDOCOLLECTION, 0);
     Send(SCI_CLEARALL);
-    SetHighlight(highlight);
+    if (shown_) {
+        const auto own = writing_.guessIndent ? GuessIndent(utf8, writing_.indent) : std::nullopt;
+        shown_->indent_ = own.value_or(writing_.indent);
+        shown_->indented_ = own.has_value();
+    }
+    SetHighlight(coloring);
     // Not SCI_SETTEXT: that stops at the first zero byte.
     Send(SCI_APPENDTEXT, utf8.size(), reinterpret_cast<LPARAM>(utf8.data()));
     Send(SCI_SETUNDOCOLLECTION, 1);
@@ -151,10 +163,21 @@ void EditorView::Load(std::string_view utf8, LineEnding ending, Highlight highli
     UpdateLineNumberWidth();
 }
 
-void EditorView::SetHighlight(Highlight highlight) {
+void EditorView::SetHighlight(const Coloring& coloring) {
+    const Highlight highlight = coloring.kind;
     if (shown_) {
         shown_->highlight_ = highlight;
+        shown_->language_ = coloring.language;
         shown_->tintEnd_ = 0;
+        ApplyIndent();
+        ApplyLooks();
+    }
+    if (highlight == Highlight::Code) {
+        const Language& language = *coloring.language;
+        Send(SCI_SETILEXER, 0, reinterpret_cast<LPARAM>(CreateLexer(language.lexer.c_str())));
+        for (const auto& [key, value] : language.settings) Send(SCI_SETPROPERTY, reinterpret_cast<WPARAM>(key.c_str()), reinterpret_cast<LPARAM>(value.c_str()));
+        for (std::size_t i = 0; i < language.words.size(); ++i) Send(SCI_SETKEYWORDS, i, reinterpret_cast<LPARAM>(language.words[i].c_str()));
+        return;
     }
     if (highlight != Highlight::Markdown) { // Without a lexer, Scintilla asks StyleTo.
         Send(SCI_SETILEXER, 0, 0);
@@ -167,7 +190,7 @@ void EditorView::SetHighlight(Highlight highlight) {
 }
 
 void EditorView::StyleTo(std::size_t end) {
-    if (!shown_ || shown_->highlight_ == Highlight::Markdown) return;
+    if (!shown_ || shown_->highlight_ == Highlight::Markdown || shown_->highlight_ == Highlight::Code) return;
     if (shown_->highlight_ == Highlight::None) {
         // Nothing to colour. Say it is all done, or Scintilla goes on asking for ever.
         Send(SCI_STARTSTYLING, Send(SCI_GETLENGTH));
@@ -198,7 +221,8 @@ void EditorView::StyleTo(std::size_t end) {
 }
 
 void EditorView::ShowTints() {
-    if (!shown_ || shown_->highlight_ == Highlight::None) return;
+    MarkFound();
+    if (!shown_ || shown_->highlight_ == Highlight::None || shown_->highlight_ == Highlight::Code) return;
     constexpr LRESULT kLinesAbove = 200; // Where a colour that reaches the screen may start.
     constexpr std::size_t kMostText = 256 * 1024;
     const LRESULT top = Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE));
@@ -426,7 +450,7 @@ void EditorView::EditLines(LineEdit edit) {
     LRESULT begin = startOf(edit == LineEdit::MoveUp ? first - 1 : first);
     const LRESULT end = startOf(edit == LineEdit::MoveDown ? last + 2 : last + 1);
     if (edit == LineEdit::Delete && last >= bottom && first > 0) begin = Send(SCI_GETLINEENDPOSITION, first - 1); // No empty line stays behind.
-    const std::string text = editor::EditLines(part(begin, end), edit, ending);
+    const std::string text = editor::EditLines(part(begin, end), edit, ending, {Send(SCI_GETUSETABS) == 0, static_cast<int>(Send(SCI_GETINDENT))});
     if (text == part(begin, end)) return;
     const LRESULT count = last - first + 1;
     replace(begin, end, text);
@@ -674,7 +698,9 @@ std::string EditorView::SelectedText() const {
 
 CaretInfo EditorView::Caret() const {
     const LRESULT at = Send(SCI_GETCURRENTPOS);
-    return {Send(SCI_LINEFROMPOSITION, at) + 1, Send(SCI_GETCOLUMN, at) + 1, Send(SCI_GETSELECTIONEND) - Send(SCI_GETSELECTIONSTART)};
+    const LRESULT from = Send(SCI_GETSELECTIONSTART), to = Send(SCI_GETSELECTIONEND);
+    const bool inBytes = to - from > kMostSelected;
+    return {Send(SCI_LINEFROMPOSITION, at) + 1, Send(SCI_GETCOLUMN, at) + 1, inBytes ? to - from : Send(SCI_COUNTCHARACTERS, from, to), inBytes};
 }
 
 long long EditorView::LineCount() const { return Send(SCI_GETLINECOUNT); }
@@ -817,20 +843,29 @@ LRESULT CALLBACK EditorView::Surface(HWND window, UINT message, WPARAM w, LPARAM
 }
 
 void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
+    palette_ = palette;
+    dpi_ = dpi;
+    looksOf_ = shown_ && shown_->highlight_ == Highlight::Code ? shown_->language_ : nullptr;
     const auto style = [&](int id, COLORREF fore, bool bold = false, bool italic = false) {
         Send(SCI_STYLESETFORE, id, fore);
         Send(SCI_STYLESETBOLD, id, bold);
         Send(SCI_STYLESETITALIC, id, italic);
     };
     const auto element = [&](int id, COLORREF color) { Send(SCI_SETELEMENTCOLOUR, id, 0xFF000000 | color); };
-    const std::string font = EditorFont();
+    const std::string font = EditorFont(writing_.font);
     Send(SCI_STYLESETFONT, STYLE_DEFAULT, reinterpret_cast<LPARAM>(font.c_str()));
-    Send(SCI_STYLESETSIZE, STYLE_DEFAULT, kFontPoints);
+    Send(SCI_STYLESETSIZE, STYLE_DEFAULT, writing_.points);
     Send(SCI_STYLESETFORE, STYLE_DEFAULT, palette.text);
     Send(SCI_STYLESETBACK, STYLE_DEFAULT, palette.page);
     Send(SCI_STYLECLEARALL);
     style(STYLE_LINENUMBER, palette.muted);
     Send(SCI_STYLESETBACK, STYLE_LINENUMBER, palette.page);
+    style(STYLE_BRACELIGHT, palette.caret, true);
+    Send(SCI_STYLESETBACK, STYLE_BRACELIGHT, palette.selection);
+    style(STYLE_BRACEBAD, palette.looks[static_cast<int>(Look::Error)], true);
+    if (looksOf_) {
+        for (const auto& [id, look] : LooksOf(looksOf_->lexer)) style(id, palette.looks[static_cast<int>(look)], look == Look::Name, look == Look::Comment);
+    } else {
     for (int id = SCE_MARKDOWN_HEADER1; id <= SCE_MARKDOWN_HEADER6; ++id) style(id, palette.heading, true);
     for (const int id : {SCE_MARKDOWN_STRONG1, SCE_MARKDOWN_STRONG2}) style(id, palette.text, true);
     for (const int id : {SCE_MARKDOWN_EM1, SCE_MARKDOWN_EM2}) style(id, palette.text, false, true);
@@ -850,6 +885,7 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
     style(kCode, palette.text);
     Send(SCI_STYLESETBACK, kCode, palette.code);
     style(kComment, palette.muted, false, true);
+    }
     // The indicators' own values carry the colours.
     constexpr int kSolid = 255, kSoft = 95;
     Send(SCI_INDICSETSTYLE, kTextTint, INDIC_TEXTFORE);
@@ -861,6 +897,12 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
     Send(SCI_INDICSETALPHA, kBackTint, paper_.alpha);
     Send(SCI_INDICSETOUTLINEALPHA, kBackTint, paper_.alpha);
     for (const int indicator : {kTextTint, kBackTint}) Send(SCI_INDICSETFLAGS, indicator, SC_INDICFLAG_VALUEFORE);
+    Send(SCI_INDICSETSTYLE, kFound, INDIC_ROUNDBOX);
+    Send(SCI_INDICSETUNDER, kFound, TRUE);
+    Send(SCI_INDICSETFORE, kFound, static_cast<LPARAM>(palette.question));
+    Send(SCI_INDICSETALPHA, kFound, dark ? 70 : 90);
+    Send(SCI_INDICSETOUTLINEALPHA, kFound, 160);
+    Send(SCI_INDICSETSTYLE, kOwnBracket, INDIC_HIDDEN);
     constexpr int kLineWidth = 125; // In hundredths of a pixel.
     Send(SCI_INDICSETSTYLE, kQuestion, INDIC_SQUIGGLE);
     Send(SCI_INDICSETFORE, kQuestion, static_cast<LPARAM>(palette.question));
@@ -907,6 +949,230 @@ void EditorView::UpdateLineNumberWidth() {
     std::string widest = "_";
     widest.append(std::max<std::size_t>(3, std::to_string(LineCount()).size()), '9');
     Send(SCI_SETMARGINWIDTHN, kLineNumberMargin, Send(SCI_TEXTWIDTH, STYLE_LINENUMBER, reinterpret_cast<LPARAM>(widest.c_str())));
+}
+
+// --- Writing --------------------------------------------------------------
+
+void EditorView::SetWriting(const WritingOptions& options) {
+    writing_ = options;
+    if (shown_ && !shown_->indented_) shown_->indent_ = options.indent;
+    ApplyIndent();
+}
+
+void EditorView::ApplyIndent() {
+    if (!shown_) return;
+    if (!shown_->indented_) shown_->indent_ = writing_.indent;
+    Indent indent = shown_->indent_;
+    if (shown_->language_ && shown_->language_->lexer == "makefile") indent.spaces = false; // Its rules only work with tabs.
+    Send(SCI_SETUSETABS, !indent.spaces);
+    Send(SCI_SETTABWIDTH, indent.spaces ? 4 : indent.width);
+    Send(SCI_SETINDENT, indent.width);
+    Send(SCI_SETTABINDENTS, 1);
+    Send(SCI_SETBACKSPACEUNINDENTS, 1);
+}
+
+void EditorView::ApplyLooks() {
+    const Language* wanted = shown_ && shown_->highlight_ == Highlight::Code ? shown_->language_ : nullptr;
+    if (wanted != looksOf_) ApplyTheme(palette_, dpi_);
+}
+
+Writing EditorView::WritingAt(LRESULT position) const {
+    switch (shown_->highlight_) {
+    case Highlight::Code: return Writing::Code;
+    case Highlight::BBCode: return Writing::BBCode;
+    case Highlight::Textile: case Highlight::MediaWiki: return Writing::Repeated;
+    case Highlight::ReStructuredText: return Writing::Markdown;
+    case Highlight::Markdown: {
+        const auto style = Send(SCI_GETSTYLEAT, position);
+        return style == SCE_MARKDOWN_CODEBK ? Writing::Code : Writing::Markdown;
+    }
+    default: return Writing::Plain;
+    }
+}
+
+void EditorView::Typed(int character) {
+    if (!shown_ || ReadOnly() || Send(SCI_GETSELECTIONS) != 1 || HasSelection()) return;
+    const LRESULT caret = Send(SCI_GETCURRENTPOS), line = Send(SCI_LINEFROMPOSITION, caret), begin = Send(SCI_POSITIONFROMLINE, line);
+    const auto part = [&](LRESULT from, LRESULT to) { return std::string(Text().substr(static_cast<std::size_t>(from), static_cast<std::size_t>(std::max<LRESULT>(0, to - from)))); };
+    const auto put = [&](LRESULT from, LRESULT to, const std::string& text) {
+        Send(SCI_SETTARGETRANGE, from, to);
+        Send(SCI_REPLACETARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
+    };
+    if (character == '\n' || (character == '\r' && Send(SCI_GETEOLMODE) == SC_EOL_CR)) {
+        if (line == 0 || GetKeyState(VK_SHIFT) < 0) return; // With Shift, just a new line.
+        const LRESULT above = Send(SCI_POSITIONFROMLINE, line - 1), aboveEnd = Send(SCI_GETLINEENDPOSITION, line - 1), end = Send(SCI_GETLINEENDPOSITION, line);
+        if (aboveEnd - above > kLongLine || end - caret > kLongLine) return;
+        const bool colon = shown_->language_ && shown_->language_->colon;
+        const NextLine next = AfterEnter(part(above, aboveEnd), part(caret, end), WritingAt(above), colon, {Send(SCI_GETUSETABS) == 0, static_cast<int>(Send(SCI_GETINDENT))}, writing_.lists);
+        if (next.endsList) {
+            put(above, caret, "");
+            return;
+        }
+        if (next.begin.empty() && !next.splits) return;
+        put(caret, caret, next.begin + (next.splits ? WithLineEndings("\n") + next.below : ""));
+        const LRESULT to = caret + static_cast<LRESULT>(next.begin.size());
+        Send(SCI_SETSEL, to, to);
+        return;
+    }
+    // Someone who types the mark that Enter has put there already means the same one.
+    if (character == ' ' && writing_.lists && caret - begin >= 4 && caret - begin < 200 && WritingAt(begin) == Writing::Markdown) {
+        const std::string before = part(begin, caret);
+        const std::size_t mark = before.find_first_not_of(" \t>");
+        if (mark != std::string::npos && before.size() == mark + 4 && std::string_view("-*+").find(before[mark]) != std::string_view::npos && before.substr(mark, 2) == before.substr(mark + 2, 2) && before[mark + 1] == ' ') {
+            put(caret - 2, caret, "");
+            return;
+        }
+    }
+    if (shown_->highlight_ != Highlight::Code) return;
+    const std::string rest = part(caret, std::min(caret + 1, Send(SCI_GETLINEENDPOSITION, line)));
+    const char next = rest.empty() ? '\n' : rest[0];
+    if (character == '}' && caret - begin < kLongLine) { // Alone on its line, it goes where its block began.
+        const std::string before = part(begin, caret - 1);
+        if (before.find_first_not_of(" \t") == std::string::npos && Send(SCI_GETLENGTH) <= kMostMatched) {
+            const LRESULT open = Send(SCI_BRACEMATCH, caret - 1);
+            if (open >= 0) Send(SCI_SETLINEINDENTATION, line, Send(SCI_GETLINEINDENTATION, Send(SCI_LINEFROMPOSITION, open)));
+            return;
+        }
+    }
+    if (!writing_.closeBrackets) return;
+    if (character == next && Send(SCI_INDICATORVALUEAT, kOwnBracket, caret)) { // Typed over the one that came by itself.
+        put(caret, caret + 1, "");
+        return;
+    }
+    const std::size_t pair = std::string_view("([{\"").find(static_cast<char>(character));
+    if (character > 0x7F || pair == std::string_view::npos || std::string_view(" \t\r\n)]};,").find(next) == std::string_view::npos) return;
+    if (character == '"') {
+        const std::string before = caret - begin >= 2 ? part(caret - 2, caret - 1) : std::string();
+        const bool word = !before.empty() && (std::isalnum(static_cast<unsigned char>(before[0])) || before[0] == '"' || before[0] == '\\');
+        const std::string sofar = caret - begin < kLongLine ? part(begin, caret - 1) : std::string();
+        if (word || std::ranges::count(sofar, '"') % 2 == 1) return; // This one ends a text.
+    }
+    put(caret, caret, std::string(1, ")]}\""[pair]));
+    Send(SCI_SETINDICATORCURRENT, kOwnBracket);
+    Send(SCI_SETINDICATORVALUE, 1);
+    Send(SCI_INDICATORFILLRANGE, caret, 1);
+}
+
+bool EditorView::DeletePair() {
+    if (!shown_ || shown_->highlight_ != Highlight::Code || ReadOnly() || HasSelection() || Send(SCI_GETSELECTIONS) != 1) return false;
+    const LRESULT caret = Send(SCI_GETCURRENTPOS);
+    if (caret == 0 || !Send(SCI_INDICATORVALUEAT, kOwnBracket, caret)) return false;
+    const std::size_t pair = std::string_view("([{\"").find(static_cast<char>(Send(SCI_GETCHARAT, caret - 1)));
+    if (pair == std::string_view::npos || Send(SCI_GETCHARAT, caret) != ")]}\""[pair]) return false;
+    Send(SCI_DELETERANGE, caret - 1, 2);
+    return true;
+}
+
+void EditorView::MatchBrackets() {
+    const auto none = [&] { Send(SCI_BRACEHIGHLIGHT, static_cast<WPARAM>(-1), -1); };
+    if (!shown_ || shown_->highlight_ == Highlight::None || HasSelection() || Send(SCI_GETLENGTH) > kMostMatched) return none();
+    const LRESULT caret = Send(SCI_GETCURRENTPOS);
+    for (const LRESULT at : {caret - 1, caret}) {
+        const char character = at < 0 ? '\0' : static_cast<char>(Send(SCI_GETCHARAT, at));
+        if (character == 0 || std::string_view("()[]{}").find(character) == std::string_view::npos) continue;
+        const LRESULT other = Send(SCI_BRACEMATCH, at);
+        if (other >= 0) Send(SCI_BRACEHIGHLIGHT, at, other);
+        else if (shown_->highlight_ == Highlight::Code) Send(SCI_BRACEBADLIGHT, at);
+        else none();
+        return;
+    }
+    none();
+}
+
+namespace {
+struct CommentMarks { std::string_view line, open, close; };
+CommentMarks MarksOf(Highlight highlight, const Language* language) {
+    switch (highlight) {
+    case Highlight::Code: return {language->line, language->open, language->close};
+    case Highlight::Markdown: case Highlight::Html: case Highlight::MediaWiki: return {"", "<!--", "-->"};
+    case Highlight::ReStructuredText: return {"..", "", ""};
+    default: return {};
+    }
+}
+} // namespace
+
+bool EditorView::CanComment() const {
+    if (!shown_) return false;
+    const CommentMarks marks = MarksOf(shown_->highlight_, shown_->language_);
+    return !marks.line.empty() || !marks.open.empty();
+}
+
+void EditorView::ToggleComment() {
+    if (!CanComment()) return;
+    const CommentMarks marks = MarksOf(shown_->highlight_, shown_->language_);
+    RestyleWith([&](std::string_view lines) { return std::optional(editor::ToggleComment(lines, marks.line, marks.open, marks.close)); }, nullptr);
+}
+
+// --- Everything a search finds --------------------------------------------
+
+void EditorView::ShowFound(std::string_view text, const SearchOptions& options) {
+    foundText_ = text;
+    foundOptions_ = options;
+    foundAt_.reset();
+    MarkFound();
+}
+
+void EditorView::MarkFound() {
+    if (!shown_) return;
+    constexpr std::size_t kMostMarked = 2000;
+    const LRESULT top = Send(SCI_POSITIONFROMLINE, Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE)));
+    const LRESULT lastLine = Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE) + Send(SCI_LINESONSCREEN) + 1);
+    const LRESULT bottom = std::min({Send(SCI_GETLINEENDPOSITION, lastLine), EditableEnd(), top + 256 * 1024});
+    // Only what differs is painted, or painting would cause the next painting.
+    std::vector<std::pair<LRESULT, LRESULT>> found, marked;
+    if (!foundText_.empty()) {
+        for (LRESULT from = top; from < bottom && found.size() < kMostMarked;) {
+            const LRESULT at = SearchIn(from, bottom, foundText_, foundOptions_);
+            if (at < 0) break;
+            const LRESULT end = Send(SCI_GETTARGETEND);
+            if (end > at) found.emplace_back(at, end);
+            from = end > at ? end : Send(SCI_POSITIONAFTER, at);
+        }
+    }
+    for (LRESULT at = top; at < bottom;) {
+        const LRESULT end = std::min(Send(SCI_INDICATOREND, kFound, at), bottom);
+        if (end <= at) break; // Nothing marked from here on.
+        if (Send(SCI_INDICATORVALUEAT, kFound, at)) marked.emplace_back(at, end);
+        at = end;
+    }
+    std::vector<std::pair<LRESULT, LRESULT>> joined; // Neighbours are one mark for Scintilla.
+    for (const auto& each : found) {
+        if (!joined.empty() && joined.back().second == each.first) joined.back().second = each.second;
+        else joined.push_back(each);
+    }
+    if (joined == marked) return;
+    Send(SCI_SETINDICATORCURRENT, kFound);
+    Send(SCI_SETINDICATORVALUE, 1);
+    if (bottom > top) Send(SCI_INDICATORCLEARRANGE, top, bottom - top);
+    for (const auto& [begin, end] : joined) Send(SCI_INDICATORFILLRANGE, begin, end - begin);
+}
+
+EditorView::FoundCount EditorView::CountFound() {
+    if (foundText_.empty() || !shown_) return {};
+    if (!foundAt_) {
+        constexpr std::size_t kMostCounted = 100'000;
+        constexpr ULONGLONG kLongest = 80; // Milliseconds. Typing must stay quick in any file.
+        const ULONGLONG start = GetTickCount64();
+        foundAt_.emplace();
+        for (LRESULT from = 0, end = EditableEnd(); from <= end;) {
+            const LRESULT at = SearchIn(from, end, foundText_, foundOptions_);
+            if (at == kBadPattern) foundAt_->badPattern = true;
+            if (at < 0) break;
+            const LRESULT stop = Send(SCI_GETTARGETEND);
+            foundAt_->begins.push_back(at);
+            if (foundAt_->begins.size() >= kMostCounted || (foundAt_->begins.size() % 64 == 0 && GetTickCount64() - start > kLongest)) {
+                foundAt_->more = true;
+                break;
+            }
+            const LRESULT next = stop > at ? stop : Send(SCI_POSITIONAFTER, at);
+            if (next <= at) break;
+            from = next;
+        }
+    }
+    FoundCount count{static_cast<long long>(foundAt_->begins.size()), 0, foundAt_->more, foundAt_->badPattern};
+    const LRESULT begin = Send(SCI_GETSELECTIONSTART);
+    if (const auto here = std::ranges::lower_bound(foundAt_->begins, begin); HasSelection() && here != foundAt_->begins.end() && *here == begin) count.current = here - foundAt_->begins.begin() + 1;
+    return count;
 }
 
 } // namespace mdpp::editor

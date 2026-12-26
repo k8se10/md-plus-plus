@@ -121,7 +121,7 @@ LineStyle StyleOfLine(std::string_view line) {
     return lines.empty() ? LineStyle::Paragraph : lines[0].style;
 }
 
-std::string EditLines(std::string_view text, LineEdit edit, std::string_view ending) {
+std::string EditLines(std::string_view text, LineEdit edit, std::string_view ending, const Indent& indent) {
     // Line breaks keep their places, so moving the last line of a file, which has
     // none, joins nothing.
     std::vector<std::string> lines;
@@ -168,9 +168,9 @@ std::string EditLines(std::string_view text, LineEdit edit, std::string_view end
     case LineEdit::Trim: for (std::string& line : lines) line.resize(TrimEnd(line).size()); break;
     case LineEdit::Upper: for (std::string& line : lines) changeCase(line, LCMAP_UPPERCASE); break;
     case LineEdit::Lower: for (std::string& line : lines) changeCase(line, LCMAP_LOWERCASE); break;
-    case LineEdit::Indent: for (std::string& line : lines) if (!line.empty()) line.insert(0, "    "); break;
+    case LineEdit::Indent: for (std::string& line : lines) if (!line.empty()) line.insert(0, indent.One()); break;
     case LineEdit::Outdent: for (std::string& line : lines) {
-            line.erase(0, line.starts_with('\t') ? 1 : std::min<std::size_t>({4, line.find_first_not_of(' '), line.size()}));
+            line.erase(0, line.starts_with('\t') ? 1 : std::min<std::size_t>({static_cast<std::size_t>(indent.width), line.find_first_not_of(' '), line.size()}));
         }
         break;
     }

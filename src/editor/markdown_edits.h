@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 
+#include "typing.h"
+
 namespace mdpp::editor {
 
 enum class LineStyle { Paragraph, Heading1, Heading2, Heading3, Bullets, Numbers, Tasks, Quote };
@@ -31,6 +33,6 @@ LineStyle StyleOfLine(std::string_view line);
 // well: first for MoveUp, last for MoveDown. "ending" is used where a line break
 // has to be added.
 enum class LineEdit { Duplicate, Delete, MoveUp, MoveDown, Join, Sort, Trim, Upper, Lower, Indent, Outdent };
-std::string EditLines(std::string_view lines, LineEdit edit, std::string_view ending);
+std::string EditLines(std::string_view lines, LineEdit edit, std::string_view ending, const Indent& indent = {});
 
 } // namespace mdpp::editor

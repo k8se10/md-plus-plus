@@ -15,5 +15,8 @@
   then renames once. `ReplaceFile` is not used: if the app is killed during it,
   the file can be missing.
 - `markdown_edits`: what the formatting commands do to text. Needs no window.
+- `languages`: programming languages: their files, words and comment marks, which Lexilla lexer colours them, and
+  what each of its styles looks like. A new one belongs in its table. `AddLanguage` reads the user's own.
+- `typing`: what `Enter` adds, how a text is indented, and comments. Needs no window.
 - `markup_colors`: colours for the markup formats, and the colours people give
   their words. Needs no window. Only text near the screen is coloured.

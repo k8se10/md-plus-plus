@@ -3,12 +3,16 @@
 ```
 cmake -B build -S . -DBUILD_TESTING=ON
 cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
+python tests/apart.py ctest --test-dir build -C Release --output-on-failure
 ```
 
-Needs Python 3, and takes about seven minutes. **`app` opens and drives the real app**, so
-it needs a signed-in desktop, and it is best to leave the PC alone meanwhile. To run
-only one, add `-R name`.
+Needs Python 3, and takes about seven minutes. To run only one, add `-R name`.
+
+**Go on working meanwhile.** `apart.py` runs a command on a hidden desktop of its own: its windows are
+real, but they cannot be seen, take the focus or get your keys. It gives way to other programs and uses
+half of the processors. The clipboard is still yours, so a test must never copy anything. **`app` drives the real app** and always goes there
+by itself; it needs someone signed in. `app_test.py ... --show` runs it in view, on another screen than the
+main one if there is one.
 
 | Test | Covers |
 |---|---|
@@ -25,6 +29,7 @@ only one, add `-R name`.
 | `text_file` | Encodings, and saving without losing anything |
 | `history` | The log, with one bad bit in 400 places, newer logs, renamed documents, and comparing versions |
 | `markdown_edits`, `markup_colors` | Formatting commands, and colours while editing |
+| `typing` | What `Enter` adds, indentation, comments, and that every programming language gets its colours |
 | `change_set`, `mcp` | An AI and a user editing together, and how much an AI has to read |
 | `command_search`, `glass`, `editor_component` | Do Anything, drawing on glass, Scintilla with every bundled language |
 | `guide` | The guide and README against the app's menus, keys and command deck |

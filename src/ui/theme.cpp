@@ -36,6 +36,9 @@ Theme Light() {
     Theme t{false, Hex(0xFFFFFF), Hex(0xF3F6FB), Hex(0xFFFFFF), Hex(0xE3E9F3), Hex(0xCFD8E6), Hex(0x1F2328), Hex(0x525C6B),
             Hex(0x0B63E5), Hex(0xFFFFFF), Hex(0xDCE9FF), {}, {}};
     t.editor = {t.page, t.text, t.muted, t.accent, Hex(0xC2DBFF), Hex(0xF6F8FA), Hex(0xEFF2F5), Hex(0x0550AE), Hex(0x0969DA), Hex(0xCF222E), Hex(0xAFB8C1), Hex(0xE0A800)};
+    // As GitHub colours code: plain, comment, keyword, type, string, number, directive, name, variable, tag, added, removed, error.
+    const COLORREF looks[] = {t.text, Hex(0x59636E), Hex(0xCF222E), Hex(0x0550AE), Hex(0x0A3069), Hex(0x0550AE), Hex(0xCF222E), Hex(0x6639BA), Hex(0x953800), Hex(0x116329), Hex(0x116329), Hex(0x82071E), Hex(0xCF222E)};
+    std::ranges::copy(looks, t.editor.looks);
     const COLORREF tints[] = {Hex(0x0B63E5), Hex(0x0F766E), Hex(0x8250DF), Hex(0xBC4C00), Hex(0x1A7F37), Hex(0x0B63E5)};
     std::ranges::copy(tints, t.tints);
     return t;
@@ -45,6 +48,8 @@ Theme Dark() {
     Theme t{true, Hex(0x0D1117), Hex(0x141821), Hex(0x232935), Hex(0x303847), Hex(0x3F4858), Hex(0xEEF3FA), Hex(0xA3ADBD),
             Hex(0x64B5FF), Hex(0x05203A), Hex(0x17395C), {}, {}};
     t.editor = {t.page, t.text, t.muted, t.accent, Hex(0x1F4A78), Hex(0x151B23), Hex(0x1C232C), Hex(0x79C0FF), Hex(0x4493F8), Hex(0xFF7B72), Hex(0x4B535D), Hex(0xFFD33D)};
+    const COLORREF looks[] = {t.text, Hex(0x9198A1), Hex(0xFF7B72), Hex(0x79C0FF), Hex(0xA5D6FF), Hex(0x79C0FF), Hex(0xFF7B72), Hex(0xD2A8FF), Hex(0xFFA657), Hex(0x7EE787), Hex(0x7EE787), Hex(0xFFA198), Hex(0xFF7B72)};
+    std::ranges::copy(looks, t.editor.looks);
     const COLORREF tints[] = {Hex(0x64B5FF), Hex(0x3DDCC8), Hex(0xC79BFF), Hex(0xFFB067), Hex(0x7BD88F), Hex(0x64B5FF)};
     std::ranges::copy(tints, t.tints);
     return t;
@@ -56,6 +61,7 @@ Theme Contrast() {
     const bool dark = GetRValue(window) + GetGValue(window) + GetBValue(window) < 384;
     Theme t{dark, window, window, window, window, text, text, text, highlight, onHighlight, window, {}, {}};
     t.editor = {window, text, text, text, highlight, window, window, text, link, text, text, highlight};
+    std::ranges::fill(t.editor.looks, text);
     std::ranges::fill(t.tints, text);
     return t;
 }

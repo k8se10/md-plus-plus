@@ -3,7 +3,7 @@
 Everything the app does and how to reach it. If you'd rather be shown, use
 **Help > Show Me Around**. If you'd rather learn by doing, use [Help > Learn](#learn).
 
-[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
 
 ## Learn
 
@@ -89,6 +89,38 @@ markup formats can be shown as a page with `Ctrl+E` too.
 - **Pictures from the web are off** until you press *Show pictures*, because loading
   one tells its website that you opened the document. View > Always Load Pictures
   from the Web turns that on for good. Pictures beside the document always show.
+
+## Writing code
+
+A program, script or settings file opens as text, in colours. MD++ knows 59 languages, from Python
+and C++ to JSON, SQL and Dockerfiles, by the file's name or by its first line, such as `#!/bin/bash`. The status bar
+says which one. **Format > Language for Colours** chooses another, or none.
+
+- **`Enter` keeps your place.** A new line starts as far in as the last, goes one step further
+  after `{` or Python's `:`, and in Markdown it goes on with your list. `Enter` on an
+  empty item ends the list. With `Shift` it is only a new line.
+- **Brackets and quotes** close themselves in code, and the partner of the one beside the caret lights up.
+- **`Ctrl+/`** turns the selected lines into comments, and back again. It is also **Edit > Comment Out or Back**.
+- **Find** (`Ctrl+F`) marks every place it finds and says where you are, such as "3 of 17".
+
+**Edit > Settings for Writing** (`Ctrl+,`) has the font, its size, how wide a tab is, whether the Tab
+key types spaces, and a tick to turn off each of these helpers. You see every change at once. A file that already
+has an indentation of its own keeps it.
+
+**A language that MD++ doesn't know:** describe it in a small text file, in `%APPDATA%\MD++\languages`
+or, for a portable copy, in `data\languages`. End its name with `.ini` and start MD++ again.
+
+```ini
+name=My Script
+files=*.mys;*.myscript
+like=Lua
+comment=--
+block=--[[ ]]
+words=begin end repeat until
+types=number text
+```
+
+Only `name` and `files` are needed. `like` is a language that looks alike; without it, that is C++.
 
 ## The command deck
 
@@ -264,6 +296,8 @@ goes to the AI app you chose, under that app's own terms.
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next tab, previous tab |
 | `Ctrl+F`, `Ctrl+H`, `F3`, `Shift+F3` | Find, replace, next, previous |
 | `Ctrl+G` | Go to line |
+| `Ctrl+/` | Comment out the selected lines, or back |
+| `Ctrl+,` | Settings for writing |
 | `Ctrl+B`, `Ctrl+I`, `Ctrl+U`, `Ctrl+K` | Bold, italic, underline, link |
 | `Ctrl+Z`, `Ctrl+Y` | Undo, redo |
 | `Ctrl+X`, `Ctrl+C`, `Ctrl+V`, `Ctrl+A` | Cut, copy, paste, select all |
@@ -280,6 +314,6 @@ goes to the AI app you chose, under that app's own terms.
 | Letters look wrong | **Format > Reopen with Encoding** |
 | A page is missing its game, chart or buttons | Press **Run scripts** above it |
 | Maths or a Mermaid diagram shows as text | They aren't drawn yet |
-| Code in a programming language has no colours | Only markup formats and XML have them so far |
+| Code has no colours, or the wrong ones | **Format > Language for Colours**. Files over 20 MB have none |
 
 Anything else? [Open an issue](https://github.com/k8se10/md-plus-plus/issues).

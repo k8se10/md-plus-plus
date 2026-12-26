@@ -1,6 +1,8 @@
 """Drives the real mdpp.exe: opens, edits and saves real files.
 
-Usage: app_test.py path/to/mdpp.exe [screenshot-folder [name of one part]]
+Usage: app_test.py path/to/mdpp.exe [screenshot-folder [name of one part]] [--show]
+
+It runs on a hidden desktop (apart.py), so it doesn't disturb whoever is using this PC. --show runs it in view.
 """
 import atexit
 import ctypes
@@ -15,6 +17,8 @@ import time
 import winreg
 import zipfile
 from ctypes import wintypes
+
+import apart
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT,
@@ -66,6 +70,35 @@ def wait(condition, seconds=10):
     return None
 
 
+def test_screen():
+    """The left, top, width and height to test on: another screen than the main one, where someone may be working."""
+    screens = []
+
+    def screen(_, __, box, ___):
+        at = ctypes.cast(ctypes.c_void_p(box), ctypes.POINTER(wintypes.RECT)).contents
+        screens.append((at.left, at.top, at.right - at.left, at.bottom - at.top))
+        return True
+
+    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+    user32.EnumDisplayMonitors(None, None, kind(screen), 0)
+    others = [each for each in screens if each[:2] != (0, 0)]  # The main one always begins there.
+    return max(others, key=lambda each: each[2] * each[3], default=screens[0] if screens else (0, 0, 1280, 800))
+
+
+SCREEN = test_screen()
+
+
+def place(data):
+    """Makes a window with this profile open on the screen for tests."""
+    settings = pathlib.Path(data) / "settings.ini"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    text = settings.read_text(encoding="utf-8") if settings.exists() else ""
+    if "window=" not in text:
+        left, top, wide, high = SCREEN
+        left, top = left + 40, top + 40
+        settings.write_text(text + ("" if not text or text.endswith("\n") else "\n") + f"window={left} {top} {left + min(1500, wide - 80)} {top + min(900, high - 120)}\n", encoding="utf-8")
+
+
 class App:
     def __init__(self, exe, data, files):
         # 4: shown without taking the focus from whoever is using this PC.
@@ -73,6 +106,7 @@ class App:
         if not settings.exists():  # Only format_choice wants the question.
             settings.parent.mkdir(parents=True, exist_ok=True)
             settings.write_text("session=0\nupdates=0\ntour=99\n" + "".join(f"edit.{name}=keep\n" for name in ("Markdown", "BBCode", "HTML", "Textile", "MediaWiki", "reStructuredText", "Rich Text (RTF)", "Word", "OpenOffice")))
+        place(data)
         start = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=4)
         self.process = subprocess.Popen([exe, "--new-window", *map(str, files)], startupinfo=start,
                                         env={**os.environ, "MDPP_DATA_DIR": str(data), "MDPP_REGISTRY": REGISTRY})
@@ -1867,6 +1901,7 @@ def second_launch(exe, data, root):
         path.write_bytes(b"4" * (i + 1))
     fresh = data / "together"
     fresh.mkdir()
+    place(fresh)
     env["MDPP_DATA_DIR"] = str(fresh)
     started = [subprocess.Popen([exe, "--edit", str(path)], env=env) for path in files]
     wait(lambda: sum(each.poll() is None for each in started) == 1, 30)
@@ -2359,6 +2394,8 @@ def dropped_and_moved(exe, data, root):
     user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
     before = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # Each screen's own pixels.
     user32.EnumDisplayMonitors(None, None, kind(screen), 0)
+    if len(screens) > 2:  # Enough to compare without the main one, where someone may be working.
+        screens = [each for each in screens if each != (0, 0)]
     like = {}  # A picture for each scaling.
     for left, top in [*screens, *screens]:
         for _ in range(2):  # Windows resizes it on the way to a screen with another scaling.
@@ -2419,7 +2456,7 @@ def graphics(exe, data, root):
 
     def resize(wide, high):
         for app in apps:
-            user32.SetWindowPos(wintypes.HWND(app.window), None, 40, 40, wide, high, 0x14)
+            user32.SetWindowPos(wintypes.HWND(app.window), None, SCREEN[0] + 40, SCREEN[1] + 40, wide, high, 0x14)
         sizes[:] = [size_of(app.editor) for app in apps]
 
     def same(what):
@@ -2676,6 +2713,141 @@ def walkthrough(exe, root, shots=None):
     check("the app closes in the middle of it", app.close() == 0)
 
 
+def code(exe, data, root, shots):
+    """Programming files: colours, typing help, settings, the count of what a search finds, and the user's own languages."""
+    COMMENT, SETTINGS, LANGUAGE, WM_KEYDOWN = 131, 132, 133, 0x100
+    data = root / "code data"
+    (data / "languages").mkdir(parents=True)
+    kept = data / "settings.ini"
+    kept.write_text("session=0\nupdates=0\ntour=99\n")
+    (data / "languages" / "quest.ini").write_text("name=Quest script\nfiles=*.quest\nlike=C++\nwords=reward npc\n")
+    text = lambda: bytes(app.sci(2007, i) & 255 for i in range(app.sci(SCI_GETLENGTH))).decode()
+    styles = lambda: {app.sci(SCI_GETSTYLEAT, i) for i in range(app.sci(SCI_GETLENGTH))}
+    key = lambda code: (user32.PostMessageW(app.editor, WM_KEYDOWN, code, 0), app.send(app.window, 0), time.sleep(0.05))
+
+    def put(box, id, words):
+        buffer = ctypes.create_unicode_buffer(words)
+        app.send(user32.GetDlgItem(box, id), WM_SETTEXT, 0, ctypes.addressof(buffer))
+
+    def write(words):
+        """Types, with real Enter keys."""
+        for i, line in enumerate(words.split("\r")):
+            if i:
+                key(13)
+            app.type(line)
+
+    def fresh(file, content=""):
+        path = root / file
+        path.write_bytes(content.encode())
+        app = App(exe, data, [path])
+        check(f"{file} opens", app.loaded(file, len(content.encode())))
+        return app
+
+    app = fresh("a.py", "def go(x):\n  return 'hi'  # no\n")
+    check("Python has colours", wait(lambda: {1, 4, 5, 9} <= styles(), 3))
+    check("and its name in the status bar", app_status(app, 2) == "Python")
+    check("each kind of word has its own colour", len({app.sci(2481, style) for style in (1, 4, 5, 9, 11)}) == 5)
+    if shots:
+        time.sleep(0.5)
+        screenshot(app, shots / "code-python.png")
+    app.sci(SCI_DOCUMENTEND)
+    write("def b():\r")
+    check("a block goes further in, as this file does", text().endswith("def b():\n  "))
+    app.type("f(")
+    check("the bracket closes", text().endswith("f()"))
+    app.type("1)")
+    check("and is typed over", text().endswith("f(1)"))
+    app.type("(")
+    key(8)
+    check("both go with Backspace", text().endswith("f(1)"))
+    before = text()
+    app.command(COMMENT)
+    check("a line is commented out", text().endswith("  # f(1)"))
+    app.command(COMMENT)
+    check("and back", text() == before)
+    app.command(UNDO)
+    app.command(UNDO)
+    check("undo works through both", text() == before)
+    app.command(SAVE)
+    check("closes after Python", app.close() == 0)
+
+    app = fresh("words.txt", "né ö\n")
+    app.sci(SCI_SETSEL, 0, 3)
+    check("letters are counted, not bytes", wait(lambda: app_status(app, 1).endswith("(2 characters selected)"), 3))
+    check("closes after the words", app.close() == 0)
+
+    app = fresh("b.js", "function a() {}\n")
+    app.sci(SCI_GOTOPOS, 14)
+    write("\r")
+    check("Enter between braces", text() == "function a() {\n    \n}\n")
+    app.type("x")
+    app.command(SAVE)
+    check("saved as typed", (root / "b.js").read_bytes() == b"function a() {\n    x\n}\n")
+    app.sci(SCI_GOTOPOS, 14)
+    app.sci(2008)
+    check("both braces light up", app.sci(2353, 13) == 21)
+    app.close()
+
+    # Lists in Markdown, and undo.
+    app = fresh("c.txt", "")
+    app.command(NEW)
+    write("- milk\reggs\r- bread\r\rdone")
+    check(f"a list goes on: {text()!r}", text() == "- milk\r\n- eggs\r\n- bread\r\ndone")
+    app.command(FIND)
+    app.set_text(FIND_TEXT, "e")
+    check(f"found are counted: {app.text_of(FIND_STATUS)}", app.text_of(FIND_STATUS) == "3 found")
+    app.command(302)
+    app.command(302)
+    check(f"which one is it: {app.text_of(FIND_STATUS)}", " of 3" in app.text_of(FIND_STATUS))
+    check("all are marked", sum(1 for i in range(app.sci(SCI_GETLENGTH)) if app.sci(2507, 12, i)) == 3)
+    if shots:
+        time.sleep(0.4)
+        screenshot(app, shots / "code-found.png")
+    app.type("e")
+    check("the count follows the text", wait(lambda: "3" in app.text_of(FIND_STATUS) or "4" in app.text_of(FIND_STATUS), 2))
+    app.set_text(FIND_TEXT, "zzz")
+    check("nothing found", app.text_of(FIND_STATUS) == "Not found")
+    app.command(CLOSE_FIND)
+    check("no marks stay", not any(app.sci(2507, 12, i) for i in range(app.sci(SCI_GETLENGTH))))
+
+    # Settings show at once, and are kept.
+    user32.PostMessageW(app.window, WM_COMMAND, SETTINGS, 0)
+    box = wait(lambda: app.find("#32770"))
+    check("the settings open", box)
+    if shots:
+        time.sleep(0.4)
+        screenshot(app, shots / "code-settings.png", box)
+    put(box, 351, "16")
+    put(box, 352, "2")
+    check(f"a larger size shows at once: {app.sci(2485, 32)}", app.sci(2485, 32) == 16)
+    app.send(box, WM_COMMAND, 1)
+    app.sci(SCI_DOCUMENTEND)
+    write("\r")
+    app.sci(2327)
+    check(f"Tab types two spaces: {text()[-12:]!r}", text().endswith("\r\n  "))
+    app.ask(105, IDNO)
+    app.close()
+    check("kept", "fontsize=16" in kept.read_text() and "tabwidth=2" in kept.read_text())
+    kept.write_text("session=0\nupdates=0\ntour=99\n")
+
+    app = fresh("d.quest", "npc x; // y\n")
+    check(f"the user's own language: {app_status(app, 2)} {styles()}", app_status(app, 2) == "Quest script" and {2, 5} <= styles())
+    app.close()
+    app = fresh("run", "#!/usr/bin/env python3\nimport x\n")
+    check("a script without an ending", app_status(app, 2) == "Python" and 5 in styles())
+    user32.PostMessageW(app.window, WM_COMMAND, LANGUAGE, 0)
+    box = wait(lambda: app.find("MDPlusPlusFinder"), 3)
+    for letter in "ruby":
+        user32.PostMessageW(user32.GetDlgItem(box, 1), 0x102, ord(letter), 0)
+    app.send(box, 0)
+    user32.PostMessageW(user32.GetDlgItem(box, 1), WM_KEYDOWN, 0x0D, 0)
+    check("another language by hand", wait(lambda: app_status(app, 2) == "Ruby", 3))
+    app.close()
+    app = fresh("big.json", "[" + ",".join('{"a": %d}' % i for i in range(200000)) + "]")
+    check("a long JSON line opens and answers", app_status(app, 2) == "JSON" and app.send(app.window, 0) == 0)
+    check("closes after JSON", app.close() == 0)
+
+
 def main():
     exe = str(pathlib.Path(sys.argv[1]).resolve())
     shots = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -2695,6 +2867,7 @@ def main():
         formatting(exe, data, root, shots)
         command_deck(exe, data, root)
         quick_commands(exe, data, root, shots)
+        code(exe, data, root, shots)
         navigation(exe, data, root)
         printing(exe, data, root, shots)
         everything_into_mdp(exe, data, root, shots)
@@ -2745,4 +2918,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if "--show" in sys.argv:
+        sys.argv.remove("--show")
+    elif apart.desktop() == "Default":
+        sys.exit(apart.run([sys.executable, *sys.argv]))
     sys.exit(main())

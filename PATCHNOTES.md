@@ -6,6 +6,17 @@ The complete editor: what people expect of a top editor and Version 1 still lack
 macOS move to Version 3.
 
 **Added**
+- **Colours for programming languages.** 59 of them, such as Python, C++, JavaScript, JSON, SQL and Dockerfiles, known by the file's name or its first line. The status bar says which, and Format > Language for Colours chooses another. You can describe a language of your own in a small text file (`docs/GUIDE.md`).
+- **Help while typing.** `Enter` keeps the indentation, goes on with a list and ends it on an empty item. In code it goes further in after `{` or Python's `:`, and brackets and quotes close themselves. The partner of a bracket lights up.
+- **`Ctrl+/` comments out** the selected lines, or brings them back, with the marks of the file's language.
+- **Settings for Writing** (`Ctrl+,`): the font, its size, the width of a tab, spaces or tabs, and a switch for each helper, shown as you change them. A file's own indentation wins unless you say otherwise.
+- **Find marks every match** and says where you are, such as "3 of 17".
+
+**Changed**
+- The status bar counts selected characters, not bytes.
+
+**Docs**
+- **The tests no longer get in the way.** `tests/apart.py` runs them on a hidden desktop, where their windows cannot be seen or take the keyboard. The app test always goes there by itself.
 
 ## Version 1 — 2026-12-24
 

@@ -313,7 +313,8 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 | Updates | <img src="https://img.shields.io/badge/Partly_tested-ffb067?style=flat-square" alt="Partly tested"> Every step but a real download, which needs a Version 2 to exist |
 | High-DPI, several screens and dragging files in | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Screen readers, high contrast | <img src="https://img.shields.io/badge/Not_tested-ff8fb8?style=flat-square" alt="Not tested"> |
-| Colours for programming languages, maths, Mermaid diagrams, live data in drawings | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> |
+| Colours for 59 programming languages, help while typing, counted search results | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> Comes with Version 2 |
+| Maths, Mermaid diagrams, live data in drawings | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> |
 | Linux, Android, macOS | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> Planned for Version 3 |
 
 Very large documents take a while to show as a page: about 12 seconds for 10 MB. The editor itself isn't affected. The details are in the [patch notes](PATCHNOTES.md).

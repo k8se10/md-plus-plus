@@ -47,7 +47,7 @@ told_ai = re.search(r'"command":\{"type":"string","enum":\[([^\]]+)\]', read("sr
 check(runs == set(re.findall(r'"(\w+)"', told_ai)), "the AI is told of other commands than it can run")
 
 # The keys that work.
-KEYS = {"VK_TAB": "Tab", "VK_OEM_PLUS": "+", "VK_OEM_MINUS": "-", "VK_OEM_2": "/", "VK_F3": "F3", "VK_F5": "F5"}
+KEYS = {"VK_TAB": "Tab", "VK_OEM_PLUS": "+", "VK_OEM_MINUS": "-", "VK_OEM_2": "/", "VK_OEM_COMMA": ",", "VK_F3": "F3", "VK_F5": "F5"}
 works = {}
 for table in ("kKeys", "kEditKeys"):
     body = window.split(f"ACCEL {table}[]")[1].split("};")[0]

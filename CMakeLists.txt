@@ -100,6 +100,13 @@ if(MSVC)
     target_compile_options(mdpp_learn PRIVATE /W4 /utf-8 /permissive-)
 endif()
 
+# Programming languages and what the editor adds while someone types. No window, app licence.
+add_library(mdpp_code STATIC src/editor/languages.cpp src/editor/typing.cpp)
+target_link_libraries(mdpp_code PUBLIC lexilla)
+if(MSVC)
+    target_compile_options(mdpp_code PRIVATE /W4 /utf-8 /permissive-)
+endif()
+
 # Windows-only building blocks, testable without the app window.
 add_library(mdpp_platform STATIC
     src/editor/change_set.cpp
@@ -169,6 +176,7 @@ add_executable(mdpp WIN32
     src/ui/import_export.cpp
     src/ui/main_window.cpp
     src/ui/main_window_ai.cpp
+    src/ui/main_window_code.cpp
     src/ui/main_window_learn.cpp
     src/ui/print_window.cpp
     src/ui/main_window_mixed.cpp
@@ -181,6 +189,7 @@ add_executable(mdpp WIN32
     src/ui/picker.cpp
     src/ui/session.cpp
     src/ui/settings.cpp
+    src/ui/settings_window.cpp
     src/ui/status_bar.cpp
     src/ui/tab_strip.cpp
     src/ui/theme.cpp
@@ -188,7 +197,7 @@ add_executable(mdpp WIN32
     src/ui/web_view.cpp
     src/mdpp.rc)
 target_include_directories(mdpp PRIVATE vendor/webview2)
-target_link_libraries(mdpp PRIVATE mdpp_learn mdpp_formats mdpp_gpu scintilla lexilla comctl32 comdlg32 dwmapi gdiplus shlwapi user32 uxtheme)
+target_link_libraries(mdpp PRIVATE mdpp_code mdpp_learn mdpp_formats mdpp_gpu scintilla lexilla comctl32 comdlg32 dwmapi gdiplus shlwapi user32 uxtheme)
 # The rendered view's page is compiled in; rebuild when any part changes.
 set_source_files_properties(src/mdpp.rc PROPERTIES OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.html;${CMAKE_CURRENT_SOURCE_DIR}/src/ui/view/view.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/viewer.css;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-frame-run.html;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-renderer.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-worker.js;${CMAKE_CURRENT_SOURCE_DIR}/docs/mdp-core.js")

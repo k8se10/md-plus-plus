@@ -5,7 +5,7 @@ namespace mdpp::ui {
 
 enum Command : int {
     kNew = 100, kOpen, kSave, kSaveAs, kSaveAll, kClose, kExit, kReload, kImport, kExport, kConvert, kAttachments, kFileTypes, kQuick, kQuickSlash, kLearn, kPrint,
-    kUndo = 120, kRedo, kCut, kCopy, kPaste, kSelectAll, kFind, kReplace, kFindNext, kFindPrevious, kGoToLine,
+    kUndo = 120, kRedo, kCut, kCopy, kPaste, kSelectAll, kFind, kReplace, kFindNext, kFindPrevious, kGoToLine, kComment, kSettings, kLanguage,
     kWrap = 150, kWhitespace, kZoomIn, kZoomOut, kZoomReset, kNextTab, kPreviousTab, kToggleView, kGuide,
     kReopenUtf8 = 170, kReopenUtf16Le, kReopenUtf16Be, kReopenAnsi,
     kEncodeUtf8 = 180, kEncodeUtf8Bom, kEncodeUtf16Le, kEncodeUtf16Be, kEncodeAnsi,
@@ -21,6 +21,7 @@ enum Command : int {
     kHistoryVersions = 320, kHistoryParts, kHistoryThen, kHistoryNow, kHistoryRestorePart, kHistoryRestoreAll,
     kAttachmentList = 330, kAttachmentAdd, kAttachmentSave, kAttachmentRemove,
     kFileTypesMenu = 339, kFileTypesOther, kFileTypesFirst, // Plus the setup::FileKind.
+    kSettingsFont = 350, kSettingsSize, kSettingsTab, kSettingsSpaces, kSettingsGuess, kSettingsBrackets, kSettingsLists,
     kLessonLeave = 370, kLessonBack, kLessonHelp, kLessonNext,
     kRecentFirst = 400, kRecentLast = 499,
     kLayerFirst = 500, // Plus the layer's number, less one.

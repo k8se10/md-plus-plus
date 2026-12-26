@@ -74,6 +74,8 @@ constexpr ACCEL kKeys[] = {
     {FCONTROL | FVIRTKEY, 'P', kPrint},
     {FALT | FVIRTKEY, VK_OEM_2, kFindAnything}, // The / key; SlashKey finds it on other keyboards.
     {FCONTROL | FSHIFT | FVIRTKEY, 'H', kHistory},
+    {FCONTROL | FVIRTKEY, VK_OEM_2, kComment}, // The / key too.
+    {FCONTROL | FVIRTKEY, VK_OEM_COMMA, kSettings},
 };
 
 // Everywhere the same. A rendered page has its own, which also work in its forms.
@@ -82,12 +84,12 @@ constexpr ACCEL kEditKeys[] = {
     {FCONTROL | FVIRTKEY, 'C', kCopy}, {FCONTROL | FVIRTKEY, 'V', kPaste}, {FCONTROL | FVIRTKEY, 'A', kSelectAll},
 };
 
-// Alt and the key that types /. On many keyboards that takes Shift, or is another key.
-ACCEL SlashKey() {
+// Alt or Ctrl and the key that types /. On many keyboards that takes Shift, or is another key.
+ACCEL SlashKey(BYTE modifier, WORD command) {
     const SHORT typed = VkKeyScanW(L'/');
     const int held = HIBYTE(typed);
-    if (typed == -1 || held > 1) return {FALT | FVIRTKEY, VK_OEM_2, kFindAnything};
-    return {static_cast<BYTE>(FALT | FVIRTKEY | (held ? FSHIFT : 0)), LOBYTE(typed), kFindAnything};
+    if (typed == -1 || held > 1) return {static_cast<BYTE>(modifier | FVIRTKEY), VK_OEM_2, command};
+    return {static_cast<BYTE>(modifier | FVIRTKEY | (held ? FSHIFT : 0)), LOBYTE(typed), command};
 }
 
 bool SamePath(const std::wstring& a, const std::wstring& b) {
@@ -110,7 +112,7 @@ editor::Highlight HighlightOf(convert::Format format) {
     return editor::Highlight::None;
 }
 
-editor::Highlight HighlightFor(const std::wstring& path, bool large) {
+editor::Coloring HighlightFor(const std::wstring& path, bool large) {
     std::wstring extension = std::filesystem::path(path).extension().wstring();
     CharLowerW(extension.data());
     const bool markdown = path.empty() || // New documents are MDP until saved as something else.
@@ -118,7 +120,8 @@ editor::Highlight HighlightFor(const std::wstring& path, bool large) {
     if (large) return editor::Highlight::None;
     if (markdown) return editor::Highlight::Markdown;
     const auto format = FormatOf(path);
-    return format ? HighlightOf(*format) : editor::Highlight::None;
+    if (format && *format != convert::Format::PlainText) return HighlightOf(*format);
+    return editor::LanguageOfFile(platform::ToUtf8(path));
 }
 
 constexpr wchar_t kDataFiles[] = L"*.json;*.yaml;*.yml;*.ini;*.toml;*.csv"; // Never Markdown, saved or not.
@@ -199,7 +202,8 @@ bool MainWindow::Create(int showCommand) {
     if (!RegisterClassExW(&wc)) return false;
 
     keys_.assign(std::begin(kKeys), std::end(kKeys));
-    *std::ranges::find(keys_, kFindAnything, &ACCEL::cmd) = SlashKey();
+    *std::ranges::find(keys_, kFindAnything, &ACCEL::cmd) = SlashKey(FALT, kFindAnything);
+    *std::ranges::find(keys_, kComment, &ACCEL::cmd) = SlashKey(FCONTROL, kComment);
     keys_.insert(keys_.end(), std::begin(kEditKeys), std::end(kEditKeys));
     for (char key = 'A'; key <= 'Z'; ++key) {
         if (KeyMap::Usable(key)) keys_.push_back({FALT | FVIRTKEY, static_cast<WORD>(key), static_cast<WORD>(kLayerKey + key)});
@@ -241,7 +245,7 @@ bool MainWindow::Create(int showCommand) {
     popup(L"&Edit", {{kUndo, L"&Undo\tCtrl+Z"}, {kRedo, L"&Redo\tCtrl+Y"}, {0, nullptr}, {kCut, L"Cu&t\tCtrl+X"}, {kCopy, L"&Copy\tCtrl+C"},
         {kPaste, L"&Paste\tCtrl+V"}, {kSelectAll, L"Select &All\tCtrl+A"}, {0, nullptr}, {kQuick, L"&Insert by Asking..."}, {kQuickSlash, L"As&k After / on an Empty Line"}, {0, nullptr}, {kFind, L"&Find...\tCtrl+F"},
         {kReplace, L"R&eplace...\tCtrl+H"}, {kFindNext, L"Find &Next\tF3"}, {kFindPrevious, L"Find Pre&vious\tShift+F3"},
-        {kGoToLine, L"&Go to Line...\tCtrl+G"}});
+        {kGoToLine, L"&Go to Line...\tCtrl+G"}, {0, nullptr}, {kComment, L"Comment &Out or Back\tCtrl+/"}, {0, nullptr}, {kSettings, L"&Settings for Writing...\tCtrl+,"}});
     popup(L"&View", {{kFindAnything, L"&Do Anything...\tAlt+/"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
         {kZoomOut, L"Zoom &Out\tCtrl+-"}, {kZoomReset, L"R&eset Zoom\tCtrl+0"}, {0, nullptr}, {kNextTab, L"&Next Tab\tCtrl+Tab"},
         {kPreviousTab, L"&Previous Tab\tCtrl+Shift+Tab"}});
@@ -251,7 +255,7 @@ bool MainWindow::Create(int showCommand) {
     const HMENU themes = popup(nullptr, {{kThemeSystem, L"Same as &Windows"}, {kThemeLight, L"&Light"}, {kThemeDark, L"&Dark"}, {0, nullptr}, {kGlass, L"&Glass Tint..."}});
     constexpr int kViewMenu = 2;
     InsertMenuW(GetSubMenu(menu, kViewMenu), 2, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(themes), L"&Theme");
-    const HMENU format = popup(L"F&ormat", {{kDocumentType, L"&Document Type..."}, {kVariant, L"Which Mar&kdown Is This..."}, {0, nullptr}, {kEolCrLf, L"Line Endings: &Windows (CRLF)"}, {kEolLf, L"Line Endings: &Unix (LF)"},
+    const HMENU format = popup(L"F&ormat", {{kDocumentType, L"&Document Type..."}, {kVariant, L"Which Mar&kdown Is This..."}, {kLanguage, L"Lan&guage for Colours..."}, {0, nullptr}, {kEolCrLf, L"Line Endings: &Windows (CRLF)"}, {kEolLf, L"Line Endings: &Unix (LF)"},
         {kEolCr, L"Line Endings: &Mac (CR)"}});
     popup(L"&Help", {{kLearn, L"&Learn..."}, {kTour, L"&Show Me Around"}, {0, nullptr}, {kCheckUpdates, L"&Check for Updates..."}, {kAutoUpdate, L"Check at &Every Start"}, {0, nullptr}, {kAbout, L"&About MD++"}});
     const HMENU reopen = popup(nullptr, {{kReopenUtf8, L"UTF-&8"}, {kReopenUtf16Le, L"UTF-16 &LE"}, {kReopenUtf16Be, L"UTF-16 &BE"},
@@ -353,6 +357,8 @@ bool MainWindow::CreateControls() {
         else if (_wcsicmp(type, WC_STATICW) == 0) DrawLabel(control);
     }
     DrawLabel(aiControls_[0]);
+    LoadLanguages();
+    editor_.SetWriting(shownWriting_ = settings_.writing);
     UpdateLook();
     editor_.SetWrap(settings_.wrap);
     editor_.SetShowWhitespace(settings_.whitespace);
@@ -607,7 +613,9 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         return 0;
     case WM_TIMER:
         if (LessonTimer(w)) return 0;
-        if (w == kMixedTimer) {
+        if (w == kFoundTimer) {
+            ShowFoundCount();
+        } else if (w == kMixedTimer) {
             KillTimer(window_, kMixedTimer);
             if (!tabs_.empty()) ShowMixed();
         } else if (w == kHistoryTimer) {
@@ -782,6 +790,7 @@ int MainWindow::Run() {
         // Alt belongs to something else now: a menu, a column selection, a number for a character.
         if (down && message.wParam != VK_MENU && message.wParam != VK_SHIFT) bubble_.Dismiss();
         if (message.hwnd == editor_.Window() && !tabs_.empty() && StartsChange(message) && !MayEdit()) continue;
+        if (message.hwnd == editor_.Window() && message.message == WM_KEYDOWN && message.wParam == VK_BACK && GetKeyState(VK_CONTROL) >= 0 && editor_.DeletePair()) continue;
         if (inFindBar && IsDialogMessageW(window_, &message)) continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);
@@ -819,7 +828,8 @@ int MainWindow::Ask(const std::wstring& text, UINT flags) const { return ShowMes
 
 // --- Tabs -----------------------------------------------------------------
 
-editor::Highlight MainWindow::HighlightOfName(const std::wstring& name) { return HighlightFor(name, false); }
+editor::Coloring MainWindow::HighlightOfName(const std::wstring& name) { return HighlightFor(name, false); }
+editor::Highlight MainWindow::HighlightOfFormat(convert::Format format) { return HighlightOf(format); }
 
 std::size_t MainWindow::IndexOf(unsigned id) const {
     const auto it = std::ranges::find_if(tabs_, [&](const auto& tab) { return tab->id == id; });
@@ -884,6 +894,7 @@ void MainWindow::OpenStatusMenu(int part) {
         add(kToggleView, L"&Rendered View");
         if (!packed) add(kDocumentType, L"&Document Type...");
         if (HasVariant(Current())) add(kVariant, L"&Which Markdown...");
+        if (!packed) add(kLanguage, L"&Language for Colours...");
         add(kConvert, L"Conver&t This File to MDP");
         add(kExport, L"&Export a Copy...");
     } else if (packed) { // It has no encoding or line endings.
@@ -926,13 +937,13 @@ void MainWindow::UpdateStatus() {
     const Tab& tab = Current();
     const editor::CaretInfo caret = editor_.Caret();
     std::wstring position = L"Line " + std::to_wstring(caret.line) + L", column " + std::to_wstring(caret.column);
-    if (caret.selected) position += L" (" + std::to_wstring(caret.selected) + L" bytes selected)";
+    if (caret.selected) position += L" (" + std::to_wstring(caret.selected) + (caret.inBytes ? L" bytes selected)" : caret.selected == 1 ? L" character selected)" : L" characters selected)");
     const std::wstring texts[kStatusParts] = {
         !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : viewPending_ ? L"Making the page..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_.ReadOnly() ? L"Read-only"
             : PackedIn(tab) && !tab.unseen.empty() ? L"Not shown, but kept when you save: " + platform::ToWide(tab.unseen[0]) + (tab.unseen.size() > 1 ? L" and more" : L"")
             : LanguageOf(tab) ? L"Alt+/, mdp: turn into MDP" : MixedStatus(),
         tab.viewing ? L"" : position,
-        !tab.type.type.empty() ? DescribeType(tab.type) : IsMdp(NameOf(tab)) && IsMarkdown(tab) ? DescribeVersion(tab.type) : PackedIn(tab) ? FormatName(*PackedIn(tab)) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
+        !tab.type.type.empty() ? DescribeType(tab.type) : IsMdp(NameOf(tab)) && IsMarkdown(tab) ? DescribeVersion(tab.type) : PackedIn(tab) ? FormatName(*PackedIn(tab)) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : !CodeName(tab).empty() ? CodeName(tab) : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
         PackedIn(tab) ? std::wstring() : editor::DescribeLineEnding(tab.format),
         PackedIn(tab) ? std::wstring() : editor::DescribeEncoding(tab.format)};
     statusTexts_.resize(kStatusParts);
@@ -1133,15 +1144,16 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
     if (!restore) settings_.AddRecentFile(tab.path);
     tab.type = {};
     tab.language = {};
-    if (const std::filesystem::path name(tab.path); !tab.large && (!name.has_extension() || PathMatchSpecW(tab.path.c_str(), L"*.txt"))) {
+    tab.code = tab.large ? nullptr : editor::LanguageOfFirstLine(editor_.Head(kHeadSize));
+    if (const std::filesystem::path name(tab.path); !tab.large && !tab.code && (!name.has_extension() || PathMatchSpecW(tab.path.c_str(), L"*.txt"))) {
         constexpr int kSure = 90;
         const convert::LanguageGuess guess = convert::GuessLanguage(editor_.Text());
         if (guess.percent >= kSure && (guess.markdown || guess.format)) {
             tab.language = guess;
-            editor_.SetHighlight(guess.markdown ? editor::Highlight::Markdown : HighlightOf(*guess.format));
         }
     }
     UpdateType();
+    editor_.SetHighlight(ColoringOf(tab));
     UpdateVariant();
     // A file that only looks like Markdown is still a text file first.
     if (!tab.opened) tab.viewing = !tab.editFirst && !tab.language.markdown && (IsMarkdown(tab) || InComments(tab)) && CanView(tab);
@@ -1360,7 +1372,8 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
         tab.language = {};
         tab.variantChosen = false;
         UpdateVariant();
-        editor_.SetHighlight(HighlightFor(path, tab.large));
+        tab.codeChosen = false;
+        editor_.SetHighlight(ColoringOf(tab));
         UpdateDeck();
     }
     tab.stamp = editor::StampOf(path);
@@ -1560,6 +1573,9 @@ std::vector<Findable> MainWindow::Findables() {
         {kExit, L"Exit MD++", L"quit close window leave", L"Alt+F4", Icon::Close, false},
         {kReplace, L"Find and replace", L"search change text", L"Ctrl+H", Icon::Find, true},
         {kGoToLine, L"Go to line", L"jump number", L"Ctrl+G", Icon::Lines, true},
+        {kComment, L"Comment out or back", L"toggle comment uncomment code disable line", L"Ctrl+/", Icon::Code, true},
+        {kSettings, L"Settings for writing", L"preferences options font size tab width spaces indent indentation brackets lists", L"Ctrl+,", Icon::Settings, false},
+        {kLanguage, L"Language for colours", L"syntax highlighting programming code python json colour color choose", L"", Icon::Code, false},
         {kUndo, L"Undo", L"back mistake revert", L"Ctrl+Z", Icon::History, true},
         {kRedo, L"Redo", L"again forward", L"Ctrl+Y", Icon::Convert, true},
         {kSaveAll, L"Save all", L"every file", L"Ctrl+Shift+S", Icon::Save, false},
@@ -2147,7 +2163,8 @@ void MainWindow::ResumeTab(const std::wstring& log, const std::wstring& path, co
         tab.name = FileName(path);
     }
     editor_.Load(*text, tab.format.lineEnding, HighlightFor(tab.path, false), false);
-    if (const auto format = LanguageOf(tab); format && tab.path.empty()) editor_.SetHighlight(HighlightOf(*format));
+    tab.code = editor::LanguageOfFirstLine(editor_.Head(kHeadSize));
+    editor_.SetHighlight(ColoringOf(tab));
     tab.history = std::move(recorder);
     tab.formatChanged = true; // Unsaved.
     UpdateTabLabel(current_);
@@ -2243,7 +2260,7 @@ std::optional<convert::Format> MainWindow::PackedIn(const Tab& tab) const {
 bool MainWindow::CanExpand(const Tab& tab) const { return HasVariant(tab) || PackedIn(tab) || (!IsMarkdown(tab) && FormatOfTab(tab)); }
 
 bool MainWindow::IsMarkdown(const Tab& tab) const {
-    return !InComments(tab) && (tab.path.empty() ? !FormatOf(tab.name) && PathMatchSpecExW(tab.name.c_str(), kDataFiles, PMSF_MULTIPLE) != S_OK : HighlightFor(tab.path, false) == editor::Highlight::Markdown || tab.language.markdown);
+    return !InComments(tab) && (tab.path.empty() ? !FormatOf(tab.name) && PathMatchSpecExW(tab.name.c_str(), kDataFiles, PMSF_MULTIPLE) != S_OK && !editor::LanguageOfFile(platform::ToUtf8(tab.name)) : HighlightFor(tab.path, false).kind == editor::Highlight::Markdown || tab.language.markdown);
 }
 
 std::optional<convert::Format> MainWindow::FormatOfTab(const Tab& tab) const { return tab.language.format ? tab.language.format : FormatOf(NameOf(tab)); }
@@ -2299,8 +2316,7 @@ void MainWindow::UpdateType() {
     const bool other = type.language != tab.type.language;
     tab.type = std::move(type);
     if (other) { // Different commands and colours fit now.
-        editor_.SetHighlight(InComments(tab) ? tab.type.language == "html" || tab.type.language == "xml" ? editor::Highlight::Html : editor::Highlight::None
-                             : IsMarkdown(tab) && !tab.large ? editor::Highlight::Markdown : HighlightFor(tab.path, tab.large));
+        editor_.SetHighlight(ColoringOf(tab));
         UpdateDeck();
     }
     UpdateStatus();
@@ -2507,6 +2523,7 @@ bool MainWindow::HandleShortcut(UINT key) {
 void MainWindow::ShowFindBar(bool visible) {
     findVisible_ = visible;
     for (HWND control : findControls_) ShowWindow(control, visible ? SW_SHOW : SW_HIDE);
+    ShowFound();
     Layout();
     InvalidateRect(window_, nullptr, FALSE);
     if (!visible) FocusActiveView();
@@ -2520,18 +2537,17 @@ void MainWindow::RunFind(int command) {
         SetFocus(GetDlgItem(window_, kFindText));
         return;
     }
-    const auto checked = [&](int id) { return IsDlgButtonChecked(window_, id) == BST_CHECKED; };
-    const editor::SearchOptions options{checked(kMatchCase), checked(kWholeWord), checked(kRegex)};
+    const editor::SearchOptions options = FindOptions();
     const std::string with = platform::ToUtf8(WindowText(GetDlgItem(window_, kReplaceText)));
     if (command == kReplaceAllButton) {
         const long long count = editor_.ReplaceAll(text, with, options);
-        SetWindowTextW(status, count < 0 ? L"That regex is not valid." : (std::to_wstring(count) + L" replaced").c_str());
+        KillTimer(window_, kFoundTimer);
+        SetWindowTextW(status, (foundNote_ = count < 0 ? L"That regex is not valid." : std::to_wstring(count) + L" replaced").c_str());
         return;
     }
     const SearchResult result = command == kReplaceButton ? editor_.ReplaceNext(text, with, options)
                                                           : editor_.Find(text, options, command != kFindPrevious);
-    SetWindowTextW(status, result == SearchResult::NotFound ? L"Not found" : result == SearchResult::Wrapped ? L"Continued from the other end"
-                           : result == SearchResult::BadPattern ? L"That regex is not valid." : L"");
+    ShowFoundCount(result == SearchResult::Wrapped ? L"Went on from the other end" : nullptr);
 }
 
 void MainWindow::GoToLine() {
@@ -2587,6 +2603,8 @@ void MainWindow::UpdateMenu(HMENU menu) {
     enable(kToggleView, tab.viewing || CanView(tab));
     check(kToggleView, tab.viewing);
     enable(kPaste, writable);
+    enable(kComment, writable && editor_.CanComment());
+    enable(kLanguage, !tab.loading && !tab.large);
     enable(kRunScripts, tab.viewing);
     enable(kConvert, !tab.loading && !tab.large && CanExpand(tab));
     for (int id = kEncodeUtf8; id <= kEncodeAnsi; ++id) enable(id, !PackedIn(tab));
@@ -2703,11 +2721,11 @@ void MainWindow::OnCommand(int id, int code) {
         case kZoomOut: web_.Zoom(-1); return;
         case kZoomReset: web_.Zoom(0); return;
         case kUndo: case kRedo: case kCut: case kPaste: case kReplace: case kFindNext: case kFindPrevious: case kGoToLine:
-        case kWrap: case kWhitespace: case kEolCrLf: case kEolLf: case kEolCr: return;
+        case kWrap: case kWhitespace: case kComment: case kEolCrLf: case kEolLf: case kEolCr: return;
         default: break;
         }
     }
-    const bool changes = (!inEdit && (id == kCut || id == kPaste)) || id == kReplaceButton || id == kReplaceAllButton;
+    const bool changes = (!inEdit && (id == kCut || id == kPaste)) || id == kComment || id == kReplaceButton || id == kReplaceAllButton;
     if (changes && !MayEdit()) return;
     switch (id) {
     case kToggleView:
@@ -2832,8 +2850,12 @@ void MainWindow::OnCommand(int id, int code) {
     case kReplaceText:
         break;
     case kFindText:
-        if (code == EN_CHANGE) SetDlgItemTextW(window_, kFindStatus, L"");
+        if (code == EN_CHANGE) ShowFound();
         break;
+    case kMatchCase: case kWholeWord: case kRegex: ShowFound(); break;
+    case kComment: editor_.ToggleComment(); break;
+    case kSettings: OpenSettings(); break;
+    case kLanguage: ChooseLanguage(); break;
     case kGoToLine: GoToLine(); break;
     case kHistory: OpenHistory(); break;
     case kClearHistory: ClearHistory(); break;
@@ -2903,6 +2925,8 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
     case SCN_UPDATEUI:
         editor_.KeepCaretVisible();
         editor_.ShowTints();
+        editor_.MatchBrackets();
+        if (findVisible_) ShowFoundCount();
         if (Current().aiMarksStale) {
             const bool any = !Current().aiChanges.All().empty();
             ShowAiMarks();
@@ -2911,7 +2935,9 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         UpdateStatus();
         UpdateDeck();
         break;
-    case SCN_CHARADDED: // Not from in here: the finder has a message loop of its own.
+    case SCN_CHARADDED:
+        editor_.Typed(reinterpret_cast<const SCNotification&>(header).ch);
+        // Not from in here: the finder has a message loop of its own.
         if (reinterpret_cast<const SCNotification&>(header).ch == '/' && settings_.slash && CurrentContext() == Context::Writing && !Current().large) PostMessageW(window_, kSlashMessage, 0, 0);
         break;
     case SCN_STYLENEEDED: editor_.StyleTo(static_cast<std::size_t>(reinterpret_cast<const SCNotification&>(header).position)); break;
@@ -2920,6 +2946,7 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         NoteForAi(reinterpret_cast<const SCNotification&>(header));
         if (reinterpret_cast<const SCNotification&>(header).modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) {
             MixedOutdated();
+            FoundOutdated();
             SetTimer(window_, kMixedTimer, kMixedDelayMs, nullptr);
             LessonChanged();
         }
