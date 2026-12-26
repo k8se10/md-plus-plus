@@ -52,6 +52,8 @@ export interface RenderOptions {
   position?: number;
   onPosition?(position: number): void;
   onLink?(address: string, scriptsAreRunning: boolean): void;
+  /** false leaves formulas and diagrams as text. Drawing needs mdp-draw.html, mathjax.js and mermaid.js beside the renderer; they are in the repository's docs folder. */
+  draw?: boolean;
 }
 export interface RenderedMdp extends Partial<MdpInfo> {
   fragment: DocumentFragment;
@@ -66,5 +68,7 @@ export interface RenderedMdp extends Partial<MdpInfo> {
 }
 /** Renders for a page. Browsers only. */
 export function renderMdp(text: string, options?: RenderOptions): Promise<RenderedMdp>;
+/** Draws the formulas and diagrams in a page made by renderToHtml, or in part of one. Browsers only. */
+export function drawIn(root: Element, options?: { frames?: string }): Promise<void>;
 /** Shows an HTML file in the same sealed frame. Browsers only. */
 export function renderHtml(html: string, options?: RenderOptions): Promise<RenderedMdp>;

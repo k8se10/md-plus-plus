@@ -3,7 +3,7 @@
 Everything the app does and how to reach it. If you'd rather be shown, use
 **Help > Show Me Around**. If you'd rather learn by doing, use [Help > Learn](#learn).
 
-[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Two documents](#two-documents-side-by-side) · [Spelling](#spelling) · [Folders](#folders-and-finding-in-files) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Two documents](#two-documents-side-by-side) · [Spelling](#spelling) · [Folders](#folders-and-finding-in-files) · [Formulas](#formulas-and-diagrams) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
 
 ## Learn
 
@@ -27,7 +27,7 @@ example.
 | Documents | Markdown, Textile, reStructuredText |
 | The web | HTML, CSS, SVG drawings |
 | Forums and wikis | BBCode, MediaWiki |
-| Diagrams and formulas | Mermaid, TeX maths. MD++ checks them but shows them as text for now |
+| Diagrams and formulas | Mermaid, TeX maths |
 | Files that programs read | JSON, YAML, INI, XML |
 | Searching | Search patterns (regular expressions) |
 
@@ -168,6 +168,17 @@ to unfold it. New and deleted files show up by themselves. Dropping a folder on 
   folders such as `.git` and `node_modules` are left out.
 
 Right-click a file to show it in File Explorer or copy its path.
+
+## Formulas and diagrams
+
+Both are drawn in View and on paper, as on GitHub, without a network.
+
+- **A formula** goes between dollars: `$x^2$` in a sentence, `$$x^2$$` on a line of its own. The commands are those of TeX, such as
+  `\frac{1}{2}`. Money is left alone: "$5 and $6" stays as it is. If a sentence is read as a formula by mistake, write `\$`.
+- **A diagram** is a block of code called `mermaid`, with words such as `a[Order] --> b[Pack]`. Flowcharts, timelines, pies,
+  sequences, plans and more work. It follows the light or dark theme.
+
+**Easiest:** type `/diagram Order, Pack, Send` or `/formula` on an empty line, or take the lessons in **Help > Learn**.
 
 ## The command deck
 
@@ -367,7 +378,7 @@ goes to the AI app you chose, under that app's own terms.
 | The window isn't see-through | Turn on **Transparency effects** in Windows' settings, and lower the glass tint |
 | Letters look wrong | **Format > Reopen with Encoding** |
 | A page is missing its game, chart or buttons | Press **Run scripts** above it |
-| Maths or a Mermaid diagram shows as text | They aren't drawn yet |
+| A formula or diagram shows as text | It has a mistake, which the line below it names. A `$` for money can stay: a formula has no space inside its dollars |
 | Code has no colours, or the wrong ones | **Format > Language for Colours**. Files over 20 MB have none |
 
 Anything else? [Open an issue](https://github.com/k8se10/md-plus-plus/issues).

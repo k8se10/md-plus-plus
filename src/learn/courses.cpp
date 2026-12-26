@@ -143,7 +143,7 @@ std::string Mermaid(const char* inside) { return std::string("```mermaid\n") + i
 
 std::vector<Task> DiagramTasks() {
     return {
-        {"Two boxes", "GitHub and others draw it from these words; MD++ shows only the words for now. A box has a short name and, in [ ], what it says. Write this below flowchart LR.", "a[Order] --> b[Pack]", Mermaid("flowchart LR\n\n"), Mermaid("flowchart LR\na[Order] --> b[Pack]\n"), {Fenced("mermaid", R"(\w+\[[^\]\n]+\] *--> *\w+\[[^\]\n]+\])")}, "Two dashes and a > make the arrow."},
+        {"Two boxes", "These words become a picture, here and on GitHub. A box has a short name and, in [ ], what it says. Write this below flowchart LR.", "a[Order] --> b[Pack]", Mermaid("flowchart LR\n\n"), Mermaid("flowchart LR\na[Order] --> b[Pack]\n"), {Fenced("mermaid", R"(\w+\[[^\]\n]+\] *--> *\w+\[[^\]\n]+\])")}, "Two dashes and a > make the arrow."},
         {"One more", "Use a name again and the arrow goes on from that box.", "b --> c[Send]", Mermaid("flowchart LR\na[Order] --> b[Pack]\n\n"), Mermaid("flowchart LR\na[Order] --> b[Pack]\nb --> c[Send]\n"), {Fenced("mermaid", R"(\bb *--> *(?!b\b)\w+)")}, "Start with b, the name of the Pack box."},
         {"A question", "{ } makes a diamond. Words between | | stand on the arrow.", "b --> d{Paid?}\nd -->|yes| c[Send]", Mermaid("flowchart LR\na[Order] --> b[Pack]\n\n"), Mermaid("flowchart LR\na[Order] --> b[Pack]\nb --> d{Paid?}\nd -->|yes| c[Send]\n"),
          {Fenced("mermaid", R"(\w+\{[^}\n]+\})"), Fenced("mermaid", R"(--> *\|[^|\n]+\| *\w)")}, "The | | come right after the arrow."},
@@ -155,7 +155,7 @@ std::vector<Task> DiagramTasks() {
 
 std::vector<Task> FormulaTasks() {
     return {
-        {"A formula in a sentence", "Put a $ before and after it. ^ lifts what follows. GitHub and others draw it; MD++ shows only the text for now.", "The area is $x^2$.", "", "The area is $x^2$.", {Says(R"(\$[^$\n]*\^[^$\n]*\$)")}, "No space right after the first $ or before the last one."},
+        {"A formula in a sentence", "Put a $ before and after it. ^ lifts what follows.", "The area is $x^2$.", "", "The area is $x^2$.", {Says(R"(\$[^$\n]*\^[^$\n]*\$)")}, "No space right after the first $ or before the last one."},
         {"Low letters", "_ puts what follows lower. If it is more than one letter, put { } around it.", "Water is $H_{2}O$.", "", "Water is $H_{2}O$.", {Says(R"(\$[^$\n]*_[^$\n]*\$)")}, "The _ goes between the letters."},
         {"A fraction", "Words that start with \\ are commands. \\frac wants two { }: top and bottom.", "Half is $\\frac{1}{2}$.", "", "Half is $\\frac{1}{2}$.", {Says(R"(\\frac *\{[^{}]+\} *\{[^{}]+\})")}, "The \\ leans to the left. Both parts need their own { }."},
         {"On a line of its own", "Two $ before and after make it large, in the middle of the page.", "$$\n\\sqrt{a^2 + b^2} = c\n$$", "", "$$\n\\sqrt{a^2 + b^2} = c\n$$", {Says(R"(\$\$[^$]*\\sqrt *\{[^$]+\}[^$]*\$\$)")}, "\\sqrt is the root, with what is below it in { }."},

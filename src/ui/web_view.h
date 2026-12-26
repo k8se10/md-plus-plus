@@ -49,6 +49,9 @@ public:
     void Zoom(int steps);
     void ToggleScripts(); // The shown document's own. Off again whenever it is shown anew.
     void OpenLink(const std::wstring& address);
+    // Draws the formulas and diagrams in a page for the printer. done gets the page, or nothing if that
+    // cannot be. The browser starts for it if need be, but stays out of sight.
+    void Draw(HWND parent, std::string html, std::function<void(std::string)> done);
     unsigned ShownDocument() const { return shown_; } // Changes once a document has been drawn.
     void Close();
 
@@ -75,6 +78,10 @@ private:
     bool html_ = false;   // The text is an HTML file, not MDP.
     bool pictures_ = false; // From other websites, without asking.
     bool copying_ = false; // The app asked for the selection.
+    void SendDrawing();
+    std::string drawing_; // The page to draw in,
+    unsigned drawings_ = 0;
+    std::function<void(std::string)> drawn_; // and who waits for it.
     unsigned id_ = 0;
     unsigned shown_ = 0;
     // Outlived by callbacks that may still be pending when this is destroyed.

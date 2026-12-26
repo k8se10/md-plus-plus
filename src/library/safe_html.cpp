@@ -242,6 +242,7 @@ private:
         out.html.append("<").append(tag);
         for (const auto& [name, value] : node.attributes) {
             if (kAttributes.contains(name)) Attribute(name, value);
+            if (name == "data-math" && tag == "span" && (value == "inline" || value == "display")) Attribute(name, value); // A formula, for the page to draw.
         }
         if (const std::string_view style = node.Attribute("style"); !style.empty()) {
             std::string kept;

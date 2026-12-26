@@ -175,7 +175,7 @@ You never have to remember a shortcut. The deck shows a few commands at a time w
 | `/table Name, Price, Stock` | A table with those titles |
 | `/checklist milk, eggs and bread` | Three boxes to tick |
 | `/link example.org Our website` | A link that works |
-| `/diagram Order, Pack, Send` | A Mermaid diagram. GitHub draws it; MD++ still shows its text |
+| `/diagram Order, Pack, Send` | A Mermaid diagram, drawn here as on GitHub |
 | `/recipe`, `/letter`, `/week plan` | A whole page to fill in |
 | `/table 3x4 in HTML` | The same thing, in the language you name |
 
@@ -314,7 +314,8 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 | High-DPI, several screens and dragging files in | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> |
 | Screen readers, high contrast | <img src="https://img.shields.io/badge/Not_tested-ff8fb8?style=flat-square" alt="Not tested"> |
 | Colours for 59 programming languages, help while typing, spell check, folding, bookmarks, a side bar with a folder's files, finding in all of them, two documents side by side, comparing them | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> Comes with Version 2 |
-| Maths, Mermaid diagrams, live data in drawings | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> |
+| Formulas (TeX) and Mermaid diagrams, in View and on paper | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> Comes with Version 2 |
+| Live data in drawings | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> |
 | Linux, Android, macOS | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> Planned for Version 3 |
 
 Very large documents take a while to show as a page: about 12 seconds for 10 MB. The editor itself isn't affected. The details are in the [patch notes](PATCHNOTES.md).

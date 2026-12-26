@@ -46,6 +46,31 @@ try {
     [...e.attributes].every((a) => !a.name.startsWith("on") && !/^\s*(javascript|data):/i.test(a.value))));
   check("no page-escaping CSS", [...host.querySelectorAll("[style]")].every((e) => !/position|inset|url/.test(e.getAttribute("style"))));
 
+  // Formulas and diagrams are drawn, and nothing in them gets out of the frame that draws them.
+  const fence = "```";
+  const art = await render("a $x_1^2$ b\n\n$$\\frac{a}{b}$$\n\n" + fence + "math\n\\mathbb{R}\n" + fence + "\n\n" + fence + "mermaid\nflowchart LR\na[One] --> b[Two]\n" + fence + "\n\n$\\frac{$ and $5");
+  await new Promise((done) => setTimeout(done, 4000)); // The first ones wait for their library.
+  const formula = art.host.querySelector("p > [data-math=inline] > svg");
+  check("a formula is drawn", formula && formula.getAttribute("aria-label") === "x_1^2" && formula.querySelector("path") && formula.getBoundingClientRect().height > 8 && formula.getBoundingClientRect().height < 40, art.host.innerHTML.slice(0, 600));
+  check("and one on its own", art.host.querySelectorAll("[data-math=display] > svg").length === 2 && art.host.querySelector("text")?.textContent === String.fromCodePoint(0x211D), art.host.textContent);
+  const diagram = art.host.querySelector("picture.mdp-diagram > img");
+  check("a diagram is a picture", diagram?.src.startsWith("data:image/svg+xml") && diagram.naturalWidth > 50 && diagram.alt.includes("a[One]") && art.host.querySelector("picture > source").srcset !== diagram.src, diagram?.outerHTML.slice(0, 200));
+  check("a mistake is said, and money left alone", art.host.querySelector(".mdp-mistake")?.textContent.startsWith("Not drawn:") && art.host.textContent.includes("$\\frac{$") && art.host.textContent.includes("$5"));
+  const bad = await render(["$\\href{javascript:pwned++}{x}$", "$\\color{red;background:url(" + location.origin + "/leak?color)}{x}$", "$\\text{<img src=x onerror=pwned++>}$", "$\\unicode[url(" + location.origin + "/leak?font)]{120}$",
+    fence + "mermaid\n%%{init: {\"securityLevel\": \"loose\", \"theme\": \"base\", \"themeCSS\": \"* { background: url(" + location.origin + "/leak?css) }\"}}%%\nflowchart LR\na[\"<img src=x onerror='parent.pwned++'>\"] --> b\nclick a \"javascript:pwned++\"\nclick b call pwned()\n" + fence,
+    fence + "mermaid\nflowchart LR\na@{ img: \"" + location.origin + "/leak?image\", label: \"x\" }\n" + fence].join("\n\n"));
+  await new Promise((done) => setTimeout(done, 2500));
+  for (const each of bad.host.querySelectorAll("a, svg, img")) each.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  check("nothing in them runs", window.pwned === 0, window.pwned);
+  check("only shapes come back", [...bad.host.querySelectorAll("svg *")].every((e) => ["g", "path", "rect", "line", "svg", "text", "tspan", "polygon", "circle", "ellipse", "polyline"].includes(e.localName) && [...e.attributes].every((a) => !/^on|href|style/.test(a.name) && !/url|javascript/i.test(a.value))), bad.host.innerHTML.slice(0, 800));
+  const mine = await render("$\\def\\hey{1}\\hey$ $\\hey$");
+  const theirs = await render("$\\hey$");
+  await new Promise((done) => setTimeout(done, 1500));
+  check("a command stays in its document", mine.host.querySelectorAll("svg").length === 2 && theirs.host.querySelector("svg")?.outerHTML !== mine.host.querySelectorAll("svg")[1]?.outerHTML);
+  const framed = await render("<style>p { color: red }</style>\n\n$x$\n\n" + fence + "mermaid\npie\n\"A\" : 1\n" + fence);
+  check("full HTML has them too", framed.framed === true && framed.host.firstElementChild.localName === "iframe");
+  check("they can stay text", (await render("$x$", { draw: false })).host.textContent.includes("$x$"));
+
   // Everything a script could try, from inside the frame. It writes what worked.
   const attack = `<style>p { color: rgb(1, 2, 3) }</style><form action="${location.origin}/leak?form" method="post"><input name="a"></form>
 <p id="p">text</p><div id="out">static</div>
@@ -280,9 +305,10 @@ setTimeout(() => { location = to + "location"; }, 3000);
     "xml": "```mdp-xml\n<!DOCTYPE a [<!ENTITY b 'c'>]><list><item id='1' href='javascript:x()'>One <b>&lt;script&gt;</b></item></list>\n```\n",
     "html": "<p align=center><kbd>a</kbd><unknown>words</unknown><b id=x class=y title='\"<&'>c</b><br/></p>\n\n<details open><summary>s</summary>t</details>\n\n<div style='color:red;font-size:12px'>x</div><section data-x=1 aria-label=l>y",
   };
+  texts.math = "a $x_1$ <span data-math=inline onclick=x>$y$</span> <span data-math=other>b</span> <b data-math=inline>c</b>\n\n$$\na < b\n$$";
   for (const name of await (await fetch("/native/")).json()) texts[name] = await (await fetch("/native/source/" + name)).text();
   for (const [name, source] of Object.entries(texts)) for (const pictures of [false, true]) {
-    const here = await renderMdp(source, { baseUrl: base, pictures }), core = await renderToHtml(source, { baseUrl: base, pictures });
+    const here = await renderMdp(source, { baseUrl: base, pictures, draw: false }), core = await renderToHtml(source, { baseUrl: base, pictures });
     const doc = new DOMParser().parseFromString(core.html, "text/html");
     check("nothing dangerous from the core: " + name, [...doc.querySelectorAll("*")].every((each) => !/^(script|style|iframe|svg|math|form|button|base|meta|link|object|embed)$/.test(each.localName) || each === doc.head) &&
       [...doc.querySelectorAll("*")].every((each) => [...each.attributes].every((a) => !a.name.startsWith("on") && !/^\s*(javascript|vbscript|data:text)/i.test(a.value))));

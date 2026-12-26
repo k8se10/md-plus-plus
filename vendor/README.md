@@ -51,6 +51,17 @@ from Microsoft's WebView2 SDK 1.0.4370.26, taken from the NuGet package. The
 licence is in `LICENSE.txt` and `NOTICE.txt`. The app loads the DLL when View mode
 is first used, and edits without it if it is missing.
 
+## MathJax and Mermaid
+
+**Status: bundled, unmodified, in `docs/`**, beside the renderer that uses them. `tools/make_drawing.py` puts
+`mathjax.js` and `mermaid.js` together from the npm packages, whose checksums matched those that npm publishes:
+
+- mathjax 4.1.3: <https://registry.npmjs.org/mathjax/-/mathjax-4.1.3.tgz>
+- mermaid 13.0.0: <https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz>
+
+The first is `tex-svg.js` with the extensions the script names, so that nothing has to load later. To update, unpack new
+packages, run the script on them, and change this section, `LICENSE` and `docs/LICENSES.txt`.
+
 ## isotherm-sans/
 
 **Status: vendored, unmodified.** Isotherm Sans 0.5, the interface font, by k8se10

@@ -1,6 +1,6 @@
 // The page behind View mode. The app sends {id, base, position}; this fetches
 // the text, renders it and reports back.
-import { renderHtml, renderMdp } from "./mdp-renderer.js";
+import { drawIn, renderHtml, renderMdp } from "./mdp-renderer.js";
 
 const app = window.chrome.webview;
 const article = document.getElementById("rendered");
@@ -79,6 +79,12 @@ globalThis.mdpHidden = () => { // Scripts end with the view: a hidden one could 
   current?.rendered.dispose();
   current = null;
   article.replaceChildren();
+};
+globalThis.mdpDraw = async (id, frames) => { // Of a page for the printer: gives it back with its formulas and diagrams, for paper.
+  const whole = new DOMParser().parseFromString(await (await fetch("drawing?" + id)).text(), "text/html"); // Inert.
+  await drawIn(whole.body, { frames });
+  for (const dark of whole.querySelectorAll(".mdp-diagram source")) dark.remove();
+  app.postMessage("drawn:" + id + ":<!doctype html>" + whole.documentElement.outerHTML);
 };
 globalThis.mdpToggleScripts = () => { if (current?.rendered.hasScripts) show(current.data, !current.scripts, current.pictures); };
 globalThis.mdpSelectAll = () => {

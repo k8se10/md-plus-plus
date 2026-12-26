@@ -18,8 +18,9 @@ source-available licence.
 2. **Scintilla 5.7.0 and Lexilla 5.6.0**, copied in from official scintilla.org
    releases with licences and checksums. No unofficial mirrors.
 3. **GitHub styling:** vendored `github-markdown-css` (MIT). Mermaid and
-   MathJax are bundled and loaded only when a document uses them. *Not done yet:*
-   pages use our own GitHub-like `docs/viewer.css`, and maths and diagrams show as text.
+   MathJax are bundled and loaded only when a document uses them, in a sealed frame of
+   their own (done 2026-12-26, `src/web/README.md`). *Not done yet:* pages use our own
+   GitHub-like `docs/viewer.css`.
 4. **MDP is the one shared form.** Every markup language converts into MDP and
    back out. Exporting to a weaker format, including Markdown, reports what was
    simplified, never a silent loss. Programming languages are edited as

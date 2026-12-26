@@ -38,6 +38,7 @@ add_library(mdpp_core STATIC
     src/library/mdp.cpp
     src/library/safe_html.cpp
     src/markdown/gfm.cpp
+    src/markdown/math.cpp
     src/markup/document_tree.cpp
     src/markup/markup.cpp
     src/markup/mixed.cpp

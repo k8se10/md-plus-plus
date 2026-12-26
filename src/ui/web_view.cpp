@@ -41,6 +41,9 @@ constexpr Page kPages[] = {
     {L"mdp-renderer.js", IDR_RENDERER_JS, L"text/javascript; charset=utf-8"},
     {L"mdp-worker.js", IDR_WORKER_JS, L"text/javascript; charset=utf-8"},
     {L"mdp-core.js", IDR_CORE_JS, L"text/javascript; charset=utf-8"},
+    {L"mdp-draw.html", IDR_DRAW_HTML, L"text/html; charset=utf-8"},
+    {L"mathjax.js", IDR_MATHJAX_JS, L"text/javascript; charset=utf-8"},
+    {L"mermaid.js", IDR_MERMAID_JS, L"text/javascript; charset=utf-8"},
     {L"isotherm-regular.ttf", IDR_FONT_REGULAR, L"font/ttf"},
     {L"isotherm-italic.ttf", IDR_FONT_ITALIC, L"font/ttf"},
     {L"isotherm-bold.ttf", IDR_FONT_BOLD, L"font/ttf"},
@@ -88,8 +91,9 @@ void WebView::Close() {
 
 void WebView::Fail() {
     Close();
-    visible_ = false;
-    if (events_.failed) events_.failed();
+    const bool shown = std::exchange(visible_, false);
+    if (const auto drawn = std::exchange(drawn_, nullptr)) drawn({});
+    if (shown && events_.failed) events_.failed();
 }
 
 void WebView::Show(HWND parent, Events events, std::string_view utf8, const std::wstring& folder, double position, bool html, bool pictures) {
@@ -205,7 +209,7 @@ void WebView::Setup() {
             LPWSTR uri = nullptr;
             navigation->get_Uri(&uri);
             const std::wstring address = Take(uri);
-            const bool own = address == std::wstring(kFrames) + L"mdp-frame.html" || address == std::wstring(kFrames) + L"mdp-frame-run.html" || address.starts_with(L"about:srcdoc") || address == L"about:blank";
+            const bool own = address == std::wstring(kFrames) + L"mdp-frame.html" || address == std::wstring(kFrames) + L"mdp-frame-run.html" || address == std::wstring(kFrames) + L"mdp-draw.html" || address.starts_with(L"about:srcdoc") || address == L"about:blank";
             return own ? S_OK : navigation->put_Cancel(TRUE);
         }).Get(), &token);
     web_->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>(
@@ -262,7 +266,7 @@ HRESULT WebView::Serve(ICoreWebView2WebResourceRequestedEventArgs* request) {
     request->get_Request(&asked);
     asked->get_Uri(&uri);
     const std::wstring address = Take(uri);
-    const bool frames = address.starts_with(kFrames); // Only ever gets the two frame pages.
+    const bool frames = address.starts_with(kFrames); // Only ever gets the frame pages.
     std::wstring name = address.substr(frames ? kFrames.size() : kApp.size());
     const std::wstring query = name.find(L'?') == std::wstring::npos ? L"" : name.substr(name.find(L'?') + 1);
     name = name.substr(0, name.find_first_of(L"?#"));
@@ -273,8 +277,12 @@ HRESULT WebView::Serve(ICoreWebView2WebResourceRequestedEventArgs* request) {
         bytes = text_;
         type = L"text/plain; charset=utf-8";
     }
+    if (!frames && name == L"drawing" && query == std::to_wstring(drawings_)) {
+        bytes = drawing_;
+        type = L"text/plain; charset=utf-8";
+    }
     for (const Page& page : kPages) {
-        const bool framePage = page.resource == IDR_FRAME_HTML || page.resource == IDR_FRAME_RUN_HTML;
+        const bool framePage = page.resource == IDR_FRAME_HTML || page.resource == IDR_FRAME_RUN_HTML || page.resource == IDR_DRAW_HTML;
         if (name == page.name && framePage == frames) bytes = LoadPage(page.resource), type = page.type;
     }
     ComPtr<IStream> stream;
@@ -304,7 +312,11 @@ void WebView::OnMessage(const std::wstring& message) {
         ready_ = true;
         starting_ = false;
         web_->ExecuteScript((L"mdpTint(" + std::to_wstring(tint_) + L")").c_str(), nullptr);
-        Send();
+        if (visible_) Send();
+        if (drawn_) SendDrawing();
+    } else if (message.starts_with(L"drawn:")) {
+        const std::size_t end = message.find(L':', 6);
+        if (end != std::wstring::npos && drawn_ && wcstoul(message.c_str() + 6, nullptr, 10) == drawings_) std::exchange(drawn_, nullptr)(platform::ToUtf8(std::wstring_view(message).substr(end + 1)));
     } else if (message.starts_with(L"shown:")) {
         shown_ = static_cast<unsigned>(wcstoul(message.c_str() + 6, nullptr, 10));
     } else if (message.starts_with(L"open:")) {
@@ -317,6 +329,19 @@ void WebView::OnMessage(const std::wstring& message) {
         position_ = std::clamp(wcstod(message.c_str() + 9, nullptr), 0.0, 1.0);
         if (events_.scrolled) events_.scrolled(position_);
     }
+}
+
+void WebView::Draw(HWND parent, std::string html, std::function<void(std::string)> done) {
+    parent_ = parent;
+    drawing_ = std::move(html);
+    drawn_ = std::move(done);
+    ++drawings_;
+    if (ready_) SendDrawing();
+    else if (!starting_) Start();
+}
+
+void WebView::SendDrawing() {
+    web_->ExecuteScript((L"mdpDraw(" + std::to_wstring(drawings_) + L", '" + std::wstring(kFrames) + L"')").c_str(), nullptr);
 }
 
 void WebView::OpenLink(const std::wstring& address) {

@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "../markdown/gfm.h"
+#include "../markdown/math.h"
 #include "../mdp/data_block.h"
 
 namespace mdpp::convert {
@@ -128,9 +129,18 @@ struct Line {
     bool html = false; // Raw HTML, where Markdown does not work, so neither do the others.
 };
 
+// Code, and formulas, in which "_" and "^" are not marks either.
+markdown::CodeMap NotWords(string_view text) {
+    markdown::CodeMap map = markdown::MapCode(text);
+    const std::vector<markdown::Formula> formulas = markdown::FindFormulas(text, map);
+    for (const markdown::Formula& each : formulas) map.code.push_back(each.range);
+    if (!formulas.empty()) std::ranges::sort(map.code, {}, &markdown::Range::begin);
+    return map;
+}
+
 class Finder {
 public:
-    explicit Finder(const Plain& plain) : text_(plain.text), code_(markdown::MapCode(plain.text)) {
+    explicit Finder(const Plain& plain) : text_(plain.text), code_(NotWords(plain.text)) {
         Split();
         Block();
         for (const auto& [range, language] : Chosen(plain)) {
@@ -643,7 +653,7 @@ public:
 
     std::string Run() {
         if (std::ranges::none_of(found_.parts, [](const MixedPart& part) { return part.chosen || part.language != Markup::Markdown; })) return {};
-        for (const auto& range : markdown::MapCode(text_).code) found_.whole.push_back(range);
+        for (const auto& range : NotWords(text_).code) found_.whole.push_back(range);
         for (std::size_t at = 0; (at = text_.find('<', at)) != kNone; ++at) {
             const std::size_t end = at + 1 < text_.size() && (IsLetter(text_[at + 1]) || text_[at + 1] == '/' || text_[at + 1] == '!') ? text_.substr(at, 2000).find('>') : kNone;
             if (end != kNone) found_.whole.push_back({at, at + end + 1});

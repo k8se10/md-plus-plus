@@ -11,8 +11,11 @@
 // only if you pass { scripts: true }, and then nothing loads from the network.
 // Pictures from other sites wait for { pictures: true }: loading one tells its site
 // that the document was opened. hasWebPictures in the result says there are some.
+// Formulas ($x$, $$x$$) and ```mermaid blocks are drawn. The libraries that do it run in a
+// sealed frame too, and only load when a document has some.
 // Without a browser, renderToHtml(text) gives the ordinary part as a string.
-// Needs mdp-worker.js and mdp-core.js, and mdp-frame.html and mdp-frame-run.html for full HTML.
+// Needs mdp-worker.js and mdp-core.js, and mdp-frame.html and mdp-frame-run.html for full HTML,
+// and mdp-draw.html, mathjax.js and mermaid.js for drawing; without those, the text shows.
 import { NAME, run } from "./mdp-worker.js";
 
 const TAGS = new Set(("a abbr b blockquote br caption cite code col colgroup dd del details dfn div dl dt em figcaption " +
@@ -125,7 +128,8 @@ export async function renderToHtml(text, { baseUrl, assetPrefix, pictures = fals
  * type and version, as the document states them (version 0: it does not).
  * baseUrl resolves relative links and images. Call dispose() once the fragment
  * is no longer shown, to release its embedded files. pictures: true loads pictures
- * from other sites too; ask the reader first.
+ * from other sites too; ask the reader first. draw: false leaves formulas and
+ * diagrams as text. Where drawing takes long, they are put into the fragment later.
  *
  * For a document in a sealed frame the result also has framed: true, hasScripts,
  * and send(), and these options apply:
@@ -136,7 +140,7 @@ export async function renderToHtml(text, { baseUrl, assetPrefix, pictures = fals
  *               a new tab, after a question if scripts are running
  */
 export async function renderMdp(text, options = {}) {
-  const { baseUrl, pictures = false } = options;
+  const { baseUrl, pictures = false, draw = true } = options;
   const { html, assets, simplified, warnings, language, type, version } = await core("unsafeHtml", text);
   if (language === "html") return renderHtml(text, options); // The file is a page itself.
   const whole = new DOMParser().parseFromString(html, "text/html"); // Inert: nothing in it runs or loads.
@@ -144,6 +148,7 @@ export async function renderMdp(text, options = {}) {
   if (needsFrame(whole)) {
     addAlerts(whole.body);
     addHeadingIds(whole.body, "");
+    if (draw) await drawAll(whole.body, options.frames, LONGEST_WAIT); // It cannot be added later.
     return { ...await sealed(whole, assets, options, false), simplified, warnings, type, version };
   }
   const urls = [];
@@ -164,6 +169,7 @@ export async function renderMdp(text, options = {}) {
   copyChildren(source, fragment, context);
   addAlerts(fragment);
   addHeadingIds(fragment);
+  if (draw) await drawAll(fragment, options.frames, SHORT_WAIT);
   divide(fragment);
   return { fragment, hasWebPictures: context.hasWebPictures, simplified, warnings, type, version, dispose: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
 }
@@ -308,6 +314,158 @@ async function sealed(whole, assets, { baseUrl, frames, clear = false, scripts =
   };
 }
 
+// --- Formulas and diagrams ---------------------------------------------------------------
+// Drawn by MathJax and Mermaid in a sealed frame of their own (mdp-draw.html). What comes back
+// is not trusted: a formula is built anew from a list of shapes, so that it can take the colour
+// of the words around it, and a diagram becomes a picture, in which nothing can run or load.
+const SHORT_WAIT = 1200, LONGEST_WAIT = 20_000; // Milliseconds for all of a document.
+const ONE_WAIT = 10_000;                        // For one of them. Then the frame is given up.
+const MOST_KEPT = 1000, LONGEST_TEXT = 50_000;
+const SHAPES = new Set("svg g path rect line polygon polyline ellipse circle text tspan".split(" "));
+const SHAPE_ATTRIBUTES = new Set(("viewBox width height d transform x y x1 y1 x2 y2 cx cy r rx ry points fill stroke stroke-width stroke-dasharray " +
+  "stroke-linecap stroke-linejoin font-size font-style font-weight text-anchor preserveAspectRatio").split(" "));
+const LIBRARY = { math: "mathjax.js", diagram: "mermaid.js" };
+const DEFINES = /\\(?:def|let|(?:re)?new|provide|Declare)/; // Commands for the formulas below it.
+const drawn = new Map(); // By what was asked for.
+let drawing; // The frame, once there: a promise.
+let books = 0, asked = 0;
+
+function openDrawing(frames) {
+  return new Promise((done, fail) => {
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts"); // No allow-same-origin, ever.
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.cssText = "position:fixed;left:-3000px;top:0;width:1200px;height:800px;border:0;visibility:hidden"; // Laid out, as they measure words.
+    frame.src = new URL("mdp-draw.html", frames ?? import.meta.url).href;
+    const { port1: port, port2 } = new MessageChannel(), waiting = new Map(), sent = new Set();
+    const close = () => { frame.remove(); port.close(); drawing = undefined; for (const { fail: stop } of waiting.values()) stop(new Error("It took too long")); };
+    port.onmessage = ({ data }) => {
+      const job = waiting.get(data?.id);
+      waiting.delete(data?.id);
+      if (typeof data?.svg === "string") job?.done(data.svg);
+      else job?.fail(Object.assign(new Error(String(data?.mistake).slice(0, 300)), { mistake: true }));
+    };
+    const draw = async (kind, text, options) => {
+      let code;
+      if (!sent.has(kind)) {
+        const file = await fetch(new URL(LIBRARY[kind], import.meta.url));
+        if (!file.ok) throw new Error(LIBRARY[kind] + " is missing");
+        code = await file.text();
+        sent.add(kind);
+      }
+      const id = ++asked;
+      return new Promise((good, bad) => {
+        const timer = setTimeout(close, ONE_WAIT);
+        const end = (what) => (value) => { clearTimeout(timer); what(value); };
+        waiting.set(id, { done: end(good), fail: end(bad) });
+        port.postMessage({ id, kind, text, code, ...options });
+      });
+    };
+    frame.addEventListener("load", () => { frame.contentWindow.postMessage(null, "*", [port2]); done(draw); }, { once: true });
+    frame.addEventListener("error", () => { close(); fail(new Error("mdp-draw.html is missing")); }, { once: true });
+    document.body.append(frame);
+  });
+}
+
+async function drawOne(kind, text, options, frames) {
+  const key = options.own ? "" : kind + options.display + options.dark + text;
+  if (key && drawn.has(key)) return drawn.get(key);
+  const svg = await (await (drawing ??= openDrawing(frames)))(kind, text, options);
+  if (drawn.size >= MOST_KEPT) drawn.delete(drawn.keys().next().value);
+  if (key) drawn.set(key, svg);
+  return svg;
+}
+
+function shapes(svg) {
+  const root = new DOMParser().parseFromString(svg, "text/html").querySelector("svg"); // Inert.
+  if (!root) return null;
+  const build = (node) => {
+    const copy = document.createElementNS("http://www.w3.org/2000/svg", node.localName);
+    for (const { name, value } of node.attributes) if (SHAPE_ATTRIBUTES.has(name) && !/[(][^)]*[:"'#]|url|\\/i.test(value)) copy.setAttribute(name, value);
+    return copy;
+  };
+  const made = build(root), work = [[root, made]];
+  while (work.length) {
+    const [from, to] = work.pop();
+    for (const child of from.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        if (/^t(ext|span)$/.test(to.localName)) to.append(child.data);
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        const known = SHAPES.has(child.localName), copy = known ? build(child) : to;
+        if (known) to.append(copy);
+        if (copy.localName === "text") copy.setAttribute("font-family", "Cambria Math, STIX Two Math, Latin Modern Math, serif"), copy.setAttribute("stroke", "none");
+        work.push([child, copy]);
+      }
+    }
+  }
+  const lower = /vertical-align:\s*(-?[\d.]+(?:ex|em|px))/.exec(root.getAttribute("style") ?? "");
+  if (lower) made.style.verticalAlign = lower[1];
+  return made;
+}
+
+// A diagram for one theme, as the address of a picture. A data: address can only ever be a picture.
+function pictureOf(svg) {
+  const whole = new DOMParser().parseFromString(svg, "image/svg+xml"), root = whole.documentElement;
+  if (root.localName !== "svg") throw new Error("It is no picture");
+  const [, , width, height] = (root.getAttribute("viewBox") ?? "").split(/[\s,]+/).map(Number);
+  if (width > 0 && height > 0) root.setAttribute("width", width), root.setAttribute("height", height);
+  const bytes = new TextEncoder().encode(new XMLSerializer().serializeToString(whole));
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { address: "data:image/svg+xml;base64," + btoa(binary), width: Math.round(width) || undefined };
+}
+
+/** Draws the formulas and diagrams in a page made by renderToHtml, or in part of one. */
+export const drawIn = (root, { frames } = {}) => drawAll(root, frames, LONGEST_WAIT);
+
+async function drawAll(root, frames, patience) {
+  const jobs = [];
+  const block = (code) => code.parentElement?.localName === "pre" ? code.parentElement : code;
+  for (const place of root.querySelectorAll("span[data-math], pre > code.language-math, pre > code.language-mermaid")) {
+    const code = place.localName === "code", kind = code && place.classList.contains("language-mermaid") ? "diagram" : "math";
+    const display = code || place.dataset.math === "display", marks = code ? 0 : display ? 2 : 1;
+    const text = place.textContent.slice(marks, place.textContent.length - marks).trim();
+    if (text && text.length < LONGEST_TEXT) jobs.push({ place: block(place), kind, text, display });
+  }
+  if (!jobs.length || typeof document === "undefined" || !document.body) return;
+  const from = ++books, own = jobs.some(({ kind, text }) => kind === "math" && DEFINES.test(text));
+  const all = (async () => {
+    for (const { place, kind, text, display } of jobs) {
+      try {
+        if (kind === "math") {
+          const svg = shapes(await drawOne(kind, text, { display, from, own }, frames));
+          if (!svg) continue;
+          const box = place.localName === "pre" ? place.ownerDocument.createElement("span") : place;
+          svg.setAttribute("role", "img");
+          svg.setAttribute("aria-label", text);
+          box.dataset.math = display ? "display" : "inline";
+          box.replaceChildren(svg);
+          if (box !== place) place.replaceWith(box);
+        } else {
+          const [light, dark] = [pictureOf(await drawOne(kind, text, { dark: false }, frames)), pictureOf(await drawOne(kind, text, { dark: true }, frames))];
+          const page = place.ownerDocument, box = page.createElement("picture"), image = page.createElement("img"), other = page.createElement("source");
+          other.setAttribute("media", "(prefers-color-scheme: dark)");
+          other.setAttribute("srcset", dark.address);
+          image.setAttribute("alt", "Diagram: " + text.slice(0, 1000));
+          image.setAttribute("src", light.address);
+          if (light.width) image.setAttribute("width", light.width);
+          box.className = "mdp-diagram";
+          box.append(other, image);
+          place.replaceWith(box);
+        }
+      } catch (error) { // The text stays, and says why.
+        if (!error.mistake) { console.warn(error.message); if (!/too long/.test(error.message)) return; }
+        const note = place.ownerDocument.createElement(place.localName === "pre" ? "p" : "small");
+        note.className = "mdp-mistake";
+        note.textContent = (error.mistake ? "Not drawn: " : "") + error.message.split("\n")[0];
+        place.after(note);
+      }
+    }
+  })();
+  await Promise.race([all, new Promise((done) => setTimeout(done, patience))]);
+}
+
 // Builds new nodes from an allowlist instead of deleting bad ones in place.
 // Iterative, so deeply nested input cannot overflow the stack.
 function copyChildren(from, to, context) {
@@ -343,6 +501,7 @@ function copyElement(node, tag, context) {
   if (!node.hasAttributes()) return copy; // Most elements; keeps large documents fast.
   for (const { name, value } of node.attributes) {
     if (ATTRIBUTES.has(name)) copy.setAttribute(name, value);
+    if (name === "data-math" && tag === "span" && (value === "inline" || value === "display")) copy.setAttribute(name, value);
   }
   if (node.hasAttribute("style")) for (const name of STYLES) {
     const value = node.style.getPropertyValue(name);

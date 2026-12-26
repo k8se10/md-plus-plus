@@ -879,7 +879,7 @@ def printing(exe, data, root, shots):
     picture = root / "dot.svg"
     picture.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="18" fill="green"/></svg>')
     page = root / "to print.mdp"
-    page.write_text("# On paper\n\nSome **bold** words.\n\n![dot](dot.svg)\n\n| a | b |\n|---|---|\n" + "| 1 | 2 |\n" * 90, encoding="utf-8")
+    page.write_text("# On paper\n\nSome **bold** words and $x^2$.\n\n```mermaid\nflowchart LR\na[One] --> b[Two]\n```\n\n![dot](dot.svg)\n\n| a | b |\n|---|---|\n" + "| 1 | 2 |\n" * 90, encoding="utf-8")
     code = root / "to print.py"
     code.write_text("def go(a, b):\n    return a < b\n" * 60)
     styled = root / "styled.html"
@@ -893,8 +893,8 @@ def printing(exe, data, root, shots):
             app.pick_file(path)
             check(f"{name} is open", wait(lambda: path.name in app.title(), 5))
         user32.PostMessageW(app.window, WM_COMMAND, command, 0)
-        box = wait(lambda: app.find("#32770"), 5)
-        check(f"Print opens for {name}", box and "Print" in app.text_of_window(box))
+        box = wait(lambda: (shown := app.find("#32770")) and "Print" in app.text_of_window(shown) and shown, 15)  # Not the one that says what is being drawn.
+        check(f"Print opens for {name}", box)
         check(f"with a preview for {name}", wait(lambda: user32.FindWindowExW(wintypes.HWND(box), None, "Chrome_WidgetWin_0", None), 15))
         time.sleep(4)
         choice = user32.FindWindowExW(wintypes.HWND(box), None, "MDPlusPlusModeSwitch", None)

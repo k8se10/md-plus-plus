@@ -89,6 +89,13 @@ add_executable(file_search_test file_search_test.cpp)
 target_link_libraries(file_search_test PRIVATE mdpp_platform)
 add_test(NAME file_search COMMAND file_search_test)
 
+add_executable(math_test math_test.cpp)
+target_link_libraries(math_test PRIVATE mdpp_core)
+if(MSVC)
+    target_compile_options(math_test PRIVATE /W4 /utf-8 /permissive-)
+endif()
+add_test(NAME math COMMAND math_test)
+
 add_executable(compare_test compare_test.cpp)
 target_link_libraries(compare_test PRIVATE mdpp_platform)
 add_test(NAME compare COMMAND compare_test)

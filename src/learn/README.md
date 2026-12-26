@@ -14,4 +14,4 @@ The lessons, without the window that shows them (`src/ui/lesson_panel`,
 that its answer solves it and that its beginning does not.
 
 Texts are for someone who has never seen the language. Say only what MD++ really does: diagrams
-and formulas are checked here, but shown as text.
+and formulas are checked here as text; the page draws them.

@@ -54,5 +54,17 @@ document.querySelector("#here").replaceChildren(fragment);
 ```
 
 A page with a Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`, its own site in `worker-src` if it has that,
-`blob:` in `img-src`, and the frame files' address in `frame-src`. Maths and Mermaid diagrams are not drawn yet; they
-show as text.
+`blob:` and `data:` in `img-src`, and the frame files' address in `frame-src`.
+
+## Formulas and diagrams
+
+Copy `mdp-draw.html`, `mathjax.js` and `mermaid.js` too if you want them drawn. Without them, or with `{ draw: false }`, their text shows.
+
+The C++ core finds the formulas (`src/markdown/math`), keeps Markdown out of them, and gives them as `<span data-math="inline">$x$</span>`,
+in the safe HTML too. The renderer then sends each to `mdp-draw.html`, a sandboxed frame with an origin of its own and no
+network, where MathJax and Mermaid run. They load only when a document needs them. What comes back is not trusted:
+a formula is built anew from a list of shapes, and a diagram becomes a picture at a `data:` address. One that takes ten seconds
+ends the frame. The script's hash in `mdp-draw.html` must match, and `tests/web_renderer_test.html` must keep attacking it.
+
+`mathjax.js` and `mermaid.js` are made from the npm packages by `tools/make_drawing.py` (`vendor/README.md`). MathJax would load rarer
+alphabets, such as that of `\mathbb{R}`, from its website; those letters are written with the PC's own fonts instead.

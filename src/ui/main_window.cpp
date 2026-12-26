@@ -2538,13 +2538,26 @@ void MainWindow::Print() {
             runs.push_back({run.size, std::string(run.color == paper.text ? "" : color) + (run.bold ? "font-weight:bold;" : "") + (run.italic ? "font-style:italic;" : "")});
         }
     }
-    const auto made = Meanwhile(window_, instance_, L"Preparing " + tab.name + L"...", [=, name = platform::ToUtf8(tab.name), based = !folder.empty(), css = std::string(PrintStyle())] {
+    auto made = Meanwhile(window_, instance_, L"Preparing " + tab.name + L"...", [=, name = platform::ToUtf8(tab.name), based = !folder.empty(), css = std::string(PrintStyle())] {
         PrintChoice choice;
         if (text) choice.view = convert::PageForPrinting(text().text, html ? convert::PrintKind::Html : convert::PrintKind::Mdp, name, based ? "https://doc.mdpp.invalid/" : "", css);
         choice.edit = convert::PageForPrinting(written, convert::PrintKind::PlainText, name, "", css, runs);
         return choice;
     });
     if (!made) return;
+    if (made->view && std::ranges::any_of(std::initializer_list<std::string_view>{"data-math=\"", "language-math", "language-mermaid"}, [&](std::string_view each) { return made->view->html.find(each) != std::string::npos; })) {
+        struct Drawing {
+            platform::UniqueHandle done{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+            std::string html;
+        };
+        const auto drawing = std::make_shared<Drawing>();
+        web_->Draw(window_, made->view->html, [drawing](std::string html) {
+            drawing->html = std::move(html);
+            SetEvent(drawing->done.get());
+        });
+        if (!WaitWithWords(window_, instance_, L"Drawing the formulas and diagrams...", drawing->done.get())) return;
+        if (!drawing->html.empty()) made->view->html = std::move(drawing->html); // Otherwise they are printed as text.
+    }
     if (!PrintDocument(window_, instance_, *made, folder, settings_.pictures)) Ask(L"Printing needs Microsoft's WebView2 Runtime, which Windows 11 has. It may be missing or too old here.", MB_OK | MB_ICONERROR);
     FocusActiveView();
 }

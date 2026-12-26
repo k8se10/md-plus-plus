@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "gfm.h"
 
+#include "math.h"
+
 #include <algorithm>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -205,7 +208,69 @@ CodeMap MapCode(std::string_view text) {
     return map;
 }
 
+namespace {
+
+// Formulas go through the parser as one letter it does not know, with a number, so that nothing
+// in them is read as Markdown. A text that has these letters already gets no formulas.
+constexpr std::string_view kStandIn = "\xEE\x80\x80", kStandInEnd = "\xEE\x80\x81"; // U+E000 and U+E001, private use.
+
+struct WithStandIns {
+    std::string text;
+    std::vector<const Formula*> formulas; // By number. The same words have the same one, as link names must match.
+};
+
+WithStandIns HideFormulas(std::string_view text, const std::vector<Formula>& found) {
+    WithStandIns out;
+    std::map<std::pair<bool, std::string_view>, std::size_t> numbers;
+    std::size_t at = 0;
+    for (const Formula& each : found) {
+        const auto [place, added] = numbers.emplace(std::pair(each.display, std::string_view(each.tex)), out.formulas.size());
+        if (added) out.formulas.push_back(&each);
+        out.text.append(text, at, each.range.begin - at).append(kStandIn).append(std::to_string(place->second)).append(kStandInEnd);
+        at = each.range.end;
+    }
+    out.text.append(text, at);
+    return out;
+}
+
+std::string PutFormulas(std::string_view html, const std::vector<const Formula*>& formulas) {
+    std::string out;
+    std::size_t at = 0;
+    bool inTag = false; // Such as the words for a picture: no element can be there.
+    for (std::size_t next; (next = html.find(kStandIn, at)) != std::string_view::npos;) {
+        const std::size_t end = html.find(kStandInEnd, next);
+        const auto number = static_cast<std::size_t>(std::strtoull(std::string(html.substr(next + kStandIn.size(), 20)).c_str(), nullptr, 10));
+        if (end == std::string_view::npos || number >= formulas.size()) break;
+        out.append(html, at, next - at);
+        const Formula& formula = *formulas[number];
+        if (const std::string_view passed = html.substr(at, next - at); passed.find_last_of("<>") != std::string_view::npos) inTag = passed[passed.find_last_of("<>")] == '<';
+        if (!inTag) out.append("<span data-math=\"").append(formula.display ? "display" : "inline").append("\">");
+        const std::string_view mark = formula.display ? "$$" : "$";
+        out += mark;
+        for (const char c : formula.tex) {
+            if (c == '&') out += "&amp;";
+            else if (c == '<') out += "&lt;";
+            else if (c == '>') out += "&gt;";
+            else if (c == '"') out += "&quot;";
+            else out += c;
+        }
+        out += mark;
+        if (!inTag) out += "</span>";
+        at = end + kStandInEnd.size();
+    }
+    return out.append(html, std::min(at, html.size()));
+}
+
+} // namespace
+
 std::string RenderUnsafeHtml(std::string_view text) {
+    if (text.find('$') != std::string_view::npos && text.find(kStandIn) == std::string_view::npos && text.find(kStandInEnd) == std::string_view::npos) {
+        const std::vector<Formula> found = FindFormulas(text, MapCode(text));
+        if (!found.empty()) {
+            const WithStandIns hidden = HideFormulas(text, found);
+            return PutFormulas(RenderUnsafeHtml(hidden.text), hidden.formulas);
+        }
+    }
     const Parsed parsed = Parse(text);
     if (text.find(kSpanOpens) != std::string_view::npos) CarrySpans(parsed.document.get());
     struct Free {

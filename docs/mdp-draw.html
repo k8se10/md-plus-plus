@@ -1,0 +1,76 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT
+Draws formulas and diagrams for mdp-renderer.js, which loads this in a sandboxed frame out of
+sight. The two libraries that do it, and the documents they read, are kept away from the page:
+this frame has an origin of its own, may load nothing, and only gives back pictures as text,
+which the renderer does not trust either. -->
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wKoqDyfs4HPF+NlUW/9c8VE54M49dDXKAOfDBSpSMNA=' blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<body>
+<script>
+const libraries = new Map(); // By kind, once there: a promise.
+const load = (code) => new Promise((done, fail) => {
+  const script = document.createElement("script");
+  script.src = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  script.onload = done;
+  script.onerror = () => fail(new Error("The library did not load"));
+  document.head.append(script);
+});
+
+const PACKAGES = ["base", "ams", "amscd", "bbox", "boldsymbol", "braket", "cancel", "cases", "centernot", "color", "configmacros", "enclose", "extpfeil",
+  "gensymb", "mathtools", "mhchem", "newcommand", "noundefined", "textcomp", "textmacros", "unicode", "units", "upgreek", "verb"];
+let formulas, book; // MathJax's document, and the one of ours it is for. Commands defined in one do not reach another.
+
+function newBook() {
+  const parts = MathJax._;
+  const output = new parts.output.svg_ts.SVG({ fontCache: "none", linebreaks: { inline: false } });
+  // Rarer alphabets would come from the network. Without them, their letters are written with the PC's own fonts.
+  for (const variant of Object.values(output.font.variant)) {
+    for (const code in variant.chars) if (!Array.isArray(variant.chars[code])) delete variant.chars[code];
+  }
+  const input = new parts.input.tex_ts.TeX({ packages: PACKAGES });
+  formulas = new parts.handlers.html.HTMLHandler.HTMLHandler(parts.adaptors.browserAdaptor.browserAdaptor()).create(document, { InputJax: input, OutputJax: output });
+}
+
+const START = {
+  math: async (code) => {
+    // Its usual start would add menus, speech and a worker for it.
+    const ready = new Promise((done) => { globalThis.MathJax = { startup: { typeset: false, ready: done } }; });
+    await load(code);
+    await ready;
+  },
+  diagram: async (code) => {
+    await load(code);
+  },
+};
+const DRAW = {
+  math: (text, { display, from }) => {
+    if (!formulas || book !== from) newBook();
+    book = from;
+    const made = formulas.convert(text, { display, em: 16, ex: 8, containerWidth: 1280 }).querySelector("svg");
+    const mistake = made.querySelector("[data-mjx-error]");
+    if (mistake) throw new Error(mistake.getAttribute("data-mjx-error"));
+    return made.outerHTML;
+  },
+  diagram: async (text, { dark, id }) => {
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false, theme: dark ? "dark" : "default", suppressErrorRendering: true, fontFamily: '"Segoe UI", system-ui, sans-serif' });
+    return (await mermaid.render("mdp" + id, text)).svg;
+  },
+};
+
+addEventListener("message", function start(event) {
+  if (event.source !== parent || !event.ports[0]) return;
+  removeEventListener("message", start);
+  const port = event.ports[0];
+  port.onmessage = async ({ data }) => {
+    const { id, kind, text, code } = data;
+    try {
+      if (!libraries.has(kind)) libraries.set(kind, START[kind](code));
+      await libraries.get(kind);
+      port.postMessage({ id, svg: await DRAW[kind](text, data) });
+    } catch (error) {
+      port.postMessage({ id, mistake: String(error?.message ?? error) });
+    }
+  };
+});
+</script>
