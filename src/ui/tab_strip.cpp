@@ -58,6 +58,15 @@ void TabStrip::SetFonts(const Fonts* fonts, UINT dpi) {
     if (const HWND arrows = FindWindowExW(window_, nullptr, UPDOWN_CLASSW, nullptr)) InvalidateRect(arrows, nullptr, FALSE);
 }
 
+void TabStrip::SetBeside(int tab) {
+    if (beside_ != tab) beside_ = tab, InvalidateRect(window_, nullptr, FALSE);
+}
+
+int TabStrip::TabUnder(POINT screen) const {
+    ScreenToClient(window_, &screen);
+    return TabAt(screen);
+}
+
 int TabStrip::TabAt(POINT point) const {
     for (int i = 0, count = TabCtrl_GetItemCount(window_); i < count; ++i) {
         const RECT box = TabRect(i);
@@ -102,6 +111,8 @@ void TabStrip::Paint(HDC dc) {
         const bool active = i == current;
         if (active) {
             painter.Round({box.left + Scale(3), Scale(4), box.right - Scale(3), box.bottom - Scale(5)}, Scale(7), theme.raised, theme.accent);
+        } else if (i == beside_) {
+            painter.Round({box.left + Scale(3), Scale(4), box.right - Scale(3), box.bottom - Scale(5)}, Scale(7), i == under ? theme.hover : theme.bar, theme.line);
         } else if (i == under) {
             painter.Round({box.left + Scale(3), Scale(4), box.right - Scale(3), box.bottom - Scale(5)}, Scale(7), theme.hover, theme.hover);
         }

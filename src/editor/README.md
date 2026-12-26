@@ -1,7 +1,7 @@
 # src/editor/
 
-- `editor_view`: the only code that talks to Scintilla. One view, and one
-  Scintilla document per tab. Files packed in an `.mdp` are hidden lines at the end;
+- `editor_view`: the only code that talks to Scintilla. One view for each
+  side of the window, and one Scintilla document per tab. Files packed in an `.mdp` are hidden lines at the end;
   searching, formatting and the caret stop before them.
 - `gpu_surface`, `gpu_*.hlsl`: the editor's text on glass, drawn and tinted by the graphics
   card and shown with DirectComposition. `EditorView` does the same on the processor when
@@ -17,6 +17,7 @@
 - `markdown_edits`: what the formatting commands do to text. Needs no window.
 - `languages`: programming languages: their files, words and comment marks, which Lexilla lexer colours them, and
   what each of its styles looks like. A new one belongs in its table. `AddLanguage` reads the user's own.
+- `compare`: which lines and words of two texts differ, from `history/diff`, and where to leave room.
 - `file_search`: words in all text files of a folder. Plain searches agree with Scintilla's about case and whole
   words. Needs no window.
 - `prose` and `spell_checker`: what in a document is meant to be read, and Windows' spell checker on a thread of its

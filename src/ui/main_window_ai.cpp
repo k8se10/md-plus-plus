@@ -165,7 +165,7 @@ mcp::Reply MainWindow::AnswerAi(const std::string& tool, const mcp::Json& argume
     if (tool == "edit") return AiEdit(tab, arguments);
     if (tool == "show") return AiShow(tab, arguments);
     if (tool == "wait") {
-        if (!tab.aiKnows) Within(tab, [&] { tab.aiSeen = WithoutReturns(Words(editor_.Text()).text); }), tab.aiKnows = true;
+        if (!tab.aiKnows) Within(tab, [&] { tab.aiSeen = WithoutReturns(Words(editor_->Text()).text); }), tab.aiKnows = true;
         if (!tab.aiMissed || GetTickCount64() - tab.aiMissedAt < kUserPauseMs) return {"No changes.", false, true};
         const std::string changes = TakeUserChanges(tab);
         return {changes.empty() ? "No changes." : changes, false, changes.empty()};
@@ -199,22 +199,29 @@ void MainWindow::Within(Tab& tab, const std::function<void()>& work) {
         RecordChanges();
         return;
     }
-    SendMessageW(editor_.Window(), WM_SETREDRAW, FALSE, 0);
+    if (split_ && Other().tab == tab.id) { // It is on screen as well.
+        SwitchPane();
+        work();
+        SwitchPane();
+        UpdateTitle();
+        return;
+    }
+    SendMessageW(editor_->Window(), WM_SETREDRAW, FALSE, 0);
     current_ = index;
-    editor_.Show(tab.buffer);
+    editor_->Show(tab.buffer);
     work();
     RecordChanges();
     current_ = before;
-    editor_.Show(Current().buffer);
-    SendMessageW(editor_.Window(), WM_SETREDRAW, TRUE, 0);
-    InvalidateRect(editor_.Window(), nullptr, FALSE);
+    editor_->Show(Current().buffer);
+    SendMessageW(editor_->Window(), WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(editor_->Window(), nullptr, FALSE);
     UpdateTitle(); // Its first change put the other name there.
 }
 
 std::string MainWindow::TakeUserChanges(Tab& tab) {
     if (!std::exchange(tab.aiMissed, false)) return {};
     std::string now;
-    Within(tab, [&] { now = WithoutReturns(Words(editor_.Text()).text); });
+    Within(tab, [&] { now = WithoutReturns(Words(editor_->Text()).text); });
     const std::string before = std::exchange(tab.aiSeen, std::move(now));
     if (before == tab.aiSeen) return {};
     const auto old = Lines(before), lines = Lines(tab.aiSeen);
@@ -236,9 +243,9 @@ mcp::Reply MainWindow::AiRead(Tab& tab, const std::string& range) {
     std::string selected;
     long long caretLine = 0;
     Within(tab, [&] {
-        tab.aiSeen = WithoutReturns(Words(editor_.Text()).text);
-        selected = editor_.SelectedText();
-        caretLine = editor_.Caret().line;
+        tab.aiSeen = WithoutReturns(Words(editor_->Text()).text);
+        selected = editor_->SelectedText();
+        caretLine = editor_->Caret().line;
     });
     tab.aiKnows = true;
     tab.aiMissed = false;
@@ -274,7 +281,7 @@ mcp::Reply MainWindow::AiEdit(Tab& tab, const mcp::Json& arguments) {
     std::string problem;
     std::size_t begin = 0, end = 0;
     Within(tab, [&] {
-        const VisibleWords words = Words(editor_.Text());
+        const VisibleWords words = Words(editor_->Text());
         const std::string& raw = words.text;
         const std::string plain = WithoutReturns(raw);
         if (!old.empty()) {
@@ -299,9 +306,9 @@ mcp::Reply MainWindow::AiEdit(Tab& tab, const mcp::Json& arguments) {
             begin = RawOffset(raw, begin);
             text = text.substr(same, text.size() - same - tail);
         } else {
-            begin = end = arguments["at"].AsText() == "cursor" ? std::min(editor_.CaretOffset(), raw.size()) : raw.size();
+            begin = end = arguments["at"].AsText() == "cursor" ? std::min(editor_->CaretOffset(), raw.size()) : raw.size();
             // Packed files must stay on lines of their own.
-            if (begin == raw.size() && !words.gap && raw.size() < editor_.Text().size() && !text.ends_with('\n')) text += '\n';
+            if (begin == raw.size() && !words.gap && raw.size() < editor_->Text().size() && !text.ends_with('\n')) text += '\n';
         }
         if (words.gap && begin < words.seam && end > words.seam) {
             problem = "old goes from above the packed files to below them, so nothing was changed. Change each side by itself.";
@@ -309,23 +316,23 @@ mcp::Reply MainWindow::AiEdit(Tab& tab, const mcp::Json& arguments) {
         }
         if (words.gap && begin >= words.seam) begin += words.gap, end += words.gap;
         if (begin == end && text.empty()) return;
-        const std::string inserted = editor_.WithLineEndings(text);
-        tab.aiChanges.AiEdit(editor_.Text(), begin, end, inserted.size());
-        editor_.SetReadOnly(false);
+        const std::string inserted = editor_->WithLineEndings(text);
+        tab.aiChanges.AiEdit(editor_->Text(), begin, end, inserted.size());
+        editor_->SetReadOnly(false);
         aiEditing_ = true;
-        editor_.Group([&] { editor_.Replace(begin, end, text); });
+        editor_->Group([&] { editor_->Replace(begin, end, text); });
         aiEditing_ = false;
-        editor_.SetReadOnly(tab.viewing);
+        editor_->SetReadOnly(tab.viewing);
         end = begin + inserted.size();
         HidePackedFiles();
-        tab.aiSeen = WithoutReturns(Words(editor_.Text()).text);
+        tab.aiSeen = WithoutReturns(Words(editor_->Text()).text);
         tab.aiKnows = true;
         ShowAiMarks();
     });
     if (!problem.empty()) return Wrong(with(problem));
     AiChanged(tab);
     // Follows the AI, unless the user is busy somewhere else in the text.
-    if (&tab == &Current() && !tab.viewing && !UserTyping()) editor_.ScrollTo(begin, end);
+    if (&tab == &Current() && !tab.viewing && !UserTyping()) editor_->ScrollTo(begin, end);
     return {with("Done.")};
 }
 
@@ -358,7 +365,7 @@ mcp::Reply MainWindow::AiShow(Tab& tab, const mcp::Json& arguments) {
         if (!tab.viewing && !CanView(tab)) return Wrong("This document has no rendered view.");
         ToggleView();
     }
-    if (const auto line = arguments["line"].AsInteger(); line && *line > 0 && !tab.viewing) editor_.GoToLine(*line);
+    if (const auto line = arguments["line"].AsInteger(); line && *line > 0 && !tab.viewing) editor_->GoToLine(*line);
     return {"Shown."};
 }
 
@@ -399,7 +406,7 @@ void MainWindow::ShowAiMarks() {
     Current().aiMarksStale = false;
     std::vector<std::pair<std::size_t, std::size_t>> ranges;
     for (const editor::AiChange& each : Current().aiChanges.All()) ranges.emplace_back(each.begin, each.end);
-    editor_.ShowAiText(ranges, CurrentTheme().accent);
+    editor_->ShowAiText(ranges, CurrentTheme().accent);
 }
 
 void MainWindow::AiChanged(Tab& tab) {
@@ -478,18 +485,18 @@ void MainWindow::UndoAi(std::optional<std::size_t> only) {
     Tab& tab = Current();
     if (tab.loading || tab.inexact) return;
     RecordChanges();
-    editor_.SetReadOnly(false);
-    editor_.Group([&] {
+    editor_->SetReadOnly(false);
+    editor_->Group([&] {
         if (only) {
             const editor::AiChange change = tab.aiChanges.All()[*only];
             tab.aiChanges.Forget(*only);
-            editor_.Replace(change.begin, change.end, WithoutReturns(change.original));
+            editor_->Replace(change.begin, change.end, WithoutReturns(change.original));
         } else {
             const auto all = tab.aiChanges.TakeAll();
-            for (auto each = all.rbegin(); each != all.rend(); ++each) editor_.Replace(each->begin, each->end, WithoutReturns(each->original));
+            for (auto each = all.rbegin(); each != all.rend(); ++each) editor_->Replace(each->begin, each->end, WithoutReturns(each->original));
         }
     });
-    editor_.SetReadOnly(tab.viewing);
+    editor_->SetReadOnly(tab.viewing);
     HidePackedFiles();
     RecordChanges();
     ShowAiMarks();
@@ -501,7 +508,7 @@ void MainWindow::AiCommand(int id) {
     Tab& tab = subject < tabs_.size() ? *tabs_[subject] : Current();
     const auto& changes = Current().aiChanges.All();
     const auto atCaret = [&]() -> std::optional<std::size_t> {
-        const std::size_t caret = editor_.CaretOffset();
+        const std::size_t caret = editor_->CaretOffset();
         const auto here = std::ranges::find_if(changes, [&](const editor::AiChange& each) { return each.begin <= caret && caret <= each.end; });
         return here == changes.end() ? std::nullopt : std::optional(static_cast<std::size_t>(here - changes.begin()));
     };
@@ -538,11 +545,11 @@ void MainWindow::AiCommand(int id) {
         break;
     case kAiNext: {
         if (changes.empty() || Current().viewing) break;
-        const std::size_t caret = editor_.CaretOffset();
+        const std::size_t caret = editor_->CaretOffset();
         const auto next = std::ranges::find_if(changes, [&](const editor::AiChange& each) { return each.begin > caret; });
         const editor::AiChange& change = next == changes.end() ? changes.front() : *next;
-        editor_.MoveCaret(change.begin);
-        editor_.ScrollTo(change.begin, change.end);
+        editor_->MoveCaret(change.begin);
+        editor_->ScrollTo(change.begin, change.end);
         break;
     }
     case kAiKeepAll:

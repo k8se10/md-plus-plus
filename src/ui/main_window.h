@@ -233,6 +233,49 @@ private:
     void ShowFound();
     void ShowFoundCount(const wchar_t* note = nullptr);
     void FoundOutdated();
+    // Two documents side by side, in main_window_panes.cpp.
+    struct Pane {
+        editor::EditorView editor; // Made when first needed.
+        WebView web;
+        unsigned tab = 0;          // The document in it.
+        unsigned viewJob = 0;      // The page made for it last; one made for something else is dropped.
+        bool viewPending = false;  // It is still being made.
+        long long row = -1;        // How far it was scrolled when last seen.
+    };
+    struct Comparing {
+        editor::Comparison result;
+        std::size_t at = static_cast<std::size_t>(-1); // The difference gone to last.
+        bool fresh = true;
+    };
+    Pane& Other() { return panes_[1 - active_]; }
+    void SwitchPane();
+    void ActivatePane(std::size_t pane);
+    void PaneShown(); // Brings the rest of the window in line with the active pane.
+    bool PreparePane(Pane& pane);
+    void EachEditor(const std::function<void(editor::EditorView&)>& change);
+    bool Wraps(const Tab& tab) const;
+    void StartSplit(unsigned beside); // Goes to the right of the shown one.
+    void EndSplit(std::size_t keep);  // Which pane stays.
+    std::optional<unsigned> PickDocument(const wchar_t* question);
+    void Beside();
+    void Compare(unsigned with);
+    void UpdateCompare(); // A moment after a change.
+    void EndCompare();
+    std::optional<std::size_t> DifferenceFrom(bool forward, bool here) const;
+    void GoToDifference(bool forward, bool here);
+    void TakeDifference();
+    RECT PaneRect(std::size_t pane) const;
+    RECT BetweenPanes() const;
+    void LayoutPanes(const RECT& area);
+    void ShowPaneBars();
+    std::wstring CompareNote() const;
+    void DrawPaneBar(const DRAWITEMSTRUCT& item) const;
+    void ClickPaneBar(std::size_t pane);
+    std::optional<LRESULT> DragBetweenPanes(UINT message, LPARAM l);
+    void ScrollAlong(std::size_t from);
+    LRESULT OnOtherEditor(std::size_t pane, const SCNotification& note);
+    void PaneCommand(int id);
+    void OpenTabMenu(POINT at);
     // Spelling, in main_window_spelling.cpp.
     static constexpr UINT kSpelledMessage = WM_APP + 13;
     bool Spells(const Tab& tab) const; // It is prose, and shown as text.
@@ -425,13 +468,23 @@ private:
         std::vector<std::wstring> better;
     };
     std::optional<Misspelled> misspelled_; // What a menu was opened on.
-    editor::EditorView editor_;
-    WebView web_;
+    Pane panes_[2];
+    std::size_t active_ = 0, left_ = 0; // Which of them.
+    editor::EditorView* editor_ = &panes_[0].editor; // Of the active one.
+    WebView* web_ = &panes_[0].web;
+    bool split_ = false;    // Both are there.
+    bool together_ = false; // Scrolling one scrolls the other,
+    long long apart_ = 0;   // which is so many rows further.
+    bool resizing_ = false;
+    double splitAt_ = 0.5;
+    RECT paneArea_{};
+    HWND paneBars_[2] = {}; // What each shows, above it.
+    std::optional<Comparing> comparing_;
+    unsigned lastTab_ = 0;  // Shown before this one.
     unsigned mixedJob_ = 0; // Counts texts, so that what was found in an older one is dropped.
     bool mixedBusy_ = false, mixedAgain_ = false; // One search at a time.
     std::optional<std::vector<convert::MixedPart>> mixedParts_; // In the shown text as it is now, once found.
-    unsigned viewJob_ = 0;     // Counts what was shown last, so that a page made for something else is dropped.
-    bool viewPending_ = false; // The page is being made.
+    unsigned viewJobs_ = 0;
     bool webFailed_ = false;
     std::wstring askedLink_; // Waiting for the user's answer.
     std::vector<std::unique_ptr<Tab>> tabs_;

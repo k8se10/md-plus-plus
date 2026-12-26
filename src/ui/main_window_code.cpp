@@ -57,7 +57,7 @@ editor::Coloring MainWindow::ColoringOf(const Tab& tab) const {
 }
 
 void MainWindow::ApplyColoring() {
-    editor_.SetHighlight(ColoringOf(Current()));
+    editor_->SetHighlight(ColoringOf(Current()));
     UpdateStatus();
 }
 
@@ -104,9 +104,9 @@ void MainWindow::OpenSettings() {
     const auto show = [this](const editor::WritingOptions& options) {
         const bool look = options.font != shownWriting_.font || options.points != shownWriting_.points;
         shownWriting_ = options;
-        editor_.SetWriting(options);
+        EachEditor([&](editor::EditorView& view) { view.SetWriting(options); });
         if (!look) return;
-        editor_.ApplyTheme(CurrentTheme().editor, dpi_);
+        EachEditor([&](editor::EditorView& view) { view.ApplyTheme(CurrentTheme().editor, dpi_); });
         ShowAiMarks();
     };
     if (ShowSettings(window_, instance_, settings_.writing, show)) settings_.Save();
@@ -122,14 +122,14 @@ editor::SearchOptions MainWindow::FindOptions() const {
 void MainWindow::ShowFound() {
     std::wstring text(static_cast<std::size_t>(GetWindowTextLengthW(GetDlgItem(window_, kFindText))) + 1, L'\0');
     text.resize(static_cast<std::size_t>(GetWindowTextW(GetDlgItem(window_, kFindText), text.data(), static_cast<int>(text.size()))));
-    editor_.ShowFound(findVisible_ && !tabs_.empty() && !Current().viewing ? platform::ToUtf8(text) : std::string(), FindOptions());
+    editor_->ShowFound(findVisible_ && !tabs_.empty() && !Current().viewing ? platform::ToUtf8(text) : std::string(), FindOptions());
     ShowFoundCount();
 }
 
 void MainWindow::ShowFoundCount(const wchar_t* note) {
     KillTimer(window_, kFoundTimer);
     if (!findVisible_) return;
-    const editor::EditorView::FoundCount found = editor_.CountFound();
+    const editor::EditorView::FoundCount found = editor_->CountFound();
     std::wstring text;
     if (found.badPattern) {
         text = L"That regex is not valid.";
@@ -144,7 +144,7 @@ void MainWindow::ShowFoundCount(const wchar_t* note) {
 }
 
 void MainWindow::FoundOutdated() {
-    editor_.FoundOutdated();
+    editor_->FoundOutdated();
     if (findVisible_) SetTimer(window_, kFoundTimer, kFoundDelayMs, nullptr);
 }
 

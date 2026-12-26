@@ -31,6 +31,7 @@ public:
         std::function<void(const std::wstring&)> askLink;      // A running script may be behind this one: ask first, later.
         std::function<bool(UINT key)> shortcut;                // True if the app handles this key.
         std::function<void(bool down)> alt;
+        std::function<void()> focused; // A click or a key brought the user here.
     };
 
     ~WebView();

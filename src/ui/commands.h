@@ -18,6 +18,7 @@ enum Command : int {
     kNewFormat = 240,  // Plus the convert::Format.
     kAiConnect = 260, kAiHelp, kAiAllow, kAiStop, kAiPause, kAiNext, kAiKeepAll, kAiUndoAll, kAiKeepOne, kAiUndoOne, kAiText,
     kReadAs = 280, // Plus the convert::Markup.
+    kBeside = 285, kCompare, kNextDifference, kPreviousDifference, kTakeDifference, kOtherPane = 297, kScrollTogether,
     kSuggestion = 290, kSpellAdd = 295, kSpellIgnore,
     kHistory = 200, kKeepHistory, kClearHistory, kDocumentType, kAbout, kCheckUpdates, kAutoUpdate, kTour, kVariant, kWebPictures,
     kFindText = 300, kReplaceText, kFindNextButton, kFindPreviousButton, kReplaceButton, kReplaceAllButton, kMatchCase, kWholeWord,
@@ -28,6 +29,7 @@ enum Command : int {
     kSettingsFont = 350, kSettingsSize, kSettingsTab, kSettingsSpaces, kSettingsGuess, kSettingsBrackets, kSettingsLists,
     kLessonLeave = 370, kLessonBack, kLessonHelp, kLessonNext,
     kSideFilesTab = 380, kSideSearchTab, kSideClose, kSideFolder, kSideText, kSideCase, kSideWord, kSideRegex, kSideOnly, kSideStatus, kSideFiles, kSideResults,
+    kPaneFirst = 392, // And the other one.
     kRecentFirst = 400, kRecentLast = 499,
     kLayerFirst = 500, // Plus the layer's number, less one.
     kLayerKey = 600,   // Plus the letter: an Alt+letter command of the active layer.

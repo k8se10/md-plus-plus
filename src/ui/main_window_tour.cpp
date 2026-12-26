@@ -45,33 +45,33 @@ struct MainWindow::TourKit {
     std::function<void()> Act(std::function<void()> work) const {
         return [kit = *this, work = std::move(work)] { if (kit.Ours()) work(); };
     }
-    std::function<RECT()> Page() const { return [w = &app] { return BoxOf(w->editor_.Window()); }; }
+    std::function<RECT()> Page() const { return [w = &app] { return BoxOf(w->editor_->Window()); }; }
     std::function<RECT()> Deck() const { return [w = &app] { return BoxOf(w->deck_.Window()); }; }
     Tour::Beat Do(int wait, std::function<void()> work, bool scenery = false) const { return {wait, Act(std::move(work)), scenery}; }
     void Show(bool page) const {
         if (app.Current().viewing != page) app.ToggleView();
-        SetFocus(page ? app.window_ : app.editor_.Window()); // The page is another program and would take the keys.
+        SetFocus(page ? app.window_ : app.editor_->Window()); // The page is another program and would take the keys.
     }
     // Another text, in the colours of its language.
     Tour::Beat Put(int wait, std::string text, editor::Highlight highlight = editor::Highlight::Markdown) const {
         return Do(wait, [kit = *this, text = std::move(text), highlight] {
             kit.Show(false);
-            kit.app.editor_.ReplaceAllText(kit.app.editor_.WithLineEndings(text));
-            kit.app.editor_.MoveCaret(0);
+            kit.app.editor_->ReplaceAllText(kit.app.editor_->WithLineEndings(text));
+            kit.app.editor_->MoveCaret(0);
             kit.app.UpdateType();
-            if (!kit.app.InComments(kit.app.Current())) kit.app.editor_.SetHighlight(highlight);
+            if (!kit.app.InComments(kit.app.Current())) kit.app.editor_->SetHighlight(highlight);
         });
     }
     Tour::Beat Select(int wait, std::string words) const {
         return Do(wait, [w = &app, words = std::move(words)] {
-            w->editor_.MoveCaret(0);
-            w->editor_.Find(words, {}, true);
+            w->editor_->MoveCaret(0);
+            w->editor_->Find(words, {}, true);
         });
     }
     Tour::Beat Page(int wait) const { return Do(wait, [kit = *this] { kit.Show(true); }); }
     Tour::Beat Command(int wait, int id) const { return Do(wait, [w = &app, id] { w->OnCommand(id, 0); }); }
     void Type(std::vector<Tour::Beat>& beats, int wait, const std::string& text) const {
-        for (const char c : text) beats.push_back(Do(std::exchange(wait, c == '\n' ? 140 : c == ' ' ? 42 : 24), [w = &app, c] { w->editor_.InsertText(std::string(1, c), {}); }));
+        for (const char c : text) beats.push_back(Do(std::exchange(wait, c == '\n' ? 140 : c == ' ' ? 42 : 24), [w = &app, c] { w->editor_->InsertText(std::string(1, c), {}); }));
     }
     // Types "/table 2x2" and lets it become one.
     void Say(std::vector<Tour::Beat>& beats, int wait, const std::string& words) const {
@@ -79,11 +79,11 @@ struct MainWindow::TourKit {
         beats.push_back(Do(900, [w = &app, words] {
             const auto wanted = UnderstandQuick(platform::ToWide(words), true);
             const auto made = wanted.empty() ? std::nullopt : MakeQuick(wanted[0], {{}, true, false});
-            const std::size_t caret = w->editor_.CaretOffset(), size = words.size() + 1;
+            const std::size_t caret = w->editor_->CaretOffset(), size = words.size() + 1;
             if (!made || caret < size) return;
-            w->editor_.Replace(caret - size, caret, {});
-            if (made->block) w->editor_.InsertBlock(made->text, {});
-            else w->editor_.InsertText(made->text, {});
+            w->editor_->Replace(caret - size, caret, {});
+            if (made->block) w->editor_->InsertBlock(made->text, {});
+            else w->editor_->InsertText(made->text, {});
         }));
     }
     Step End(const wchar_t* text) const {
@@ -109,6 +109,7 @@ void MainWindow::ShowTourIfNew() {
 void MainWindow::StartTour(std::vector<Step> steps) {
     LeaveLesson();
     if (tour_.Running() || (!tour_.Ready() && !tour_.Create(window_, instance_))) return;
+    EndSplit(active_);
     ShowFindBar(false);
     tourFrom_ = Current().id;
     tourGuide_ = std::exchange(settings_.guide, true);
@@ -116,10 +117,10 @@ void MainWindow::StartTour(std::vector<Step> steps) {
     tab->name = L"Welcome";
     AddTab(std::move(tab));
     tourTab_ = Current().id;
-    editor_.Load({}, Current().format.lineEnding, editor::Highlight::Markdown, false);
+    editor_->Load({}, Current().format.lineEnding, editor::Highlight::Markdown, false);
     tourLayer_ = std::exchange(layers_[ContextIndex(Context::Writing)], 0);
     UpdateDeck();
-    SetFocus(editor_.Window());
+    SetFocus(editor_->Window());
     tour_.Start(std::move(steps), [this] { EndTour(); });
 }
 
@@ -130,7 +131,7 @@ void MainWindow::EndTour() {
     if (GlassTint() != settings_.tint) UpdateGlass();
     if (const std::size_t index = IndexOf(tourTab_); index < tabs_.size()) {
         ShowTab(index);
-        editor_.MarkSaved();
+        editor_->MarkSaved();
         Current().modified = Current().formatChanged = false;
         Current().viewing = false;
         CloseTab(index);
@@ -151,17 +152,17 @@ std::vector<Tour::Step> MainWindow::NewsSteps(int /*seen*/) {
 std::vector<Tour::Step> MainWindow::TourSteps() {
     const auto ours = [this] { return IndexOf(tourTab_) == current_; }; // Should the tab be left, nothing else may be touched.
     const auto act = [ours](std::function<void()> work) { return [ours, work = std::move(work)] { if (ours()) work(); }; };
-    const auto page = [this] { return BoxOf(editor_.Window()); };
+    const auto page = [this] { return BoxOf(editor_->Window()); };
     const auto bold = static_cast<std::size_t>(std::ranges::find(Layers()[0].actions, L"Bold", [](const LayerAction& each) { return std::wstring_view(each.name); }) - Layers()[0].actions.begin());
     const auto italic = static_cast<std::size_t>(std::ranges::find(Layers()[0].actions, L"Italic", [](const LayerAction& each) { return std::wstring_view(each.name); }) - Layers()[0].actions.begin());
     const auto letter = [this](std::size_t action) { return std::wstring(1, static_cast<wchar_t>(keyMap_.Key(0, action))); };
     const auto select = [this](std::string_view words) {
-        editor_.MoveCaret(0);
-        editor_.Find(words, {}, true);
+        editor_->MoveCaret(0);
+        editor_->Find(words, {}, true);
     };
     const auto view = [this](bool on) {
         if (Current().viewing != on) ToggleView();
-        SetFocus(on ? window_ : editor_.Window()); // The page is another program and would take the keys.
+        SetFocus(on ? window_ : editor_->Window()); // The page is another program and would take the keys.
     };
     std::vector<Step> steps;
 
@@ -182,7 +183,7 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     type.target = page;
     int wait = 700;
     for (const char c : kPage) {
-        type.beats.push_back({wait, act([this, c] { editor_.InsertText(std::string(1, c), {}); })});
+        type.beats.push_back({wait, act([this, c] { editor_->InsertText(std::string(1, c), {}); })});
         wait = c == '\n' ? 160 : c == ' ' ? 45 : 24;
     }
     steps.push_back(std::move(type));
@@ -199,7 +200,7 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
         {500, act([this] { bubble_.Rise(WritingPlace(), deck_.TilesBox(), deck_.Color()); })},
         {1300, act([this, bold] { OnCommand(kLayerKey + keyMap_.Key(0, bold), 0); })},
         {1100, act([=] { select("colourful"); })},
-        {400, act([this] { editor_.ToggleMarks("<!--mdp color=#0969da-->", "<!--/mdp-->"); })},
+        {400, act([this] { editor_->ToggleMarks("<!--mdp color=#0969da-->", "<!--/mdp-->"); })},
         {500, act([this] { bubble_.Fall(WritingPlace()); })},
     };
     steps.push_back(std::move(loud));
@@ -207,16 +208,16 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     Step turn{L"Your turn", L"\"first page\" is selected. Hold Alt and press the key to make it slanted."};
     turn.keys = {L"Alt", letter(italic)};
     turn.target = page;
-    turn.beats = {{300, act([=, this] { select("first page"); SetFocus(editor_.Window()); })}};
-    turn.done = [this, ours] { return ours() && editor_.Text().find("*first page*") != std::string_view::npos; };
+    turn.beats = {{300, act([=, this] { select("first page"); SetFocus(editor_->Window()); })}};
+    turn.done = [this, ours] { return ours() && editor_->Text().find("*first page*") != std::string_view::npos; };
     steps.push_back(std::move(turn));
 
     Step see{L"See it finished", L"View shows the page as others will see it. Edit takes you back."};
     see.keys = {L"Ctrl", L"E"};
-    see.target = [this] { return BoxOf(Current().viewing ? editor_.Window() : switch_.Window()); };
+    see.target = [this] { return BoxOf(Current().viewing ? editor_->Window() : switch_.Window()); };
     see.beats = {
         // If the turn before was passed over, it is done here.
-        {0, act([=, this] { if (editor_.Text().find("*first page*") == std::string_view::npos) { select("first page"); editor_.ToggleMarks("*", "*"); } })},
+        {0, act([=, this] { if (editor_->Text().find("*first page*") == std::string_view::npos) { select("first page"); editor_->ToggleMarks("*", "*"); } })},
         {1300, act([=] { view(true); })},
     };
     steps.push_back(std::move(see));
@@ -224,12 +225,12 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     Step what{L"What is an .mdp file?", L"MDP is short for Markdown Plus. It is a text file like the one you just wrote, but it can also hold colours, moving drawings, whole web pages and other files."};
     what.target = page;
     what.beats = {
-        {200, act([=, this] { view(false); editor_.ReplaceAllText(editor_.WithLineEndings(kPlain)); editor_.MoveCaret(0); })},
+        {200, act([=, this] { view(false); editor_->ReplaceAllText(editor_->WithLineEndings(kPlain)); editor_->MoveCaret(0); })},
         {1800, act([=] { select("green"); })},
-        {500, act([this] { editor_.ToggleMarks("<!--mdp color=#2da44e-->", "<!--/mdp-->"); })},
-        {900, act([this] { editor_.MoveCaret(editor_.Text().size()); })},
+        {500, act([this] { editor_->ToggleMarks("<!--mdp color=#2da44e-->", "<!--/mdp-->"); })},
+        {900, act([this] { editor_->MoveCaret(editor_->Text().size()); })},
     };
-    for (const std::string_view line : kDrawing) what.beats.push_back({220, act([this, line] { editor_.InsertText(line, {}); })});
+    for (const std::string_view line : kDrawing) what.beats.push_back({220, act([this, line] { editor_->InsertText(line, {}); })});
     steps.push_back(std::move(what));
 
     Step plus{L"One file, all of it", L"There is nothing else to send along. Every Markdown file already works as an .mdp, and any other text editor can still open it and read the words."};
@@ -240,19 +241,19 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     Step say{L"Or just say it", L"On an empty line, type / and what you want: \"table Name, Price\" or \"checklist milk, eggs\". For everything else, such as \"dark\" or \"save\", press Alt and /."};
     say.keys = {L"/"};
     say.target = page;
-    say.beats = {{200, act([=, this] { view(false); editor_.ReplaceAllText({}); editor_.MoveCaret(0); })}};
+    say.beats = {{200, act([=, this] { view(false); editor_->ReplaceAllText({}); editor_->MoveCaret(0); })}};
     const auto ask = [&](const char* words, const wchar_t* same) {
         int pause = 700;
-        for (const char* c = words; *c; ++c) say.beats.push_back({std::exchange(pause, 55), act([this, c] { editor_.InsertText(std::string(1, *c), {}); })});
+        for (const char* c = words; *c; ++c) say.beats.push_back({std::exchange(pause, 55), act([this, c] { editor_->InsertText(std::string(1, *c), {}); })});
         say.beats.push_back({900, act([this, size = std::string_view(words).size(), same] {
             const auto made = MakeQuick(UnderstandQuick(same, true)[0], {});
-            const std::size_t caret = editor_.CaretOffset();
-            if (caret >= size) editor_.Replace(caret - size, caret, {});
-            editor_.InsertBlock(made->text, {});
+            const std::size_t caret = editor_->CaretOffset();
+            if (caret >= size) editor_->Replace(caret - size, caret, {});
+            editor_->InsertBlock(made->text, {});
         })});
     };
     ask("/table Name, Price", L"table Name, Price");
-    say.beats.push_back({1000, act([this] { editor_.InsertText("\n\n", {}); })});
+    say.beats.push_back({1000, act([this] { editor_->InsertText("\n\n", {}); })});
     ask("/checklist milk, eggs", L"checklist milk, eggs");
     say.beats.push_back({1300, act([=] { view(true); })});
     steps.push_back(std::move(say));
@@ -260,8 +261,8 @@ std::vector<Tour::Step> MainWindow::TourSteps() {
     Step open{L"Bring what you have", L"Forum posts, web pages, wikis, RTF, settings files: open them, keep them as they are, or turn them into one MDP that can do it all."};
     open.target = page;
     open.beats = {
-        {200, act([=, this] { view(false); editor_.ReplaceAllText(editor_.WithLineEndings(kForum)); editor_.MoveCaret(0); })},
-        {2300, act([this] { editor_.ReplaceAllText(editor_.WithLineEndings(convert::ToMdp(kForum, convert::Format::BBCode).text)); editor_.MoveCaret(0); })},
+        {200, act([=, this] { view(false); editor_->ReplaceAllText(editor_->WithLineEndings(kForum)); editor_->MoveCaret(0); })},
+        {2300, act([this] { editor_->ReplaceAllText(editor_->WithLineEndings(convert::ToMdp(kForum, convert::Format::BBCode).text)); editor_->MoveCaret(0); })},
         {1300, act([=] { view(true); })},
     };
     steps.push_back(std::move(open));
@@ -299,19 +300,19 @@ std::vector<Tour::Step> MainWindow::WordSteps() {
     Step keys{L"The keys you know", L"Ctrl+B, Ctrl+I and Ctrl+U do what they always did. Bold words get two stars on each side: that is how plain text says bold."};
     keys.keys = {L"Ctrl", L"B"};
     keys.target = kit.Page();
-    keys.beats = {kit.Put(200, "Garden party\n\nBring a warm coat.\n"), kit.Select(1300, "warm coat"), kit.Do(700, [this] { editor_.ToggleMarks("**", "**"); })};
+    keys.beats = {kit.Put(200, "Garden party\n\nBring a warm coat.\n"), kit.Select(1300, "warm coat"), kit.Do(700, [this] { editor_->ToggleMarks("**", "**"); })};
     steps.push_back(std::move(keys));
 
     Step styles{L"Styles are one key away", L"Heading 1 is in the second set of commands. Hold Alt and press 2, then the letter you see."};
     styles.keys = {L"Alt", L"2"};
     styles.target = kit.Deck();
-    styles.beats = {kit.Command(300, kLayerFirst + 2 - 1), kit.Select(1200, "Garden party"), kit.Do(500, [this] { editor_.Restyle(editor::LineStyle::Heading1); })};
+    styles.beats = {kit.Command(300, kLayerFirst + 2 - 1), kit.Select(1200, "Garden party"), kit.Do(500, [this] { editor_->Restyle(editor::LineStyle::Heading1); })};
     steps.push_back(std::move(styles));
 
     Step table{L"Insert > Table, but quicker", L"On an empty line, type / and say what you want. A list shows what you will get. This works for pictures, links, letters and whole pages too."};
     table.keys = {L"/"};
     table.target = kit.Page();
-    table.beats = {kit.Do(300, [this] { editor_.MoveCaret(editor_.Text().size()); editor_.InsertText("\n", {}); })};
+    table.beats = {kit.Do(300, [this] { editor_->MoveCaret(editor_->Text().size()); editor_->InsertText("\n", {}); })};
     kit.Say(table.beats, 700, "table Who, Brings");
     steps.push_back(std::move(table));
 
@@ -348,7 +349,7 @@ std::vector<Tour::Step> MainWindow::NotepadSteps() {
     Step lines{L"Work on whole lines", L"The Lines set sorts, moves, joins, copies and trims. Alt and 4 opens it, and each command shows its letter."};
     lines.keys = {L"Alt", L"4"};
     lines.target = kit.Page();
-    lines.beats = {kit.Command(300, kLayerFirst + 4 - 1), kit.Do(900, [this] { editor_.SelectAll(); }), kit.Command(700, kLineSort), kit.Do(1300, [this] { editor_.MoveCaret(0); }), kit.Command(500, kLineDuplicate), kit.Command(600, kLineMoveDown)};
+    lines.beats = {kit.Command(300, kLayerFirst + 4 - 1), kit.Do(900, [this] { editor_->SelectAll(); }), kit.Command(700, kLineSort), kit.Do(1300, [this] { editor_->MoveCaret(0); }), kit.Command(500, kLineDuplicate), kit.Command(600, kLineMoveDown)};
     steps.push_back(std::move(lines));
 
     Step all{L"One box for everything", L"Alt and / finds every command, open tab, recent file, heading and line number. Nobody has to remember a menu."};
@@ -408,7 +409,7 @@ std::vector<Tour::Step> MainWindow::WebSteps() {
     say.target = kit.Page();
     say.beats = {kit.Put(200, "")};
     kit.Say(say.beats, 600, "bold Welcome in HTML");
-    say.beats.push_back(kit.Do(900, [this] { editor_.InsertText("\n\n", {}); }));
+    say.beats.push_back(kit.Do(900, [this] { editor_->InsertText("\n\n", {}); }));
     kit.Say(say.beats, 400, "red Hello in BBCode");
     steps.push_back(std::move(say));
 

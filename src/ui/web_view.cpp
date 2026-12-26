@@ -232,6 +232,10 @@ void WebView::Setup() {
             if (*alive && fatal) Fail();
             return S_OK;
         }).Get(), &token);
+    controller_->add_GotFocus(Callback<ICoreWebView2FocusChangedEventHandler>([this](ICoreWebView2Controller*, IUnknown*) -> HRESULT {
+        if (events_.focused) events_.focused();
+        return S_OK;
+    }).Get(), &token);
     controller_->add_AcceleratorKeyPressed(Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
         [this](ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs* press) -> HRESULT {
             COREWEBVIEW2_KEY_EVENT_KIND kind{};

@@ -16,13 +16,14 @@ namespace mdpp::editor {
 namespace {
 
 constexpr int kLineNumberMargin = 0, kBookmarkMargin = 1, kFoldMargin = 2;
+constexpr int kRoom = 254; // No lexer goes that far. // The style of the room beside lines that only the other text has.
 constexpr int kSmallMargin = 15; // Wide, at 96 DPI.
-constexpr int kBookmark = 2;     // A marker, like the next one.
+constexpr int kBookmark = 2, kOnlyHere = 3, kChangedLine = 4; // Markers, like the next one.
 constexpr std::size_t kMostFolded = 4 * 1024 * 1024; // Of text, to look for headings in.
 constexpr int kTextGap = 14;
 constexpr int kHiddenMarker = 1; // On the first hidden line, so it moves with the text.
 constexpr LRESULT kBadPattern = -2;
-constexpr int kTextTint = INDICATOR_CONTAINER, kBackTint = INDICATOR_CONTAINER + 1, kAiText = INDICATOR_CONTAINER + 2, kQuestion = INDICATOR_CONTAINER + 3, kFound = INDICATOR_CONTAINER + 4, kOwnBracket = INDICATOR_CONTAINER + 5, kMisspelled = INDICATOR_CONTAINER + 6;
+constexpr int kTextTint = INDICATOR_CONTAINER, kBackTint = INDICATOR_CONTAINER + 1, kAiText = INDICATOR_CONTAINER + 2, kQuestion = INDICATOR_CONTAINER + 3, kFound = INDICATOR_CONTAINER + 4, kOwnBracket = INDICATOR_CONTAINER + 5, kMisspelled = INDICATOR_CONTAINER + 6, kDifferent = INDICATOR_CONTAINER + 7;
 constexpr wchar_t kFont[] = L"Cascadia Mono"; // Comes with Windows 11.
 constexpr wchar_t kFallbackFont[] = L"Consolas";
 constexpr LRESULT kMostSelected = 1024 * 1024; // Of selected text, to count the characters of on every key.
@@ -94,7 +95,8 @@ bool EditorView::Create(HWND parent, HINSTANCE instance) {
     Send(SCI_SETBUFFEREDDRAW, 0);
     Send(SCI_SETMARGINTYPEN, kLineNumberMargin, SC_MARGIN_NUMBER);
     Send(SCI_SETMARGINTYPEN, kBookmarkMargin, SC_MARGIN_SYMBOL);
-    Send(SCI_SETMARGINMASKN, kBookmarkMargin, 1 << kBookmark);
+    Send(SCI_SETMARGINMASKN, kBookmarkMargin, 1 << kBookmark | 1 << kOnlyHere | 1 << kChangedLine); // Scintilla only colours lines for markers that a margin has.
+    for (const int id : {kOnlyHere, kChangedLine}) Send(SCI_MARKERDEFINE, id, SC_MARK_BACKGROUND);
     Send(SCI_SETMARGINSENSITIVEN, kBookmarkMargin, TRUE);
     Send(SCI_SETMARGINTYPEN, kFoldMargin, SC_MARGIN_SYMBOL);
     Send(SCI_SETMARGINMASKN, kFoldMargin, SC_MASK_FOLDERS);
@@ -172,6 +174,48 @@ void EditorView::Forget(const TextBuffer& buffer) {
     shown_ = nullptr;
     Send(SCI_SETDOCPOINTER, 0, 0);
 }
+
+void EditorView::Release() {
+    if (!shown_) return;
+    Leave();
+    Forget(*shown_);
+}
+
+void EditorView::ShowCaretLine() {
+    if (compared_) Send(SCI_RESETELEMENTCOLOUR, SC_ELEMENT_CARET_LINE_BACK);
+    else Send(SCI_SETELEMENTCOLOUR, SC_ELEMENT_CARET_LINE_BACK, 0xFF000000 | palette_.currentLine);
+}
+
+void EditorView::ShowCompared(const ComparedSide& side) {
+    compared_ = true;
+    ShowCaretLine();
+    for (const int id : {kOnlyHere, kChangedLine}) Send(SCI_MARKERDELETEALL, id);
+    Send(SCI_ANNOTATIONCLEARALL);
+    for (const ComparedSide::Line& each : side.lines) Send(SCI_MARKERADD, each.line, each.only ? kOnlyHere : kChangedLine);
+    for (const auto& [below, lines] : side.gaps) {
+        const std::string room(lines - 1, '\n'); // One row more than line breaks. A lone empty row needs something in it.
+        Send(SCI_ANNOTATIONSETTEXT, below, reinterpret_cast<LPARAM>((room.empty() ? " " : room).c_str()));
+        Send(SCI_ANNOTATIONSETSTYLE, below, kRoom);
+    }
+    Send(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_STANDARD);
+    Send(SCI_SETENDATLASTLINE, FALSE); // Both must be able to scroll equally far.
+    std::vector<std::pair<LRESULT, LRESULT>> parts;
+    for (const auto& [from, to] : side.parts) parts.emplace_back(static_cast<LRESULT>(from), static_cast<LRESULT>(to));
+    SetMarks(kDifferent, std::move(parts), 0, Send(SCI_GETLENGTH));
+}
+
+void EditorView::EndCompared() {
+    compared_ = false;
+    ShowCaretLine();
+    for (const int id : {kOnlyHere, kChangedLine}) Send(SCI_MARKERDELETEALL, id);
+    Send(SCI_ANNOTATIONCLEARALL);
+    Send(SCI_ANNOTATIONSETVISIBLE, ANNOTATION_HIDDEN);
+    Send(SCI_SETENDATLASTLINE, TRUE);
+    SetMarks(kDifferent, {}, 0, Send(SCI_GETLENGTH));
+}
+
+long long EditorView::FirstLine() const { return Send(SCI_GETFIRSTVISIBLELINE); }
+void EditorView::ScrollToLine(long long row) { Send(SCI_SETFIRSTVISIBLELINE, static_cast<WPARAM>(std::max(0LL, row))); }
 
 void EditorView::Load(std::string_view utf8, LineEnding ending, const Coloring& coloring, bool readOnly) {
     const std::vector<long long> bookmarks = Bookmarks();
@@ -648,6 +692,19 @@ void EditorView::ReplaceLines(std::size_t begin, std::size_t end, std::string_vi
     Send(SCI_SCROLLCARET);
 }
 
+void EditorView::PutLines(std::size_t begin, std::size_t end, std::string_view lines) {
+    const LRESULT limit = EditableEnd();
+    const auto position = [&](std::size_t line) { return line >= static_cast<std::size_t>(LineCount()) ? limit : std::min(Send(SCI_POSITIONFROMLINE, line), limit); };
+    const auto endsLine = [&](LRESULT at) { return at == 0 || Text()[static_cast<std::size_t>(at) - 1] == '\n' || Text()[static_cast<std::size_t>(at) - 1] == '\r'; };
+    const LRESULT from = position(begin), to = position(end);
+    const bool below = from == limit && !endsLine(from) && !lines.empty(); // The last line has no end of its own yet.
+    if (lines.ends_with('\n') && to == limit && (below || (to > from && !endsLine(to)))) lines.remove_suffix(1);
+    const std::string text = WithLineEndings((below ? "\n" : "") + std::string(lines));
+    Send(SCI_SETTARGETRANGE, from, to);
+    Send(SCI_REPLACETARGET, text.size(), reinterpret_cast<LPARAM>(text.data()));
+    Send(SCI_GOTOPOS, from + (below ? static_cast<LRESULT>(WithLineEndings("\n").size()) : 0));
+}
+
 void EditorView::NoteChange(const SCNotification& change) {
     const bool inserted = (change.modificationType & SC_MOD_INSERTTEXT) != 0;
     if (!inserted && !(change.modificationType & SC_MOD_DELETETEXT)) return;
@@ -1011,12 +1068,25 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
         Send(SCI_MARKERSETFORE, id, palette.muted);
         Send(SCI_MARKERSETBACK, id, palette.muted);
     }
+    const auto pale = [&](Look look, int percent) {
+        const COLORREF color = palette.looks[static_cast<int>(look)];
+        const auto part = [&](int over, int under) { return static_cast<BYTE>((over * percent + under * (100 - percent)) / 100); };
+        return RGB(part(GetRValue(color), GetRValue(palette.page)), part(GetGValue(color), GetGValue(palette.page)), part(GetBValue(color), GetBValue(palette.page)));
+    };
+    Send(SCI_MARKERSETBACK, kOnlyHere, pale(Look::Added, 22));
+    Send(SCI_MARKERSETBACK, kChangedLine, pale(Look::Number, 20));
+    Send(SCI_INDICSETSTYLE, kDifferent, INDIC_FULLBOX);
+    Send(SCI_INDICSETUNDER, kDifferent, TRUE);
+    Send(SCI_INDICSETFORE, kDifferent, static_cast<LPARAM>(palette.looks[static_cast<int>(Look::Number)]));
+    Send(SCI_INDICSETALPHA, kDifferent, 70);
+    Send(SCI_INDICSETOUTLINEALPHA, kDifferent, 0);
+    Send(SCI_STYLESETBACK, kRoom, pale(Look::Comment, 12));
     Send(SCI_MARKERSETFORE, kBookmark, palette.link);
     Send(SCI_MARKERSETBACK, kBookmark, palette.link);
     style(STYLE_FOLDDISPLAYTEXT, palette.muted);
     element(SC_ELEMENT_CARET, palette.caret);
     element(SC_ELEMENT_CARET_ADDITIONAL, palette.caret);
-    element(SC_ELEMENT_CARET_LINE_BACK, palette.currentLine);
+    ShowCaretLine();
     Send(SCI_SETCARETLINELAYER, SC_LAYER_BASE); // Any higher, it would cover what is selected in it.
     for (const int id : {SC_ELEMENT_SELECTION_BACK, SC_ELEMENT_SELECTION_ADDITIONAL_BACK, SC_ELEMENT_SELECTION_INACTIVE_BACK}) element(id, palette.selection);
     element(SC_ELEMENT_WHITE_SPACE, palette.guide);

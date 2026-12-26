@@ -3136,6 +3136,142 @@ def spelling(exe, data, root, shots):
         app.close()
 
 
+def two_documents(exe, data, root, shots):
+    """Two documents side by side, in the editor and as pages, and comparing them."""
+    BESIDE, COMPARE, NEXT, PREVIOUS, TAKE, OTHER, TOGETHER, PANE = 285, 286, 287, 288, 289, 297, 298, 392
+    data = root / "panes data"
+    data.mkdir()
+    (data / "settings.ini").write_text("session=1\nupdates=0\ntour=99\nedit.Markdown=keep\nspelling=0\n")
+    one, two = root / "left.txt", root / "right.txt"
+    lines = [f"line {i}" for i in range(300)]
+    one.write_text("\n".join(["same", "a red fox", "only left", *lines, "end"]), newline="")
+    two.write_text("\n".join(["same", "a blue fox", *lines[:100], "new a", "new b", *lines[100:], "end"]), newline="")
+    app = App(exe, data, [one, two])
+    check("both open", app.loaded("right.txt", two.stat().st_size))
+
+    def editors():
+        """The Scintilla windows on screen, from the left."""
+        found, each = [], None
+        while each := user32.FindWindowExW(app.window, each, "Scintilla", None):
+            if user32.IsWindowVisible(wintypes.HWND(each)):
+                box = wintypes.RECT()
+                user32.GetWindowRect(wintypes.HWND(each), ctypes.byref(box))
+                found.append((box.left, box.right, each))
+        return sorted(found)
+
+    text = lambda window: bytes(app.send(window, 2007, i) & 255 for i in range(app.send(window, SCI_GETLENGTH))).decode()
+    line = lambda window: app.send(window, SCI_LINEFROMPOSITION, app.send(window, SCI_GETCURRENTPOS))
+    top = lambda window: app.send(window, 2152)
+    marks = lambda window, bit: [i for i in range(app.send(window, 2154)) if app.send(window, 2046, i) & 1 << bit]
+    note = lambda pane: app.text_of_window(user32.GetDlgItem(app.window, PANE + pane))
+    check("one editor at first", len(editors()) == 1)
+    app.command(BESIDE)
+    shown = editors()
+    check(f"then two, beside each other {shown}", len(shown) == 2 and shown[0][1] < shown[1][0])
+    left, right = shown[0][2], shown[1][2]
+    check("the shown one on the left, the last one on the right", text(left).startswith("same\na blue") and text(right).startswith("same\na red"))
+    check(f"with their names {note(0)} {note(1)}", {note(0), note(1)} == {"left.txt", "right.txt"} and "right.txt" in app.title())
+    app.command(OTHER)
+    check("F6 goes to the other", "left.txt" in app.title())
+    user32.PostMessageW(right, WM_CHAR, ord("x"), 0)
+    app.send(app.window, 0)
+    check("typing goes there", wait(lambda: text(right).startswith("xsame")) and text(left).startswith("same") and app.title().startswith("* "))
+    app.command(UNDO)
+    check("and undo too", text(right).startswith("same"))
+    app.command(NEXT_TAB)
+    check("the other tab goes to where it is shown", "right.txt" in app.title() and len(editors()) == 2)
+    app.send(left, 2613, 50)
+    time.sleep(0.2)
+    check("each scrolls by itself", top(right) == 0)
+    app.command(TOGETHER)
+    app.send(left, 2613, 80)
+    check(f"or both together {top(right)}", wait(lambda: top(right) == 30))
+    app.command(TOGETHER)
+    app.command(NEW)
+    check("a new document takes the active side", text(editors()[0][2]) == "" and text(right).startswith("same"))
+    app.command(105)
+    app.command(BESIDE) if len(editors()) == 2 else None
+    check("closing one side leaves the other", len(editors()) == 1)
+
+    # Comparing. The other one was shown last.
+    app.command(NEXT_TAB) if "right.txt" not in app.title() else None
+    check("back at the right one", "right.txt" in app.title())
+    app.command(NEXT_TAB)
+    app.command(NEXT_TAB)
+    app.command(BESIDE)
+    app.command(COMPARE)
+    shown = editors()
+    left, right = shown[0][2], shown[1][2]
+    if "red" in text(right):
+        check("a changed line on both sides", marks(left, 4) == [1] and marks(right, 4) == [1])
+        check(f"lines only one side has {marks(left, 3)} {marks(right, 3)}", marks(left, 3) == [102, 103] and marks(right, 3) == [2])
+        check("the first difference comes first", line(left) == 1)
+        level = lambda: (app.send(left, 2220, 150), app.send(right, 2220, 149))
+        check(f"equal lines are level {level()}", level()[0] == level()[1])
+        if shots:
+            time.sleep(0.4)
+            screenshot(app, shots / "compare.png")
+        app.command(NEXT)
+        check(f"F8 to the next {line(left)}", line(left) == 102)
+        check(f"the other side scrolls along {top(left)} {top(right)}", wait(lambda: top(right) == top(left)) and top(left) > 0)
+        app.command(NEXT)
+        check("and round", line(left) == 1)
+        app.command(TAKE)
+        check("the other version comes over", text(left).startswith("same\na red fox\nonly left\nline 0") and wait(lambda: marks(left, 4) == []))
+        app.command(PREVIOUS)
+        app.command(OTHER)
+        app.command(TAKE)
+        check(f"also to the right, where lines are missing {marks(left, 3)}", "line 99\nnew a\nnew b\nline 100" in text(right) and wait(lambda: marks(left, 3) == []))
+        app.command(UNDO)
+        app.command(OTHER)
+        app.command(UNDO)
+        check("both can be undone", wait(lambda: marks(left, 3) == [102, 103] and marks(left, 4) == [1]))
+    else:
+        check("the sides are as expected", False)
+    app.command(COMPARE)
+    check("comparing ends, both stay", marks(left, 3) == marks(right, 3) == [] and len(editors()) == 2)
+    app.command(COMPARE)
+    app.command(NEW)
+    check("another document ends it too", marks(right, 3) == [] and len(editors()) == 2)
+    app.command(105)
+    app.command(SAVE_ALL)
+    done = app.close()
+    check(f"closes after comparing {done}", done == 0)
+
+    # Pages beside each other, and a page beside a text.
+    (data / "session.ini").unlink(missing_ok=True)
+    pages = [root / "first.md", root / "second.md"]
+    for i, page in enumerate(pages):
+        page.write_text(f"# Page {i}\n\nWords.\n")
+    app = App(exe, data, pages)
+    check("the second page shows", wait(lambda: "second.md" in app.title() and app.rendered(), 20))
+    app.command(BESIDE)
+    browsers = lambda: sorted(browser_boxes(app))
+    check(f"two pages {browsers()}", wait(lambda: len(browsers()) == 2 and browsers()[0][1] < browsers()[1][0], 20) and len(editors()) == 0)
+    if shots:
+        time.sleep(1.5)
+        screenshot(app, shots / "two-pages.png")
+    app.command(OTHER)
+    check("the other page is the active one", "first.md" in app.title())
+    app.command(TOGGLE_VIEW)
+    check("a text beside a page", len(editors()) == 1 and wait(lambda: len(browsers()) == 1))
+    app.command(BESIDE)
+    check("and alone again", len(editors()) == 1 and wait(lambda: len(browsers()) == 0) and "first.md" in app.title())
+    done = app.close()
+    check(f"closes after pages {done}", done == 0)
+
+
+def browser_boxes(app):
+    """The pages on screen: where each begins and ends."""
+    found, each = [], None
+    while each := user32.FindWindowExW(app.window, each, "Chrome_WidgetWin_0", None):
+        box = wintypes.RECT()
+        user32.GetWindowRect(wintypes.HWND(each), ctypes.byref(box))
+        if user32.IsWindowVisible(wintypes.HWND(each)):
+            found.append((box.left, box.right))
+    return found
+
+
 def main():
     exe = str(pathlib.Path(sys.argv[1]).resolve())
     shots = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -3159,6 +3295,7 @@ def main():
         folding(exe, data, root, shots)
         side_bar(exe, data, root, shots)
         spelling(exe, data, root, shots)
+        two_documents(exe, data, root, shots)
         navigation(exe, data, root)
         printing(exe, data, root, shots)
         everything_into_mdp(exe, data, root, shots)

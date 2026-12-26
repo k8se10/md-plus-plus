@@ -68,6 +68,13 @@ std::wstring ErrorText(DWORD error) {
 std::wstring RoamingFolder() { return DataFolder(FOLDERID_RoamingAppData); }
 std::wstring LocalFolder() { return DataFolder(FOLDERID_LocalAppData); }
 
+void ShowInExplorer(const std::wstring& path) {
+    if (const PIDLIST_ABSOLUTE item = ILCreateFromPathW(path.c_str())) {
+        SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
+        ILFree(item);
+    }
+}
+
 void CopyText(HWND owner, const std::wstring& text) {
     if (!OpenClipboard(owner)) return;
     EmptyClipboard();

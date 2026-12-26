@@ -35,6 +35,7 @@ std::wstring ToWide(std::string_view utf8);
 std::wstring ErrorText(DWORD error = GetLastError());
 
 void CopyText(HWND owner, const std::wstring& text); // To the clipboard.
+void ShowInExplorer(const std::wstring& path);       // Selected in its folder. Needs COM.
 
 // %APPDATA%\MD++ and %LOCALAPPDATA%\MD++, created on first use. A portable copy has
 // this folder beside the app and keeps everything there instead. Tests redirect

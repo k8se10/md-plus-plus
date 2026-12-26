@@ -29,7 +29,7 @@ for part in popups:
         continue
     names = menus.setdefault(name(title[1] or ""), [])
     for command, text in re.findall(r'\{(k\w+), L"((?:[^"\\]|\\.)*)"\}', part.split("});")[0]):
-        items[command] = (name(text), text.split("\\t")[1] if "\\t" in text else "")
+        items[command] = (name(text), text.split("\\t")[1].replace("\\\\", "\\") if "\\t" in text else "")
         names.append(name(text))
 for parent, text in re.findall(r'InsertMenuW\((\w+|GetSubMenu\([^)]*\)), [^,]+, MF_BYPOSITION \| MF_POPUP, [^"]*L"([^"]*)"\)', window):
     menus["File" if "file" in parent else "Edit" if "edit" in parent else "View" if "Sub" in parent else "Format"].append(name(text))
@@ -47,7 +47,7 @@ told_ai = re.search(r'"command":\{"type":"string","enum":\[([^\]]+)\]', read("sr
 check(runs == set(re.findall(r'"(\w+)"', told_ai)), "the AI is told of other commands than it can run")
 
 # The keys that work.
-KEYS = {"VK_TAB": "Tab", "VK_OEM_PLUS": "+", "VK_OEM_MINUS": "-", "VK_OEM_2": "/", "VK_OEM_COMMA": ",", "VK_OEM_4": "[", "VK_OEM_6": "]", "VK_F2": "F2", "VK_F4": "F4", "VK_F7": "F7", "VK_F8": "F8", "VK_OEM_5": "\\", "VK_F3": "F3", "VK_F5": "F5"}
+KEYS = {"VK_TAB": "Tab", "VK_OEM_PLUS": "+", "VK_OEM_MINUS": "-", "VK_OEM_2": "/", "VK_OEM_COMMA": ",", "VK_OEM_4": "[", "VK_OEM_6": "]", "VK_F2": "F2", "VK_F4": "F4", "VK_F6": "F6", "VK_F7": "F7", "VK_F8": "F8", "VK_OEM_5": "\\", "VK_F3": "F3", "VK_F5": "F5"}
 works = {}
 for table in ("kKeys", "kEditKeys"):
     body = window.split(f"ACCEL {table}[]")[1].split("};")[0]

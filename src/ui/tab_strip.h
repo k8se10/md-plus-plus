@@ -21,6 +21,8 @@ public:
 
     HWND Create(HWND parent, HINSTANCE instance, int id, Events events);
     void SetFonts(const Fonts* fonts, UINT dpi);
+    void SetBeside(int tab); // It is on screen too, beside the selected one. -1: none is.
+    int TabUnder(POINT screen) const; // -1 for none.
 
 private:
     static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR self);
@@ -37,6 +39,7 @@ private:
     const Fonts* fonts_ = nullptr;
     UINT dpi_ = 96;
     POINT mouse_{-1, -1};
+    int beside_ = -1;
     int closing_ = -1;  // The tab whose close button is held down.
     int dragging_ = -1;
 };

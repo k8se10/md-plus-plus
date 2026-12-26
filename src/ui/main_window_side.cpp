@@ -38,7 +38,7 @@ SideBar::Events MainWindow::SideEvents() {
         std::map<std::wstring, std::string> texts;
         for (const auto& tab : tabs_) {
             if (tab->path.empty() || !tab->Dirty() || tab->loading || PackedIn(*tab)) continue;
-            Within(*tab, [&] { texts[editor::LowerPath(tab->path)] = editor_.Text(); });
+            Within(*tab, [&] { texts[editor::LowerPath(tab->path)] = editor_->Text(); });
         }
         return texts;
     };
@@ -81,7 +81,7 @@ void MainWindow::OpenFolder(std::wstring path) {
 }
 
 void MainWindow::FindInFiles() {
-    const std::string selected = Current().viewing ? std::string() : editor_.SelectedText();
+    const std::string selected = Current().viewing ? std::string() : editor_->SelectedText();
     if (settings_.folder.empty() && !Current().path.empty()) { // The most likely place.
         settings_.folder = std::filesystem::path(Current().path).parent_path().wstring();
         side_.SetFolder(settings_.folder);
@@ -95,7 +95,7 @@ void MainWindow::OpenAt(const std::wstring& path, const editor::FileHit& hit) {
     OpenFiles({path}, true);
     if (Current().path.empty() || editor::LowerPath(Current().path) != editor::LowerPath(path)) return; // It is gone.
     if (Current().loading) Current().goTo = hit;
-    else if (!Current().viewing) editor_.SelectPlace(hit.line, hit.column, hit.size);
+    else if (!Current().viewing) editor_->SelectPlace(hit.line, hit.column, hit.size);
     FocusActiveView();
 }
 

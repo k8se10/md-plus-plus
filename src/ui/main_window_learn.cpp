@@ -114,6 +114,7 @@ void MainWindow::Learn(std::size_t what) {
 void MainWindow::StartLesson(const learn::Course& course) {
     tour_.Stop();
     LeaveLesson();
+    EndSplit(active_);
     if (findVisible_) ShowFindBar(false);
     const auto kept = settings_.lessons.find(platform::ToWide(course.id));
     const std::size_t before = kept == settings_.lessons.end() ? 0 : static_cast<std::size_t>(std::max(0, kept->second));
@@ -138,7 +139,7 @@ void MainWindow::GoToTask(std::size_t at, bool on) {
     Lesson& lesson = *learning_;
     const auto& tasks = lesson.course->tasks;
     std::string text;
-    if (on) text = editor_.Text();
+    if (on) text = editor_->Text();
     else {
         for (std::size_t i = 0; i < at && i < tasks.size(); ++i) text = learn::Solved(tasks[i], learn::Beginning(tasks[i], text));
     }
@@ -160,12 +161,12 @@ void MainWindow::GoToTask(std::size_t at, bool on) {
 }
 
 void MainWindow::LoadLesson(const std::string& text, std::size_t caret) {
-    const std::size_t to = editor_.WithLineEndings(std::string_view(text).substr(0, caret)).size();
-    editor_.Load(editor_.WithLineEndings(text), Current().format.lineEnding, HighlightOfName(Current().name), false);
-    editor_.MoveCaret(to);
+    const std::size_t to = editor_->WithLineEndings(std::string_view(text).substr(0, caret)).size();
+    editor_->Load(editor_->WithLineEndings(text), Current().format.lineEnding, HighlightOfName(Current().name), false);
+    editor_->MoveCaret(to);
     UpdateType();
     ShowLessonPage();
-    SetFocus(editor_.Window());
+    SetFocus(editor_->Window());
 }
 
 // As the task starts, with the caret where something is to be written.
@@ -207,12 +208,12 @@ bool MainWindow::LessonTimer(UINT_PTR timer) {
     if (timer == kTypeTimer) TypeOn(false);
     else if (timer == kPageTimer) ShowLessonPage();
     else if (timer == kCheckTimer) {
-        if (lesson.at < lesson.course->tasks.size() && !lesson.done && lesson.typing.empty() && learn::Done(*lesson.course, lesson.course->tasks[lesson.at], editor_.Text())) {
+        if (lesson.at < lesson.course->tasks.size() && !lesson.done && lesson.typing.empty() && learn::Done(*lesson.course, lesson.course->tasks[lesson.at], editor_->Text())) {
             lesson.done = true;
             TurnLesson();
         }
     } else if (lesson.at < lesson.course->tasks.size() && !lesson.done && lesson.typing.empty() && lesson.note.empty()) {
-        std::string text(editor_.Text());
+        std::string text(editor_->Text());
         std::erase(text, '\r');
         if (text == lesson.begin) return true; // Nothing tried yet.
         lesson.note = platform::ToWide(lesson.course->tasks[lesson.at].hint);
@@ -222,22 +223,22 @@ bool MainWindow::LessonTimer(UINT_PTR timer) {
 }
 
 void MainWindow::ShowLessonPage() {
-    if (webFailed_ || editor_.Text().size() > kLongestLesson) return;
-    const learn::Page page = learn::PageOf(*learning_->course, editor_.Text());
+    if (webFailed_ || editor_->Text().size() > kLongestLesson) return;
+    const learn::Page page = learn::PageOf(*learning_->course, editor_->Text());
     ShowPage(page.text, page.html);
 }
 
 // Types the answer, letter by letter, over the text as the task began.
 void MainWindow::ShowAnswer() {
     Lesson& lesson = *learning_;
-    const std::string from = editor_.WithLineEndings(lesson.begin), to = editor_.WithLineEndings(learn::Solved(lesson.course->tasks[lesson.at], lesson.begin));
+    const std::string from = editor_->WithLineEndings(lesson.begin), to = editor_->WithLineEndings(learn::Solved(lesson.course->tasks[lesson.at], lesson.begin));
     std::size_t same = static_cast<std::size_t>(std::ranges::mismatch(from, to).in1 - from.begin()), tail = 0;
     if (same > 0 && from[same - 1] == '\r') --same;
     while (tail < from.size() - same && tail < to.size() - same && from[from.size() - 1 - tail] == to[to.size() - 1 - tail]) ++tail;
     if (tail > 0 && from[from.size() - tail] == '\n') --tail;
     LoadLesson(lesson.begin, 0);
-    if (from.size() - tail > same) editor_.Replace(same, from.size() - tail, {});
-    editor_.MoveCaret(same);
+    if (from.size() - tail > same) editor_->Replace(same, from.size() - tail, {});
+    editor_->MoveCaret(same);
     lesson.typing = to.substr(same, to.size() - tail - same);
     std::erase(lesson.typing, '\r'); // The editor puts its own line endings in.
     lesson.typed = 0;
@@ -252,7 +253,7 @@ void MainWindow::ShowAnswer() {
 void MainWindow::TypeOn(bool all) {
     Lesson& lesson = *learning_;
     const std::size_t end = all ? lesson.typing.size() : std::min(lesson.typing.size(), lesson.typed + 1 + lesson.typing.size() / kLongestShow);
-    editor_.InsertText(lesson.typing.substr(lesson.typed, end - lesson.typed), {});
+    editor_->InsertText(lesson.typing.substr(lesson.typed, end - lesson.typed), {});
     lesson.typed = end;
     if (end == lesson.typing.size()) StopTyping();
 }
@@ -284,7 +285,7 @@ void MainWindow::LessonCommand(int id) {
         return;
     } else if (id == kLessonNext) {
         // Passed over: it is done here, as later steps build on it.
-        if (!lesson.done && !learn::Done(*lesson.course, lesson.course->tasks[lesson.at], editor_.Text())) {
+        if (!lesson.done && !learn::Done(*lesson.course, lesson.course->tasks[lesson.at], editor_->Text())) {
             const std::string solved = learn::Solved(lesson.course->tasks[lesson.at], lesson.begin);
             LoadLesson(solved, solved.size());
         }
@@ -297,7 +298,7 @@ void MainWindow::LessonCommand(int id) {
 bool MainWindow::LessonKey(const MSG& message) {
     if (!LessonHere() || GetAncestor(message.hwnd, GA_ROOT) != window_) return false;
     const bool down = message.message == WM_KEYDOWN, control = GetKeyState(VK_CONTROL) < 0;
-    const bool typed = message.hwnd == editor_.Window() && (down || message.message == WM_CHAR);
+    const bool typed = message.hwnd == editor_->Window() && (down || message.message == WM_CHAR);
     if (down && message.wParam == VK_ESCAPE && !findVisible_) LessonCommand(kLessonLeave);
     else if (down && message.wParam == VK_F1) LessonCommand(kLessonHelp);
     else if (down && message.wParam == VK_RETURN && control) LessonCommand(kLessonNext);
@@ -307,13 +308,13 @@ bool MainWindow::LessonKey(const MSG& message) {
 }
 
 void MainWindow::KeepLesson() {
-    const std::string text(editor_.Text());
+    const std::string text(editor_->Text());
     const std::wstring name = L"My " + platform::ToWide(learning_->course->name) + std::filesystem::path(Current().name).extension().wstring();
     LeaveLesson();
     NewTab();
     Current().name = name; // Offered when saving.
-    editor_.SetHighlight(HighlightOfName(name));
-    editor_.ReplaceAllText(text, Current().format.lineEnding);
+    editor_->SetHighlight(HighlightOfName(name));
+    editor_->ReplaceAllText(text, Current().format.lineEnding);
     RecordChanges();
     UpdateTabLabel(current_);
     ShowTab(current_);
@@ -330,7 +331,7 @@ void MainWindow::LeaveLesson() {
         if (!Current().path.empty()) { // Saved in the meantime, so it is the user's own.
             if (settings_.history) StartHistory(Current(), nullptr);
         } else {
-            editor_.MarkSaved();
+            editor_->MarkSaved();
             Current().modified = Current().formatChanged = false;
             CloseTab(index);
             if (const std::size_t from = IndexOf(lesson.from); from < tabs_.size()) ShowTab(from);

@@ -17,7 +17,7 @@ struct Difference {
 // Splits after each line ending (CRLF, LF or CR), keeping it.
 std::vector<std::string_view> SplitLines(std::string_view text);
 
-// Differences a line or less apart are joined, so they read as one change.
-std::vector<Difference> Compare(const std::vector<std::string_view>& before, const std::vector<std::string_view>& after);
+// With join, differences a line or less apart become one, so that they read as one change.
+std::vector<Difference> Compare(const std::vector<std::string_view>& before, const std::vector<std::string_view>& after, bool join = true);
 
 } // namespace mdpp::history

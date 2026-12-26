@@ -17,6 +17,7 @@
 #include "../platform/win32.h"
 #include "glass_look.h"
 #include "languages.h"
+#include "compare.h"
 #include "folding.h"
 #include "markdown_edits.h"
 #include "markup_colors.h"
@@ -123,6 +124,12 @@ public:
     // Shows a buffer, remembering the position in the one shown before.
     void Show(TextBuffer& buffer);
     void Forget(const TextBuffer& buffer); // Call before destroying a shown buffer.
+    void Release();                        // Shows none from now on, so that another view can.
+    // Beside another text: colours for what differs, and room so that equal lines are level.
+    void ShowCompared(const ComparedSide& side);
+    void EndCompared();
+    long long FirstLine() const; // On screen, counting rows of the screen.
+    void ScrollToLine(long long row);
 
     // Replaces everything in the shown buffer and clears its undo history.
     void Load(std::string_view utf8, LineEnding ending, const Coloring& coloring, bool readOnly);
@@ -211,6 +218,7 @@ public:
     void Group(const std::function<void()>& edits); // Makes them one undo step.
     // Lines [begin, end), counted from 0. Both replacements are one undo step.
     void ReplaceLines(std::size_t begin, std::size_t end, std::string_view utf8);
+    void PutLines(std::size_t begin, std::size_t end, std::string_view lines); // The same with whole lines that end in \n, also at the very end.
     void NoteChange(const SCNotification& change); // For every SCN_MODIFIED.
     // What changed in the shown buffer since the last call, joined into one range.
     std::optional<Change> TakeChange();
@@ -295,6 +303,7 @@ private:
     void SetMarks(int indicator, std::vector<std::pair<LRESULT, LRESULT>> wanted, LRESULT from, LRESULT to); // Between the last two.
     void Leave(); // Notes where the reader is in the shown text.
     void Enter(); // Goes back there.
+    void ShowCaretLine(); // Not in a compared text, where it would cover the colours of the differences.
     std::vector<LRESULT> Folded() const;
     void ShowFoldMargin();
     Writing WritingAt(LRESULT position) const;
@@ -307,6 +316,7 @@ private:
     SearchOptions foundOptions_;
     struct Places { std::vector<LRESULT> begins; bool more = false, badPattern = false; };
     std::optional<Places> foundAt_;
+    bool compared_ = false; // Beside another text now.
     TextBuffer* shown_ = nullptr;
     Paper paper_{RGB(255, 255, 255), 0, 0, 255};
     bool changed_ = false;

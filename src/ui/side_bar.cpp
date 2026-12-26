@@ -2,7 +2,6 @@
 
 #include <commctrl.h>
 #include <shellapi.h>
-#include <shlobj.h>
 #include <shlwapi.h>
 #include <windowsx.h>
 
@@ -280,11 +279,7 @@ void SideBar::OpenMenu(HWND list, POINT at, bool fromKeyboard) {
     DestroyMenu(menu);
     if (chosen == kOpenIt) return Activate(list, index);
     if (chosen == kCopyPath) return platform::CopyText(window_, path);
-    if (chosen != kExplorer) return;
-    if (const PIDLIST_ABSOLUTE item = ILCreateFromPathW(path.c_str())) {
-        SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
-        ILFree(item);
-    }
+    if (chosen == kExplorer) platform::ShowInExplorer(path);
 }
 
 // --- Search ---------------------------------------------------------------

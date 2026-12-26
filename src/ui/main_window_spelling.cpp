@@ -37,26 +37,26 @@ bool MainWindow::Spells(const Tab& tab) const {
 void MainWindow::CheckSpelling() {
     ++spellJob_;
     const Tab& tab = Current();
-    const std::string_view text = editor_.OpenText();
-    if (!settings_.spelling || !Spells(tab) || text.size() > kMostChecked) return editor_.ShowMisspelled({});
+    const std::string_view text = editor_->OpenText();
+    if (!settings_.spelling || !Spells(tab) || text.size() > kMostChecked) return editor_->ShowMisspelled({});
     if (!spellsStarted_) {
         speller_.SetLanguage(settings_.spellingLanguage);
         speller_.Start(window_, kSpelledMessage);
         spellsStarted_ = true;
     }
-    speller_.Check(spellJob_, std::string(text), ColoringOf(tab).kind, editor_.OnScreen());
+    speller_.Check(spellJob_, std::string(text), ColoringOf(tab).kind, editor_->OnScreen());
 }
 
 void MainWindow::Spelled(unsigned job, std::unique_ptr<editor::SpellChecker::Places> places) {
-    if (job == spellJob_ && places && !tabs_.empty()) editor_.ShowMisspelled(std::move(*places));
+    if (job == spellJob_ && places && !tabs_.empty()) editor_->ShowMisspelled(std::move(*places));
 }
 
 UINT MainWindow::AddSuggestions(HMENU menu, std::size_t offset) {
     misspelled_.reset();
-    const auto word = editor_.MisspelledAt(offset);
-    if (!word || editor_.ReadOnly()) return 0;
+    const auto word = editor_->MisspelledAt(offset);
+    if (!word || editor_->ReadOnly()) return 0;
     if (!suggester_) suggester_.emplace(settings_.spellingLanguage);
-    misspelled_ = {word->first, std::string(editor_.OpenText().substr(word->first, word->second - word->first)), {}};
+    misspelled_ = {word->first, std::string(editor_->OpenText().substr(word->first, word->second - word->first)), {}};
     misspelled_->better = suggester_->Suggestions(platform::ToWide(misspelled_->word));
     if (misspelled_->better.size() > kMostSuggestions) misspelled_->better.resize(kMostSuggestions);
     UINT added = 0;
@@ -72,14 +72,14 @@ UINT MainWindow::AddSuggestions(HMENU menu, std::size_t offset) {
 void MainWindow::NextMisspelled() {
     if (!Spells(Current())) return (void)MessageBeep(MB_OK);
     if (!settings_.spelling) return SpellingCommand(kSpelling); // First they have to be found.
-    const auto word = editor_.NextMisspelled();
+    const auto word = editor_->NextMisspelled();
     if (!word) return (void)Ask(L"No misspelled words here.", MB_OK | MB_ICONINFORMATION);
-    editor_.Select(word->first, word->second);
+    editor_->Select(word->first, word->second);
     const HMENU menu = CreatePopupMenu();
     AddSuggestions(menu, word->first);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kNextMisspelled, L"&Next Misspelled Word\tF7");
-    const POINT at = editor_.CaretPoint();
+    const POINT at = editor_->CaretPoint();
     TrackPopupMenu(menu, TPM_LEFTALIGN, at.x, at.y, 0, window_, nullptr);
     DestroyMenu(menu);
 }
@@ -126,7 +126,7 @@ void MainWindow::SpellingCommand(int id) {
     if (id == kNextMisspelled) return NextMisspelled();
     if (id == kSpellLanguage) return ChooseSpelling();
     // From the menu on a word. An AI may have changed the text meanwhile.
-    if (!misspelled_ || editor_.OpenText().substr(std::min(misspelled_->at, editor_.OpenText().size()), misspelled_->word.size()) != misspelled_->word) return;
+    if (!misspelled_ || editor_->OpenText().substr(std::min(misspelled_->at, editor_->OpenText().size()), misspelled_->word.size()) != misspelled_->word) return;
     const Misspelled word = *std::exchange(misspelled_, std::nullopt);
     if (id == kSpellAdd) {
         if (suggester_) suggester_->Add(platform::ToWide(word.word));
@@ -135,8 +135,8 @@ void MainWindow::SpellingCommand(int id) {
         speller_.Ignore(platform::ToWide(word.word));
     } else if (const auto chosen = static_cast<std::size_t>(id - kSuggestion); chosen < word.better.size() && MayEdit()) {
         const std::string better = platform::ToUtf8(word.better[chosen]);
-        editor_.Replace(word.at, word.at + word.word.size(), better);
-        editor_.MoveCaret(word.at + better.size());
+        editor_->Replace(word.at, word.at + word.word.size(), better);
+        editor_->MoveCaret(word.at + better.size());
     }
     CheckSpelling();
 }

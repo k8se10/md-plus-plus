@@ -78,6 +78,7 @@ constexpr ACCEL kKeys[] = {
     {FCONTROL | FVIRTKEY, VK_OEM_COMMA, kSettings},
     {FCONTROL | FSHIFT | FVIRTKEY, 'F', kFindInFiles}, {FVIRTKEY, VK_F4, kNextPlace}, {FSHIFT | FVIRTKEY, VK_F4, kPreviousPlace},
     {FCONTROL | FSHIFT | FVIRTKEY, 'E', kSideBar}, {FVIRTKEY, VK_F7, kNextMisspelled},
+    {FCONTROL | FVIRTKEY, VK_OEM_5, kBeside}, {FVIRTKEY, VK_F6, kOtherPane}, {FVIRTKEY, VK_F8, kNextDifference}, {FSHIFT | FVIRTKEY, VK_F8, kPreviousDifference}, // VK_OEM_5: the \ key.
     {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_4, kFold}, {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_6, kUnfold}, // [ and ]
     {FCONTROL | FVIRTKEY, VK_F2, kBookmark}, {FVIRTKEY, VK_F2, kNextBookmark}, {FSHIFT | FVIRTKEY, VK_F2, kPreviousBookmark},
 };
@@ -263,7 +264,10 @@ bool MainWindow::Create(int showCommand) {
         {kAiUndoOne, L"&Undo This AI Change"}, {kAiKeepAll, L"Keep All AI &Changes"}, {kAiUndoAll, L"Undo All AI Chan&ges"}});
     const HMENU themes = popup(nullptr, {{kThemeSystem, L"Same as &Windows"}, {kThemeLight, L"&Light"}, {kThemeDark, L"&Dark"}, {0, nullptr}, {kGlass, L"&Glass Tint..."}});
     const HMENU folding = popup(nullptr, {{kFold, L"&Fold Here\tCtrl+Shift+["}, {kUnfold, L"&Unfold Here\tCtrl+Shift+]"}, {kFoldAll, L"Fold &All"}, {kUnfoldAll, L"Unfold A&ll"}});
+    const HMENU beside = popup(nullptr, {{kBeside, L"&Side by Side\tCtrl+\\"}, {kOtherPane, L"Go to the &Other One\tF6"}, {kScrollTogether, L"Scroll Both &Together"}, {0, nullptr},
+        {kCompare, L"&Compare Two Documents..."}, {kNextDifference, L"&Next Difference\tF8"}, {kPreviousDifference, L"&Previous Difference\tShift+F8"}, {kTakeDifference, L"Take the Other &Version Here"}});
     constexpr int kViewMenu = 2;
+    InsertMenuW(GetSubMenu(menu, kViewMenu), 5, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(beside), L"T&wo Documents");
     InsertMenuW(GetSubMenu(menu, kViewMenu), 5, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(folding), L"F&old");
     InsertMenuW(GetSubMenu(menu, kViewMenu), 2, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(themes), L"&Theme");
     const HMENU format = popup(L"F&ormat", {{kDocumentType, L"&Document Type..."}, {kVariant, L"Which Mar&kdown Is This..."}, {kLanguage, L"Lan&guage for Colours..."}, {0, nullptr}, {kEolCrLf, L"Line Endings: &Windows (CRLF)"}, {kEolLf, L"Line Endings: &Unix (LF)"},
@@ -325,14 +329,17 @@ bool MainWindow::CreateControls() {
     finderButton_ = CreateWindowExW(0, WC_BUTTONW, L"Do anything", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | BS_OWNERDRAW, 0, 0, 0, 0, window_,
                                     reinterpret_cast<HMENU>(static_cast<INT_PTR>(kFindAnything)), instance_, nullptr);
     if (!tabControl_ || !status_ || !deck_.Create(window_, instance_, std::move(events)) || !bubble_.Create(window_, instance_, [this] { deck_.SetAltHeld(false); }) || !switch_.Create(window_, instance_, [this] { OnCommand(kToggleView, 0); }) || !lesson_.Create(window_, instance_) || !side_.Create(window_, instance_, SideEvents()) ||
-        !editor_.Create(window_, instance_)) {
+        !editor_->Create(window_, instance_)) {
         return false;
+    }
+    for (int i = 0; i < 2; ++i) {
+        paneBars_[i] = CreateWindowExW(0, WC_BUTTONW, L"", WS_CHILD | WS_CLIPSIBLINGS | BS_OWNERDRAW, 0, 0, 0, 0, window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kPaneFirst + i)), instance_, nullptr);
     }
     StyleStatusBar(status_);
     screensNotice_.reset(RegisterPowerSettingNotification(window_, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE));
     // Scintilla only accepts dropped text. Without its drop target, files
     // dropped on the text reach this window instead.
-    RevokeDragDrop(editor_.Window());
+    RevokeDragDrop(editor_->Window());
 
     const auto add = [&](const wchar_t* type, const wchar_t* text, DWORD style, int id) {
         const HWND control = CreateWindowExW(0, type, text, WS_CHILD | WS_TABSTOP | style, 0, 0, 0, 0,
@@ -369,10 +376,10 @@ bool MainWindow::CreateControls() {
     }
     DrawLabel(aiControls_[0]);
     LoadLanguages();
-    editor_.SetWriting(shownWriting_ = settings_.writing);
+    editor_->SetWriting(shownWriting_ = settings_.writing);
     UpdateLook();
-    editor_.SetWrap(settings_.wrap);
-    editor_.SetShowWhitespace(settings_.whitespace);
+    editor_->SetWrap(settings_.wrap);
+    editor_->SetShowWhitespace(settings_.whitespace);
     side_.SetFolder(settings_.folder);
     side_.Show(SideBar::Page::Files, false);
     NewTab();
@@ -391,9 +398,12 @@ void MainWindow::ShowTint(int tint) {
     ThemeFrame(window_, true);
     const bool glass = HasGlass(window_);
     if (IsWindowVisible(window_)) WakeGlass(window_);
-    if (glass) editor_.SetGlass({theme.page, PageTint()}, settings_.gpu, [page = theme.page, tint = PageTint()](std::uint32_t* pixels, std::size_t count) { TintPixels(pixels, count, page, tint); });
-    else editor_.SetSolid();
-    web_.SetTheme(theme.dark, theme.page, glass ? PageTint() : kSolid);
+    for (Pane& pane : panes_) {
+    if (!pane.editor.Window()) continue;
+    if (glass) pane.editor.SetGlass({theme.page, PageTint()}, settings_.gpu, [page = theme.page, tint = PageTint()](std::uint32_t* pixels, std::size_t count) { TintPixels(pixels, count, page, tint); });
+    else pane.editor.SetSolid();
+    pane.web.SetTheme(theme.dark, theme.page, glass ? PageTint() : kSolid);
+    }
     RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 }
 
@@ -465,8 +475,10 @@ void MainWindow::UpdateLook() {
     fonts_ = std::move(fonts); // Only now: the old ones are no longer in use.
     const Theme& theme = CurrentTheme();
     UpdateGlass();
-    ThemeControl(editor_.Window());
-    editor_.ApplyTheme(theme.editor, dpi_);
+    EachEditor([&](editor::EditorView& view) {
+        ThemeControl(view.Window());
+        view.ApplyTheme(theme.editor, dpi_);
+    });
     if (!tabs_.empty()) ShowAiMarks();
     RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 }
@@ -505,10 +517,12 @@ void MainWindow::Layout() {
     if (lesson) MoveWindow(lesson_.Window(), 0, editorTop - lessonHeight, client.right, lessonHeight, TRUE);
     if (sideWidth) MoveWindow(side_.Window(), 0, editorTop, sideWidth, editorHeight, TRUE);
     if (const bool shown = GetWindowLongW(side_.Window(), GWL_STYLE) & WS_VISIBLE; shown != (sideWidth > 0)) ShowWindow(side_.Window(), sideWidth ? SW_SHOWNA : SW_HIDE);
-    MoveWindow(editor_.Window(), sideWidth, editorTop, editorWidth, editorHeight, TRUE);
+    const RECT area{sideWidth, editorTop, client.right, editorTop + editorHeight};
+    if (lesson) MoveWindow(editor_->Window(), sideWidth, editorTop, editorWidth, editorHeight, TRUE);
+    else LayoutPanes(area);
     const RECT page{lesson ? editorWidth + scale(2) : sideWidth, editorTop, client.right, editorTop + editorHeight};
     if (lesson) RedrawWindow(window_, &page, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_NOCHILDREN); // Before the see-through page covers it.
-    web_.SetBounds(page);
+    if (lesson) web_->SetBounds(page);
 
     int right = client.right - scale(8);
     for (std::size_t i = aiControls_.size(); aiVisible_ && i-- > 0;) {
@@ -533,6 +547,7 @@ void MainWindow::Layout() {
 
 LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
     if (const auto brush = ColorControls(message, w, l)) return *brush;
+    if (const auto done = DragBetweenPanes(message, l)) return *done;
     if (message != WM_SYSCOMMAND) { // Alt may belong to the deck; see below.
         if (const auto done = titleBar_.Handle(message, w, l)) return *done;
     }
@@ -550,6 +565,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         break;
     case WM_DRAWITEM: {
         const auto& item = *reinterpret_cast<const DRAWITEMSTRUCT*>(l);
+        if (fonts_ && (item.hwndItem == paneBars_[0] || item.hwndItem == paneBars_[1])) return DrawPaneBar(item), TRUE;
         if (item.hwndItem != finderButton_ || !fonts_) break;
         const Theme& theme = CurrentTheme();
         const auto scale = [&](int value) { return MulDiv(value, static_cast<int>(dpi_), 96); };
@@ -602,7 +618,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
     }
     case WM_POWERBROADCAST:
         // The screens went on or off. A solid editor drawn while they were off was never shown.
-        if (w == PBT_POWERSETTINGCHANGE) InvalidateRect(editor_.Window(), nullptr, FALSE);
+        if (w == PBT_POWERSETTINGCHANGE) EachEditor([](editor::EditorView& view) { InvalidateRect(view.Window(), nullptr, FALSE); });
         return TRUE;
     case WM_SETFOCUS:
         FocusActiveView();
@@ -635,7 +651,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
             ShowFoundCount();
         } else if (w == kMixedTimer) {
             KillTimer(window_, kMixedTimer);
-            if (!tabs_.empty()) editor_.UpdateFolds(), ShowMixed(), CheckSpelling();
+            if (!tabs_.empty()) editor_->UpdateFolds(), ShowMixed(), CheckSpelling(), UpdateCompare();
         } else if (w == kHistoryTimer) {
             RecordChanges();
             UpdateType();
@@ -650,10 +666,12 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         UpdateMenu(reinterpret_cast<HMENU>(w));
         return 0;
     case WM_CONTEXTMENU: {
-        if (reinterpret_cast<HWND>(w) != editor_.Window()) break;
         POINT at{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+        if (reinterpret_cast<HWND>(w) == tabControl_) return OpenTabMenu(at), 0;
+        if (split_ && reinterpret_cast<HWND>(w) == Other().editor.Window()) ActivatePane(1 - active_);
+        if (reinterpret_cast<HWND>(w) != editor_->Window()) break;
         const bool fromKeyboard = at.x == -1 && at.y == -1;
-        OpenEditorMenu(fromKeyboard ? editor_.CaretPoint() : at, fromKeyboard);
+        OpenEditorMenu(fromKeyboard ? editor_->CaretPoint() : at, fromKeyboard);
         return 0;
     }
     case WM_DROPFILES: {
@@ -686,7 +704,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         if (!tabs_.empty()) QuickInsert(true);
         return 0;
     case kViewStateMessage: // For the tests: which render is on screen.
-        return Current().viewing || LessonHere() ? static_cast<LRESULT>(web_.ShownDocument()) : 0;
+        return Current().viewing || LessonHere() ? static_cast<LRESULT>(web_->ShownDocument()) : 0;
     case kLearnMessage:
         Learn(w);
         return 0;
@@ -695,7 +713,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         return 0;
     case kAskLinkMessage: {
         const std::wstring link = std::exchange(askedLink_, {});
-        if (!link.empty() && Ask(L"This document wants to open:\n\n" + link + L"\n\nIts scripts are running, so check that this is where you want to go.", MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK) web_.OpenLink(link);
+        if (!link.empty() && Ask(L"This document wants to open:\n\n" + link + L"\n\nIts scripts are running, so check that this is where you want to go.", MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK) web_->OpenLink(link);
         return 0;
     }
     case kLoadedMessage:
@@ -709,16 +727,20 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         return 0;
     case kPageMadeMessage: {
         const std::unique_ptr<std::string> page(reinterpret_cast<std::string*>(l));
-        if (w != viewJob_ || !viewPending_) return 0; // Something else is shown by now.
-        viewPending_ = false;
+        const auto pane = std::ranges::find_if(panes_, [&](const Pane& each) { return each.viewPending && each.viewJob == w; });
+        if (pane == std::end(panes_)) return 0; // Something else is shown by now.
+        pane->viewPending = false;
+        const bool other = split_ && &*pane != &panes_[active_];
+        if (other) SwitchPane();
         if (page) {
             const bool focused = GetFocus() == window_;
             ShowPage(*page, false);
-            if (focused) web_.Focus();
+            if (focused) web_->Focus();
         } else {
             ToggleView();
             Ask(L"There is not enough memory to show this document as a page.", MB_OK | MB_ICONERROR);
         }
+        if (other) SwitchPane();
         UpdateStatus();
         return 0;
     }
@@ -755,7 +777,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         pipe_.Stop();
         watcher_.Stop();
         speller_.Stop();
-        web_.Close();
+        for (Pane& pane : panes_) pane.web.Close();
         side_.Close();
         loaders_.clear();
         MSG pending;
@@ -763,7 +785,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         while (PeekMessageW(&pending, window_, kPageMadeMessage, kPageMadeMessage, PM_REMOVE)) delete reinterpret_cast<std::string*>(pending.lParam);
         while (PeekMessageW(&pending, window_, kMixedMessage, kMixedMessage, PM_REMOVE)) delete reinterpret_cast<std::vector<convert::MixedPart>*>(pending.lParam);
         while (PeekMessageW(&pending, window_, kSpelledMessage, kSpelledMessage, PM_REMOVE)) delete reinterpret_cast<editor::SpellChecker::Places*>(pending.lParam);
-        for (auto& tab : tabs_) editor_.Forget(tab->buffer);
+        for (auto& tab : tabs_) EachEditor([&](editor::EditorView& view) { view.Forget(tab->buffer); });
         tabs_.clear();
         PostQuitMessage(0);
         return 0;
@@ -790,9 +812,9 @@ int MainWindow::Run() {
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
         if (tour_.Handle(message) || LessonKey(message)) continue;
         ServeAi(); // On every message: one posted while a question was open is gone.
-        if (message.message == WM_KEYDOWN && message.hwnd == editor_.Window()) lastKey_ = GetTickCount64();
+        if (message.message == WM_KEYDOWN && message.hwnd == editor_->Window()) lastKey_ = GetTickCount64();
         // Deleting the line break above packed files would damage them.
-        if (message.message == WM_KEYDOWN && message.wParam == VK_DELETE && message.hwnd == editor_.Window() && editor_.CaretBeforeHidden()) continue;
+        if (message.message == WM_KEYDOWN && message.wParam == VK_DELETE && message.hwnd == editor_->Window() && editor_->CaretBeforeHidden()) continue;
         const bool down = message.message == WM_KEYDOWN || message.message == WM_SYSKEYDOWN;
         if (deck_.Capturing() && down) {
             deck_.TakeKey(static_cast<UINT>(message.wParam));
@@ -815,8 +837,8 @@ int MainWindow::Run() {
         if (!typing && !forFindBar && TranslateAcceleratorW(window_, accelerators_, &message)) continue;
         // Alt belongs to something else now: a menu, a column selection, a number for a character.
         if (down && message.wParam != VK_MENU && message.wParam != VK_SHIFT) bubble_.Dismiss();
-        if (message.hwnd == editor_.Window() && !tabs_.empty() && StartsChange(message) && !MayEdit()) continue;
-        if (message.hwnd == editor_.Window() && message.message == WM_KEYDOWN && message.wParam == VK_BACK && GetKeyState(VK_CONTROL) >= 0 && editor_.DeletePair()) continue;
+        if (message.hwnd == editor_->Window() && !tabs_.empty() && StartsChange(message) && !MayEdit()) continue;
+        if (message.hwnd == editor_->Window() && message.message == WM_KEYDOWN && message.wParam == VK_BACK && GetKeyState(VK_CONTROL) >= 0 && editor_->DeletePair()) continue;
         if ((inFindBar && IsDialogMessageW(window_, &message)) || (inSide && IsDialogMessageW(side_.Window(), &message))) continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);
@@ -827,10 +849,10 @@ int MainWindow::Run() {
 RECT MainWindow::WritingPlace() const {
     const auto scale = [&](int value) { return MulDiv(value, static_cast<int>(dpi_), 96); };
     RECT area;
-    GetWindowRect(editor_.Window(), &area);
+    GetWindowRect(editor_->Window(), &area);
     POINT at{(area.left + area.right) / 2, (area.top + area.bottom) / 2};
-    if (IsWindowVisible(editor_.Window())) {
-        at = editor_.CaretPoint();
+    if (IsWindowVisible(editor_->Window())) {
+        at = editor_->CaretPoint();
         at = {std::clamp(at.x, area.left, area.right), std::clamp(at.y, area.top, area.bottom)}; // It may be scrolled away.
     }
     return {at.x - scale(6), at.y - scale(18), at.x + scale(6), at.y};
@@ -864,7 +886,7 @@ std::size_t MainWindow::IndexOf(unsigned id) const {
 
 void MainWindow::AddTab(std::unique_ptr<Tab> tab) {
     tab->id = nextId_++;
-    tab->buffer = editor_.CreateBuffer(0);
+    tab->buffer = editor_->CreateBuffer(0);
     TCITEMW item{TCIF_TEXT};
     item.pszText = tab->name.data();
     TabCtrl_InsertItem(tabControl_, static_cast<int>(tabs_.size()), &item);
@@ -876,24 +898,34 @@ void MainWindow::NewTab() {
     auto tab = std::make_unique<Tab>();
     tab->name = L"new " + std::to_wstring(nextUntitled_++);
     AddTab(std::move(tab));
-    editor_.Load({}, Current().format.lineEnding, editor::Highlight::Markdown, false);
+    editor_->Load({}, Current().format.lineEnding, editor::Highlight::Markdown, false);
     if (settings_.history) Current().history.StartUntitled();
 }
 
 void MainWindow::NewTabIn(convert::Format format) {
     NewTab();
     Current().name += FormatExtension(format);
-    editor_.SetHighlight(HighlightOf(format));
+    editor_->SetHighlight(HighlightOf(format));
     UpdateTabLabel(current_);
     ShowTab(current_);
 }
 
 void MainWindow::ShowTab(std::size_t index) {
-    RecordChanges();
+    const unsigned id = tabs_[index]->id;
+    if (split_ && Other().tab == id) return ActivatePane(1 - active_);
+    if (unsigned& shown = panes_[active_].tab; shown != id) {
+        EndCompare(); // It was with the one that goes.
+        lastTab_ = shown;
+        RecordChanges();
+        shown = id;
+    } else {
+        RecordChanges();
+    }
     current_ = index;
+    if (split_) ShowPaneBars();
     TabCtrl_SetCurSel(tabControl_, static_cast<int>(index));
-    editor_.Show(Current().buffer);
-    editor_.SetWrap(settings_.wrap && !Current().large);
+    editor_->Show(Current().buffer);
+    editor_->SetWrap(Wraps(Current()));
     ShowActiveView();
     UpdateTitle();
     UpdateStatus();
@@ -906,6 +938,7 @@ void MainWindow::MoveTab(std::size_t from, std::size_t to) {
     if (from < to) std::rotate(tabs_.begin() + static_cast<std::ptrdiff_t>(from), tabs_.begin() + static_cast<std::ptrdiff_t>(from) + 1, tabs_.begin() + static_cast<std::ptrdiff_t>(to) + 1);
     else std::rotate(tabs_.begin() + static_cast<std::ptrdiff_t>(to), tabs_.begin() + static_cast<std::ptrdiff_t>(from), tabs_.begin() + static_cast<std::ptrdiff_t>(from) + 1);
     current_ = IndexOf(shown);
+    if (split_) tabStrip_.SetBeside(static_cast<int>(IndexOf(Other().tab)));
     for (std::size_t i = std::min(from, to); i <= std::max(from, to); ++i) UpdateTabLabel(i);
     TabCtrl_SetCurSel(tabControl_, static_cast<int>(current_));
 }
@@ -950,6 +983,7 @@ void MainWindow::UpdateTabLabel(std::size_t index) {
     TCITEMW item{TCIF_TEXT};
     item.pszText = label.data();
     TabCtrl_SetItem(tabControl_, static_cast<int>(index), &item);
+    if (split_) ShowPaneBars();
     if (index == current_) UpdateTitle();
 }
 
@@ -962,11 +996,11 @@ void MainWindow::UpdateTitle() {
 
 void MainWindow::UpdateStatus() {
     const Tab& tab = Current();
-    const editor::CaretInfo caret = editor_.Caret();
+    const editor::CaretInfo caret = editor_->Caret();
     std::wstring position = L"Line " + std::to_wstring(caret.line) + L", column " + std::to_wstring(caret.column);
     if (caret.selected) position += L" (" + std::to_wstring(caret.selected) + (caret.inBytes ? L" bytes)" : L" selected)");
     const std::wstring texts[kStatusParts] = {
-        !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : viewPending_ ? L"Making the page..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_.ReadOnly() ? L"Read-only"
+        !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : panes_[active_].viewPending ? L"Making the page..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_->ReadOnly() ? L"Read-only"
             : PackedIn(tab) && !tab.unseen.empty() ? L"Not shown, but kept when you save: " + platform::ToWide(tab.unseen[0]) + (tab.unseen.size() > 1 ? L" and more" : L"")
             : LanguageOf(tab) ? L"Alt+/, mdp: turn into MDP" : MixedStatus(),
         tab.viewing ? L"" : position,
@@ -993,15 +1027,16 @@ bool MainWindow::CloseTab(std::size_t index) {
     }
     if (!ConfirmClose(index)) return false;
     RecordChanges();
+    if (const unsigned id = tabs_[index]->id; split_ && (panes_[0].tab == id || panes_[1].tab == id)) EndSplit(panes_[0].tab == id ? 1 : 0); // The other one gets all the room.
     if (tabs_[index]->Dirty()) tabs_[index]->history.Discard();
     else tabs_[index]->history.DropLeftBehind(); // Everything was undone again.
     if (tabs_.size() == 1) {
-        if (tabs_[0]->path.empty() && !tabs_[0]->Dirty() && editor_.Text().empty()) return true;
+        if (tabs_[0]->path.empty() && !tabs_[0]->Dirty() && editor_->Text().empty()) return true;
         NewTab();
     }
     const std::size_t next = index < current_ ? current_ - 1 : current_ == index ? (index + 1 < tabs_.size() ? index : index - 1) : current_;
     std::unique_ptr<Tab> closing = std::move(tabs_[index]);
-    if (index == current_) editor_.Forget(closing->buffer);
+    if (index == current_) editor_->Forget(closing->buffer);
     tabs_.erase(tabs_.begin() + static_cast<std::ptrdiff_t>(index));
     TabCtrl_DeleteItem(tabControl_, static_cast<int>(index));
     ShowTab(next);
@@ -1031,7 +1066,7 @@ void MainWindow::OpenFiles(const std::vector<std::wstring>& paths, bool edit) {
 
 void MainWindow::OpenTab(const std::wstring& path, std::optional<SessionTab> restore) {
     // An untouched empty tab is replaced instead of left behind.
-    const bool reuse = tabs_.size() == 1 && Current().path.empty() && !Current().Dirty() && !Current().loading && editor_.Text().empty();
+    const bool reuse = tabs_.size() == 1 && Current().path.empty() && !Current().Dirty() && !Current().loading && editor_->Text().empty();
     auto tab = std::make_unique<Tab>();
     tab->path = path;
     tab->name = FileName(path);
@@ -1060,7 +1095,7 @@ void MainWindow::RestoreSession() {
         else if (editor::StampOf(tab.path).exists) OpenTab(tab.path, tab); // One that is gone but has unsaved text comes back in RecoverUnsaved.
         else continue;
         if (tab.current) shown = Current().id;
-        if (tab.path.empty() && !Current().loading) editor_.SetBookmarks(tab.bookmarks), editor_.MoveCaret(std::min(tab.caret, editor_.Text().size()));
+        if (tab.path.empty() && !Current().loading) editor_->SetBookmarks(tab.bookmarks), editor_->MoveCaret(std::min(tab.caret, editor_->Text().size()));
     }
     if (const std::size_t index = IndexOf(shown); index < tabs_.size()) ShowTab(index);
 }
@@ -1079,7 +1114,8 @@ void MainWindow::SaveSession(bool withPositions) {
         const Tab& tab = *tabs_[i];
         SessionTab entry;
         if (tab.restore) entry = *tab.restore; // Not loaded yet.
-        else entry = {tab.path, tab.path.empty() ? tab.history.File() : L"", tab.name, tab.stamp, i == current_ ? editor_.CaretOffset() : tab.buffer.Caret(), tab.viewPosition, tab.viewing || tab.loading, false, i == current_ ? editor_.Bookmarks() : tab.buffer.Bookmarks()};
+        else if (const bool other = split_ && Other().tab == tab.id; other) entry = {tab.path, tab.path.empty() ? tab.history.File() : L"", tab.name, tab.stamp, Other().editor.CaretOffset(), tab.viewPosition, tab.viewing || tab.loading, false, Other().editor.Bookmarks()};
+        else entry = {tab.path, tab.path.empty() ? tab.history.File() : L"", tab.name, tab.stamp, i == current_ ? editor_->CaretOffset() : tab.buffer.Caret(), tab.viewPosition, tab.viewing || tab.loading, false, i == current_ ? editor_->Bookmarks() : tab.buffer.Bookmarks()};
         entry.path = tab.path;
         entry.name = tab.name;
         entry.current = i == current_;
@@ -1109,7 +1145,7 @@ std::wstring WhyUnreadable(std::string_view file, convert::Format packed) {
 
 void MainWindow::StartLoading(Tab& tab, std::optional<editor::TextFormat> encoding) {
     tab.loading = true;
-    editor_.SetReadOnly(true);
+    editor_->SetReadOnly(true);
     UpdateStatus();
     loaders_.emplace_back([window = window_, id = tab.id, path = tab.path, encoding, packed = PackedIn(tab)] {
         auto loaded = std::make_unique<Loaded>();
@@ -1152,7 +1188,7 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
         Ask(L"Could not open " + tab.path + L"\n\n" + loaded->error, MB_OK | MB_ICONERROR);
         settings_.RemoveRecentFile(tab.path);
         if (!tab.stamp.exists) CloseTab(index); // Never loaded: nothing to keep.
-        else editor_.SetReadOnly(tab.inexact);
+        else editor_->SetReadOnly(tab.inexact);
         return;
     }
     if (index != before) ShowTab(index);
@@ -1162,8 +1198,8 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
     tab.large = loaded->text.utf8.size() > kLargeFile;
     tab.formatChanged = false;
     tab.unseen = std::move(loaded->unseen);
-    editor_.SetWrap(settings_.wrap && !tab.large);
-    editor_.Load(loaded->text.utf8, tab.format.lineEnding, HighlightFor(tab.path, tab.large), tab.inexact);
+    editor_->SetWrap(Wraps(tab));
+    editor_->Load(loaded->text.utf8, tab.format.lineEnding, HighlightFor(tab.path, tab.large), tab.inexact);
     HidePackedFiles();
     tab.aiChanges.Clear(); // Those were changes to another text.
     ShowAiMarks();
@@ -1171,16 +1207,16 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
     if (!restore) settings_.AddRecentFile(tab.path);
     tab.type = {};
     tab.language = {};
-    tab.code = tab.large ? nullptr : editor::LanguageOfFirstLine(editor_.Head(kHeadSize));
+    tab.code = tab.large ? nullptr : editor::LanguageOfFirstLine(editor_->Head(kHeadSize));
     if (const std::filesystem::path name(tab.path); !tab.large && !tab.code && (!name.has_extension() || PathMatchSpecW(tab.path.c_str(), L"*.txt"))) {
         constexpr int kSure = 90;
-        const convert::LanguageGuess guess = convert::GuessLanguage(editor_.Text());
+        const convert::LanguageGuess guess = convert::GuessLanguage(editor_->Text());
         if (guess.percent >= kSure && (guess.markdown || guess.format)) {
             tab.language = guess;
         }
     }
     UpdateType();
-    editor_.SetHighlight(ColoringOf(tab));
+    editor_->SetHighlight(ColoringOf(tab));
     UpdateVariant();
     // A file that only looks like Markdown is still a text file first.
     if (!tab.opened) tab.viewing = !tab.editFirst && !tab.language.markdown && (IsMarkdown(tab) || InComments(tab)) && CanView(tab);
@@ -1192,11 +1228,12 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
     tab.editFirst = false;
     ShowActiveView();
     StartHistory(tab, restore ? &*restore : nullptr);
-    if (restore) editor_.SetBookmarks(restore->bookmarks), editor_.MoveCaret(std::min(restore->caret, editor_.Text().size()));
-    if (const auto place = std::exchange(tab.goTo, std::nullopt); place && !tab.viewing) editor_.SelectPlace(place->line, place->column, place->size);
+    if (restore) editor_->SetBookmarks(restore->bookmarks), editor_->MoveCaret(std::min(restore->caret, editor_->Text().size()));
+    if (const auto place = std::exchange(tab.goTo, std::nullopt); place && !tab.viewing) editor_->SelectPlace(place->line, place->column, place->size);
     if (index != before) ShowTab(before);
     UpdateTabLabel(index);
     UpdateStatus();
+    UpdateCompare();
 }
 
 void MainWindow::OpenDialog() {
@@ -1290,7 +1327,7 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
         }
         if (to) {
             RecordChanges();
-            editor_.ReplaceAllText(made->text, tab.format.lineEnding);
+            editor_->ReplaceAllText(made->text, tab.format.lineEnding);
             converted = true;
         }
     } else if (changesLanguage && !packedTo) {
@@ -1307,14 +1344,14 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
         if (answer != IDYES && answer != IDNO) return false;
         if (answer == IDYES) {
             RecordChanges();
-            editor_.ReplaceAllText(text.text, tab.format.lineEnding);
+            editor_->ReplaceAllText(text.text, tab.format.lineEnding);
             converted = true;
         }
     }
     bool stated = false;
     const auto giveUp = [&] { // The document goes back to what it was.
-        if (stated) editor_.Undo();
-        if (converted) editor_.Undo();
+        if (stated) editor_->Undo();
+        if (converted) editor_->Undo();
         return false;
     };
     if (sameFile && tab.inexact &&
@@ -1362,16 +1399,16 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
     }
     // Every MDP document says which version of the format it is written in.
     if (!packed && !tab.inexact && (IsMdp(path) || !tab.type.type.empty())) {
-        if (const auto edit = mdp::StateVersion(editor_.Head(kHeadSize), "\n")) {
+        if (const auto edit = mdp::StateVersion(editor_->Head(kHeadSize), "\n")) {
             RecordChanges();
-            const bool readOnly = editor_.ReadOnly();
-            editor_.SetReadOnly(false);
-            editor_.Replace(edit->begin, edit->end, edit->text);
-            editor_.SetReadOnly(readOnly);
+            const bool readOnly = editor_->ReadOnly();
+            editor_->SetReadOnly(false);
+            editor_->Replace(edit->begin, edit->end, edit->text);
+            editor_->SetReadOnly(readOnly);
             stated = true;
         }
     }
-    auto bytes = packed ? std::move(packed) : editor::Encode(editor_.Text(), tab.format);
+    auto bytes = packed ? std::move(packed) : editor::Encode(editor_->Text(), tab.format);
     if (!bytes) {
         if (Ask(tab.name + L" has characters that " + editor::DescribeEncoding(tab.format) + L" cannot store.\n\nSave as UTF-8 instead?",
                 MB_YESNO | MB_ICONWARNING) != IDYES) {
@@ -1380,7 +1417,7 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
         tab.format.encoding = Encoding::Utf8;
         tab.format.bom = false;
         tab.format.codePage = 0;
-        bytes = editor::Encode(editor_.Text(), tab.format);
+        bytes = editor::Encode(editor_->Text(), tab.format);
     }
     const std::wstring error = editor::WriteFileAtomically(path, *bytes);
     if (!error.empty()) {
@@ -1390,7 +1427,7 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
     if (reread) {
         tab.format = {};
         tab.format.lineEnding = LineEnding::Lf;
-        editor_.ReplaceAllText(*reread, tab.format.lineEnding);
+        editor_->ReplaceAllText(*reread, tab.format.lineEnding);
     }
     if (!sameFile) {
         if (!packedTo || !sameKind) tab.unseen.clear();
@@ -1401,14 +1438,14 @@ bool MainWindow::Save(std::size_t index, bool askForName) {
         tab.variantChosen = false;
         UpdateVariant();
         tab.codeChosen = false;
-        editor_.SetHighlight(ColoringOf(tab));
+        editor_->SetHighlight(ColoringOf(tab));
         UpdateDeck();
     }
     tab.stamp = editor::StampOf(path);
     tab.modified = tab.formatChanged = tab.inexact = false;
-    editor_.MarkSaved();
+    editor_->MarkSaved();
     RecordChanges();
-    if (settings_.history && !tab.large) tab.history.Saved(path, editor_.Text());
+    if (settings_.history && !tab.large) tab.history.Saved(path, editor_->Text());
     settings_.AddRecentFile(path);
     UpdateTabLabel(index);
     if (converted || reread) HidePackedFiles();
@@ -1424,7 +1461,7 @@ void MainWindow::OpenAsMdp(const std::wstring& name, const convert::Converted& m
     NewTab();
     Tab& tab = Current();
     tab.name = std::filesystem::path(name).stem().wstring() + L".mdp"; // Offered when saving.
-    editor_.ReplaceAllText(made.text, tab.format.lineEnding);
+    editor_->ReplaceAllText(made.text, tab.format.lineEnding);
     HidePackedFiles();
     RecordChanges();
     if (view && CanView(tab)) ToggleView();
@@ -1484,11 +1521,11 @@ bool MainWindow::CanRun(const LayerAction& action) const {
     const Tab& tab = *tabs_[current_];
     const bool settled = !tab.loading && !tab.large;
     if (action.kind != LayerAction::Kind::Command) {
-        if (tab.viewing || editor_.ReadOnly()) return false;
+        if (tab.viewing || editor_->ReadOnly()) return false;
         const auto language = LanguageOf(tab);
         return language ? Expressible(*language, action) : IsMarkdown(tab);
     }
-    if (action.command >= kLineDuplicate && action.command <= kLineOutdent) return !tab.viewing && !editor_.ReadOnly();
+    if (action.command >= kLineDuplicate && action.command <= kLineOutdent) return !tab.viewing && !editor_->ReadOnly();
     switch (action.command) {
     case kHistory: return tab.history.History() != nullptr;
     case kAttachments: return settled && IsMarkdown(tab);
@@ -1519,16 +1556,16 @@ bool MainWindow::Expressible(convert::Format format, const LayerAction& action) 
 }
 
 bool MainWindow::Applies(const LayerAction& action) const {
-    if (editor_.ReadOnly()) return false;
+    if (editor_->ReadOnly()) return false;
     if (const auto language = LanguageOf(*tabs_[current_])) {
         if (action.kind == LayerAction::Kind::Marks) {
             const auto marks = convert::MarksIn(*language, action.text, action.second);
-            return marks && editor_.InsideMarks(marks->open, marks->close);
+            return marks && editor_->InsideMarks(marks->open, marks->close);
         }
-        return action.kind == LayerAction::Kind::Lines && convert::StyleOfLineIn(*language, editor_.LineAtCaret()) == action.style;
+        return action.kind == LayerAction::Kind::Lines && convert::StyleOfLineIn(*language, editor_->LineAtCaret()) == action.style;
     }
-    if (action.kind == LayerAction::Kind::Marks) return editor_.InsideMarks(action.text, action.second);
-    return action.kind == LayerAction::Kind::Lines && editor_.StyleAtCaret() == action.style;
+    if (action.kind == LayerAction::Kind::Marks) return editor_->InsideMarks(action.text, action.second);
+    return action.kind == LayerAction::Kind::Lines && editor_->StyleAtCaret() == action.style;
 }
 
 void MainWindow::UpdateDeck() {
@@ -1608,6 +1645,13 @@ std::vector<Findable> MainWindow::Findables() {
         {kNextMisspelled, L"Next misspelled word", L"spelling mistake typo correct check spell", L"F7", Icon::Spelling, true},
         {kSpelling, L"Check spelling", L"spell mistake typo red line on off dictionary", L"", Icon::Spelling, false},
         {kSpellLanguage, L"Language of the dictionary", L"spelling spell check english german french dictionary", L"", Icon::Spelling, false},
+        {kBeside, L"Side by side", L"two documents split window panes columns beside both on off", L"Ctrl+\\", Icon::Beside, false},
+        {kOtherPane, L"Go to the other document beside", L"switch pane side focus", L"F6", Icon::Beside, false},
+        {kScrollTogether, L"Scroll both together", L"sync synchronise side by side on off", L"", Icon::Beside, false},
+        {kCompare, L"Compare two documents", L"difference differences diff versions merge side by side on off", L"", Icon::Beside, false},
+        {kNextDifference, L"Next difference", L"compare jump change", L"F8", Icon::Beside, false},
+        {kPreviousDifference, L"Previous difference", L"compare jump back change", L"Shift+F8", Icon::Beside, false},
+        {kTakeDifference, L"Take the other version here", L"compare merge copy difference replace accept", L"", Icon::Beside, false},
         {kGoToLine, L"Go to line", L"jump number", L"Ctrl+G", Icon::Lines, true},
         {kComment, L"Comment out or back", L"toggle comment uncomment code disable line", L"Ctrl+/", Icon::Code, true},
         {kBookmark, L"Set or remove a bookmark", L"mark line remember place pin flag", L"Ctrl+F2", Icon::Bookmark, true},
@@ -1722,7 +1766,7 @@ std::vector<Findable> MainWindow::Findables() {
                        L"recent open file", newest > kRecentUsual - 5 ? newest-- : 0, 1});
     }
 
-    const std::string_view text = editor_.Text();
+    const std::string_view text = editor_->Text();
     if (!IsMarkdown(Current()) || Current().large || text.size() > kSearchableText) return all;
     const markdown::CodeMap code = markdown::MapCode(text);
     std::map<std::wstring, int> seen;
@@ -1737,8 +1781,8 @@ std::vector<Findable> MainWindow::Findables() {
             std::erase_if(title, [](wchar_t c) { return c == L'*' || c == L'`' || c == L'~'; });
             const int occurrence = seen[title]++;
             all.push_back({{title, L"Heading", L"", Icon::Heading, theme.Of(Tint::Blocks), [this, title, occurrence, line] {
-                if (Current().viewing) web_.ShowHeading(title, occurrence);
-                else editor_.GoToLine(line + 1);
+                if (Current().viewing) web_->ShowHeading(title, occurrence);
+                else editor_->GoToLine(line + 1);
                 FocusActiveView();
             }}, L"heading section jump go", 0, 0});
             ++headings;
@@ -1776,7 +1820,7 @@ void MainWindow::FindAnything() {
         }
         if (!blank && !Current().viewing && typed.size() < 10 && std::ranges::all_of(typed, [](wchar_t c) { return c >= L'0' && c <= L'9'; })) {
             const long long line = std::stoll(typed);
-            items.push_back({L"Go to line " + typed, L"", L"", Icon::Lines, CurrentTheme().Of(Tint::Lines), [this, line] { editor_.GoToLine(line); FocusActiveView(); }});
+            items.push_back({L"Go to line " + typed, L"", L"", Icon::Lines, CurrentTheme().Of(Tint::Lines), [this, line] { editor_->GoToLine(line); FocusActiveView(); }});
         }
         for (const auto& [score, each] : fits) {
             if (items.size() < kMostResults) items.push_back(each->item);
@@ -1812,7 +1856,7 @@ std::vector<FinderItem> MainWindow::QuickItems(const std::wstring& typed, bool a
         const std::size_t size = wcslen(asks);
         if (_wcsnicmp(typed.c_str(), asks, size) == 0 && (typed.size() == size || typed[size] == L' ')) return LearnItems(typed.substr(size));
     }
-    if (Current().viewing || Current().loading || editor_.ReadOnly()) return items;
+    if (Current().viewing || Current().loading || editor_->ReadOnly()) return items;
     const QuickPlace place = PlaceForQuick();
     for (const QuickRequest& request : UnderstandQuick(typed, all)) {
         const auto made = MakeQuick(request, place);
@@ -1831,52 +1875,52 @@ void MainWindow::RunQuick(const QuickRequest& request) {
         MessageBeep(MB_OK);
         return;
     }
-    if (!LanguageOf(Current())) editor_.SelectAfter(mdp::WriteDocumentType(editor_.Head(kHeadSize), {}, {}).end);
-    if (made->block) editor_.InsertBlock(made->text, made->select);
-    else if (!made->open.empty() && editor_.HasSelection()) editor_.ToggleMarks(made->open, made->close);
-    else editor_.InsertText(made->text, made->select);
+    if (!LanguageOf(Current())) editor_->SelectAfter(mdp::WriteDocumentType(editor_->Head(kHeadSize), {}, {}).end);
+    if (made->block) editor_->InsertBlock(made->text, made->select);
+    else if (!made->open.empty() && editor_->HasSelection()) editor_->ToggleMarks(made->open, made->close);
+    else editor_->InsertText(made->text, made->select);
 }
 
 void MainWindow::QuickInsert(bool fromSlash) {
-    if (Current().viewing || Current().loading || editor_.ReadOnly()) return;
+    if (Current().viewing || Current().loading || editor_->ReadOnly()) return;
     const auto slash = [this] { // On a line of its own, just before the caret.
-        const std::size_t caret = editor_.CaretOffset();
-        return caret > 0 && !editor_.HasSelection() && editor_.LineAtCaret() == "/" && editor_.Text()[caret - 1] == '/';
+        const std::size_t caret = editor_->CaretOffset();
+        return caret > 0 && !editor_->HasSelection() && editor_->LineAtCaret() == "/" && editor_->Text()[caret - 1] == '/';
     };
     if (fromSlash && !slash()) return; // Typed on already.
-    const POINT below = editor_.CaretPoint();
+    const POINT below = editor_->CaretPoint();
     const FinderAnswer answer = ShowFinder(window_, instance_, {{below.x, below.y + MulDiv(4, static_cast<int>(dpi_), 96)}, true, L"What do you want to put here?",
         [this](const std::wstring& typed) { return QuickItems(typed, true); }, [](const std::wstring& typed) { return NextQuickLanguage(typed); }});
     FocusActiveView();
-    editor_.Group([&] {
-        if (fromSlash && (answer.run || answer.erased) && slash()) editor_.Replace(editor_.CaretOffset() - 1, editor_.CaretOffset(), {});
+    editor_->Group([&] {
+        if (fromSlash && (answer.run || answer.erased) && slash()) editor_->Replace(editor_->CaretOffset() - 1, editor_->CaretOffset(), {});
         if (answer.run) answer.run();
-        else if (fromSlash && !answer.typed.empty()) editor_.InsertText(platform::ToUtf8(answer.typed), {}); // It was meant to be text.
+        else if (fromSlash && !answer.typed.empty()) editor_->InsertText(platform::ToUtf8(answer.typed), {}); // It was meant to be text.
     });
 }
 
 // --- Packed files -------------------------------------------------------------
 
 void MainWindow::HidePackedFiles() {
-    std::size_t body = editor_.Text().size();
+    std::size_t body = editor_->Text().size();
     if (IsMarkdown(Current()) && !Current().large) {
-        const mdp::SplitDocument split = mdp::SplitDataBlock(editor_.Text());
+        const mdp::SplitDocument split = mdp::SplitDataBlock(editor_->Text());
         if (split.after.empty()) body = split.body.size(); // Otherwise words would be hidden with them.
     }
-    editor_.HideFrom(body < editor_.Text().size() ? std::optional(body) : std::nullopt);
+    editor_->HideFrom(body < editor_->Text().size() ? std::optional(body) : std::nullopt);
 }
 
 bool MainWindow::ChangePackedFiles(const std::function<bool(std::vector<mdp::Attachment>&)>& change, const std::string& insert) {
     const Tab& tab = Current();
-    if (tab.viewing || tab.large || editor_.ReadOnly()) return false;
-    mdp::SplitDocument split = mdp::SplitDataBlock(editor_.Text());
+    if (tab.viewing || tab.large || editor_->ReadOnly()) return false;
+    mdp::SplitDocument split = mdp::SplitDataBlock(editor_->Text());
     if (!split.warnings.empty()) {
         std::wstring problems;
         for (const std::string& warning : split.warnings) problems += L"\n- " + platform::ToWide(warning);
         Ask(L"The packed files in this document have problems, and changing them now would lose data:\n" + problems, MB_OK | MB_ICONWARNING);
         return false;
     }
-    const std::size_t begin = split.body.size(), end = editor_.Text().size();
+    const std::size_t begin = split.body.size(), end = editor_->Text().size();
     const bool lineOpen = begin > 0 && split.body.back() != '\n' && split.body.back() != '\r';
     if (!change(split.attachments)) return false;
     std::string block = mdp::WriteDataBlock(split.attachments);
@@ -1886,9 +1930,9 @@ bool MainWindow::ChangePackedFiles(const std::function<bool(std::vector<mdp::Att
         std::erase(words, '\r'); // Written with \n here, like the block.
         block = words + (words.ends_with('\n') ? "\n" : "\n\n") + block;
     }
-    editor_.Group([&] {
-        editor_.Replace(begin, end, block);
-        if (!insert.empty()) editor_.InsertText(insert, {});
+    editor_->Group([&] {
+        editor_->Replace(begin, end, block);
+        if (!insert.empty()) editor_->InsertText(insert, {});
     });
     HidePackedFiles();
     return true;
@@ -1913,7 +1957,7 @@ void MainWindow::AttachFile() {
     const std::string stem = platform::ToUtf8(source.stem().wstring()), type = platform::ToUtf8(source.extension().wstring());
     std::string name = stem + type;
     if (!mdp::IsSafePath(name)) name = "file" + type;
-    const mdp::SplitDocument now = mdp::SplitDataBlock(editor_.Text());
+    const mdp::SplitDocument now = mdp::SplitDataBlock(editor_->Text());
     for (int i = 2; std::ranges::any_of(now.attachments, [&](const auto& each) { return mdp::FoldCase(each.path) == mdp::FoldCase(name); }); ++i) {
         name = stem + "-" + std::to_string(i) + type;
     }
@@ -1937,7 +1981,7 @@ void MainWindow::AttachFile() {
 void MainWindow::OpenAttachments() {
     if (Current().viewing) ToggleView();
     AttachmentActions actions;
-    actions.list = [this] { return mdp::SplitDataBlock(editor_.Text()).attachments; };
+    actions.list = [this] { return mdp::SplitDataBlock(editor_->Text()).attachments; };
     actions.add = [this] { AttachFile(); };
     actions.save = [this](const mdp::Attachment& file) {
         const auto path = PickSaveName(window_, platform::ToWide(file.path.substr(file.path.rfind('/') + 1)));
@@ -1961,39 +2005,39 @@ void MainWindow::RunLayerAction(std::size_t layer, std::size_t index) {
     if (!MayEdit()) return;
     // In another markup language the same command writes that language.
     const auto language = LanguageOf(Current());
-    if (!language) editor_.SelectAfter(mdp::WriteDocumentType(editor_.Head(kHeadSize), {}, {}).end); // The type line is not text.
+    if (!language) editor_->SelectAfter(mdp::WriteDocumentType(editor_->Head(kHeadSize), {}, {}).end); // The type line is not text.
     const auto marks = [&](const std::string& open, const std::string& close) {
-        if (!language) editor_.ToggleMarks(open, close);
-        else if (const auto native = convert::MarksIn(*language, open, close)) editor_.ToggleMarks(native->open, native->close);
+        if (!language) editor_->ToggleMarks(open, close);
+        else if (const auto native = convert::MarksIn(*language, open, close)) editor_->ToggleMarks(native->open, native->close);
         else MessageBeep(MB_OK);
     };
     const auto style = [&](const std::string& setting) { marks("<!--mdp " + setting + "-->", "<!--/mdp-->"); };
     switch (action->kind) {
     case LayerAction::Kind::Marks: marks(action->text, action->second); break;
     case LayerAction::Kind::Lines:
-        if (!language) editor_.Restyle(action->style);
-        else if (!editor_.RestyleWith([&](std::string_view lines) {
+        if (!language) editor_->Restyle(action->style);
+        else if (!editor_->RestyleWith([&](std::string_view lines) {
             auto text = convert::RestyleLinesIn(*language, lines, action->style);
-            if (text) text = editor_.WithLineEndings(*text);
+            if (text) text = editor_->WithLineEndings(*text);
             return text;
         },
                                       [&](std::string_view line) { return convert::UnderlinesHeading(*language, line); })) {
             Ask(L"These lines have something that this command would lose, so they were left as they are.", MB_OK | MB_ICONINFORMATION);
         }
         break;
-    case LayerAction::Kind::Block: editor_.InsertBlock(language ? *convert::BlockIn(*language, action->text) : action->text, action->second); break;
+    case LayerAction::Kind::Block: editor_->InsertBlock(language ? *convert::BlockIn(*language, action->text) : action->text, action->second); break;
     case LayerAction::Kind::Attach: AttachFile(); break;
     case LayerAction::Kind::Link: {
-        const std::string words = editor_.SelectedText();
+        const std::string words = editor_->SelectedText();
         const bool address = words.starts_with("http://") || words.starts_with("https://");
         if (language) {
             std::string link = *convert::WordsIn(*language, "[LINKTEXT](https://LINKADDRESS)");
             const auto fill = [&](std::string_view what, const std::string& with) { link.replace(link.find(what), what.size(), with); };
             fill("LINKTEXT", address || words.empty() ? "text" : words);
             fill("https://LINKADDRESS", address ? words : "address");
-            editor_.InsertText(link, address || words.empty() ? "text" : "address");
-        } else if (address) editor_.InsertText("[text](" + words + ")", "text");
-        else editor_.InsertText("[" + (words.empty() ? "text" : words) + "](address)", words.empty() ? "text" : "address");
+            editor_->InsertText(link, address || words.empty() ? "text" : "address");
+        } else if (address) editor_->InsertText("[text](" + words + ")", "text");
+        else editor_->InsertText("[" + (words.empty() ? "text" : words) + "](address)", words.empty() ? "text" : "address");
         break;
     }
     case LayerAction::Kind::Command: break;
@@ -2008,7 +2052,7 @@ void MainWindow::RunLayerAction(std::size_t layer, std::size_t index) {
             : std::vector<Choice>{{L"Yellow", RGB(0xFF, 0xF1, 0x8A)}, {L"Peach", RGB(0xFF, 0xD8, 0xB5)}, {L"Rose", RGB(0xFF, 0xD0, 0xD3)}, {L"Lilac", RGB(0xE6, 0xD6, 0xFF)},
                                   {L"Sky", RGB(0xC4, 0xE4, 0xFF)}, {L"Mint", RGB(0xBF, 0xEE, 0xD0)}, {L"Aqua", RGB(0xB8, 0xEE, 0xE8)}, {L"Silver", RGB(0xDD, 0xE1, 0xE6)},
                                   {L"Lime", RGB(0xDD, 0xF3, 0x9C)}, {L"More...", lastColor_}};
-        const auto chosen = Pick(window_, instance_, editor_.CaretPoint(), text ? L"Text colour" : L"Highlight", colors, 5);
+        const auto chosen = Pick(window_, instance_, editor_->CaretPoint(), text ? L"Text colour" : L"Highlight", colors, 5);
         if (!chosen) break;
         lastColor_ = *colors[*chosen].color;
         if (*chosen + 1 == colors.size()) {
@@ -2028,7 +2072,7 @@ void MainWindow::RunLayerAction(std::size_t layer, std::size_t index) {
     case LayerAction::Kind::Size: {
         std::vector<Choice> sizes;
         for (const int size : {12, 14, 18, 20, 24, 32, 48}) sizes.push_back({std::to_wstring(size), {}, {}, size});
-        if (const auto chosen = Pick(window_, instance_, editor_.CaretPoint(), L"Text size", sizes, 1)) style("size=" + std::to_string(sizes[*chosen].size));
+        if (const auto chosen = Pick(window_, instance_, editor_->CaretPoint(), L"Text size", sizes, 1)) style("size=" + std::to_string(sizes[*chosen].size));
         break;
     }
     case LayerAction::Kind::Font: {
@@ -2036,11 +2080,11 @@ void MainWindow::RunLayerAction(std::size_t layer, std::size_t index) {
         for (const wchar_t* name : {L"Arial", L"Calibri", L"Cambria", L"Comic Sans MS", L"Consolas", L"Courier New", L"Georgia", L"Segoe UI", L"Times New Roman", L"Verdana"}) {
             fonts.push_back({name, {}, name});
         }
-        if (const auto chosen = Pick(window_, instance_, editor_.CaretPoint(), L"Font", fonts, 2)) style("font=\"" + platform::ToUtf8(fonts[*chosen].name) + "\"");
+        if (const auto chosen = Pick(window_, instance_, editor_->CaretPoint(), L"Font", fonts, 2)) style("font=\"" + platform::ToUtf8(fonts[*chosen].name) + "\"");
         break;
     }
     }
-    SetFocus(editor_.Window());
+    SetFocus(editor_->Window());
 }
 
 void MainWindow::Reopen(Encoding encoding) {
@@ -2068,8 +2112,8 @@ void MainWindow::SetEncoding(Encoding encoding) {
 }
 
 void MainWindow::SetLineEnding(LineEnding ending) {
-    if (editor_.ReadOnly() || PackedIn(Current())) return;
-    editor_.ConvertLineEndings(ending);
+    if (editor_->ReadOnly() || PackedIn(Current())) return;
+    editor_->ConvertLineEndings(ending);
     Current().format.lineEnding = ending;
     Current().format.mixedLineEndings = false;
     UpdateStatus();
@@ -2087,11 +2131,11 @@ void MainWindow::Reload(Tab& tab) {
     RecordChanges();
     if (tab.Dirty()) tab.history.Discard(); // The user chose the other version. This one stays in History.
     SessionTab now;
-    const std::size_t caret = editor_.CaretOffset(), size = editor_.Text().size();
+    const std::size_t caret = editor_->CaretOffset(), size = editor_->Text().size();
     now.caret = size > 0 && caret == size ? static_cast<std::size_t>(-1) : caret; // At the end of a growing log: stay there.
     now.viewing = tab.viewing;
     now.viewPosition = tab.viewPosition;
-    now.bookmarks = editor_.Bookmarks();
+    now.bookmarks = editor_->Bookmarks();
     tab.restore = now;
     StartLoading(tab, std::nullopt);
 }
@@ -2117,7 +2161,7 @@ void MainWindow::CheckForOutsideChanges(bool ask) {
             const editor::ReadResult file = editor::ReadWholeFile(tab.path);
             bool same = false;
             const auto packed = PackedIn(tab);
-            Within(tab, [&] { same = file.error.empty() && (packed ? convert::ToMdp(file.bytes, *packed).text == editor_.Text() : editor::Encode(editor_.Text(), tab.format) == file.bytes); });
+            Within(tab, [&] { same = file.error.empty() && (packed ? convert::ToMdp(file.bytes, *packed).text == editor_->Text() : editor::Encode(editor_->Text(), tab.format) == file.bytes); });
             if (same) {
                 tab.stamp = file.stamp;
                 continue;
@@ -2162,16 +2206,16 @@ std::optional<std::size_t> MainWindow::Choose(const std::wstring& title, const s
 // --- History ---------------------------------------------------------------
 
 void MainWindow::RecordChanges() {
-    const auto change = editor_.TakeChange();
+    const auto change = editor_->TakeChange();
     if (!change || current_ >= tabs_.size() || !tabs_[current_]) return;
-    const std::string_view text = editor_.Text();
+    const std::string_view text = editor_->Text();
     if (Current().large) return; // Too much to store; the status of large files is unchanged.
     Current().history.Edit(change->offset, change->removed, text.substr(change->offset, change->inserted), text);
 }
 
 void MainWindow::StartHistory(Tab& tab, const SessionTab* before) {
     if (!settings_.history || tab.large || tab.inexact) return;
-    const auto unsaved = tab.history.Start(tab.path, editor_.Text());
+    const auto unsaved = tab.history.Start(tab.path, editor_->Text());
     if (!unsaved) return;
     const bool expected = before && before->stamp == tab.stamp; // Closed with changes, and nobody touched the file since.
     if (!expected && Ask(before ? tab.name + L" was changed by another program since you last had it open here, and you have unsaved changes to it.\n\nKeep your version? No loads the new one; yours stays in History."
@@ -2181,7 +2225,7 @@ void MainWindow::StartHistory(Tab& tab, const SessionTab* before) {
         return;
     }
     if (!expected) tab.viewing = false;
-    editor_.ReplaceAllText(*unsaved);
+    editor_->ReplaceAllText(*unsaved);
     RecordChanges();
     ShowActiveView();
 }
@@ -2198,7 +2242,7 @@ void MainWindow::ResumeTab(const std::wstring& log, const std::wstring& path, co
     history::Recorder recorder;
     const auto text = recorder.Resume(log);
     if (!text) return;
-    const bool reuse = tabs_.size() == 1 && Current().path.empty() && !Current().Dirty() && editor_.Text().empty();
+    const bool reuse = tabs_.size() == 1 && Current().path.empty() && !Current().Dirty() && editor_->Text().empty();
     NewTab();
     if (reuse) CloseTab(0);
     Tab& tab = Current();
@@ -2207,9 +2251,9 @@ void MainWindow::ResumeTab(const std::wstring& log, const std::wstring& path, co
         tab.path = path;
         tab.name = FileName(path);
     }
-    editor_.Load(*text, tab.format.lineEnding, HighlightFor(tab.path, false), false);
-    tab.code = editor::LanguageOfFirstLine(editor_.Head(kHeadSize));
-    editor_.SetHighlight(ColoringOf(tab));
+    editor_->Load(*text, tab.format.lineEnding, HighlightFor(tab.path, false), false);
+    tab.code = editor::LanguageOfFirstLine(editor_->Head(kHeadSize));
+    editor_->SetHighlight(ColoringOf(tab));
     tab.history = std::move(recorder);
     tab.formatChanged = true; // Unsaved.
     UpdateTabLabel(current_);
@@ -2224,10 +2268,10 @@ void MainWindow::OpenHistory() {
         return;
     }
     HistoryActions actions;
-    actions.currentText = [this] { return std::string(editor_.Text()); };
+    actions.currentText = [this] { return std::string(editor_->Text()); };
     actions.replaceLines = [this](std::size_t begin, std::size_t end, const std::string& text) {
         if (Current().viewing) ToggleView();
-        editor_.ReplaceLines(begin, end, text);
+        editor_->ReplaceLines(begin, end, text);
     };
     // Works on what is stored now; restoring adds to it once this closes.
     ShowHistory(window_, instance_, *log, Current().name, actions);
@@ -2239,7 +2283,7 @@ void MainWindow::ClearHistory() {
         return;
     }
     RecordChanges();
-    Current().history.Clear(editor_.Text());
+    Current().history.Clear(editor_->Text());
 }
 
 // --- View mode -------------------------------------------------------------
@@ -2286,13 +2330,13 @@ void MainWindow::ExpandIntoMdp(bool view) {
     const Tab& tab = Current();
     if (tab.loading || tab.large) return;
     const std::wstring folder = tab.path.empty() ? tab.folder : std::filesystem::path(tab.path).parent_path().wstring();
-    const double position = tab.viewing ? tab.viewPosition : editor_.ScrollPosition();
+    const double position = tab.viewing ? tab.viewPosition : editor_->ScrollPosition();
     const unsigned id = tab.id;
     const auto made = Meanwhile(window_, instance_, L"Converting " + tab.name + L"...", AsMdp(tab));
     if (!made || Current().id != id) return;
     OpenAsMdp(std::wstring(tab.name), *made, view); // A copy of the name: the new tab may move this one.
     Current().folder = folder;
-    if (!view) editor_.SetScrollPosition(position);
+    if (!view) editor_->SetScrollPosition(position);
     else if (Current().viewing) ShowActiveView(); // Now it can find the pictures.
     FocusActiveView();
 }
@@ -2315,12 +2359,12 @@ bool MainWindow::Mixes(const Tab& tab) const { return IsMarkdown(tab) && !HasVar
 bool MainWindow::HasVariant(const Tab& tab) const { return IsMarkdown(tab) && !tab.path.empty() && !tab.large && !PackedIn(tab) && !PathMatchSpecW(tab.path.c_str(), L"*.mdp"); }
 
 std::function<convert::Converted()> MainWindow::AsMdp(const Tab& tab) const {
-    if (PackedIn(tab)) return [text = std::string(editor_.Text()), unseen = tab.unseen] { return convert::Converted{text, unseen}; };
+    if (PackedIn(tab)) return [text = std::string(editor_->Text()), unseen = tab.unseen] { return convert::Converted{text, unseen}; };
     if (InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab))) {
         auto stated = WithVersion(tab);
-        return [text = stated ? std::move(*stated) : std::string(editor_.Text())] { return convert::Converted{text, {}}; };
+        return [text = stated ? std::move(*stated) : std::string(editor_->Text())] { return convert::Converted{text, {}}; };
     }
-    std::string text(editor_.Text());
+    std::string text(editor_->Text());
     if (HasVariant(tab)) return [text = std::move(text), variant = tab.variant] { return convert::VariantToMdp(text, variant); };
     return [text = std::move(text), format = FormatOfTab(tab).value_or(convert::Format::PlainText)] { return convert::ToMdp(text, format); };
 }
@@ -2328,7 +2372,7 @@ std::function<convert::Converted()> MainWindow::AsMdp(const Tab& tab) const {
 // When a file is loaded and each time it is shown rendered, so not while typing.
 void MainWindow::UpdateVariant() {
     Tab& tab = Current();
-    if (!tab.variantChosen) tab.variant = HasVariant(tab) ? convert::GuessVariant(editor_.Text()) : convert::VariantGuess{};
+    if (!tab.variantChosen) tab.variant = HasVariant(tab) ? convert::GuessVariant(editor_->Text()) : convert::VariantGuess{};
 }
 
 void MainWindow::ChooseVariant() {
@@ -2339,7 +2383,7 @@ void MainWindow::ChooseVariant() {
         L"Pandoc's, with ```{r} code and ::: {.callout-note}.", L"Markdown with components and import lines.", L"!!! notes, === tabs and ==highlights==.",
         L"[[_TOC_]], >>> quotes, {+added+} and {-removed-}.", L"||Spoilers||, __underline__ and -# small text. Every line break shows.", L">!Spoilers!< and raised^text.",
         L"*Bold* with one star, ~struck~ and <links|with names>. Every line break shows."};
-    const convert::VariantGuess found = convert::GuessVariant(editor_.Text());
+    const convert::VariantGuess found = convert::GuessVariant(editor_->Text());
     std::vector<Choice> choices{{L"Work it out from the text", {}, {}, 0, platform::ToWide(convert::VariantName(found.Best())) + L", " + std::to_wstring(found.Percent(found.Best())) + L"% sure."}};
     for (std::size_t i = 0; i < convert::kVariants; ++i) choices.push_back({platform::ToWide(convert::VariantName(static_cast<convert::Variant>(i))), {}, {}, 0, kAbout[i]});
     const unsigned id = Current().id;
@@ -2356,12 +2400,12 @@ void MainWindow::UpdateType() {
     Tab& tab = Current();
     if (tab.loading) return;
     mdp::DocumentType type;
-    if (const auto named = FormatOf(NameOf(tab)); !tab.large && (!named || *named == convert::Format::PlainText || *named == convert::Format::Xml)) type = mdp::ReadDocumentType(editor_.Head(kHeadSize));
+    if (const auto named = FormatOf(NameOf(tab)); !tab.large && (!named || *named == convert::Format::PlainText || *named == convert::Format::Xml)) type = mdp::ReadDocumentType(editor_->Head(kHeadSize));
     if (type.type == tab.type.type && type.language == tab.type.language && type.version == tab.type.version) return;
     const bool other = type.language != tab.type.language;
     tab.type = std::move(type);
     if (other) { // Different commands and colours fit now.
-        editor_.SetHighlight(ColoringOf(tab));
+        editor_->SetHighlight(ColoringOf(tab));
         UpdateDeck();
     }
     UpdateStatus();
@@ -2397,11 +2441,11 @@ void MainWindow::ChooseType() {
     mdp::DocumentType type;
     if (*chosen < std::size(kKinds)) type = {kKinds[*chosen].type, kKinds[*chosen].language};
     if (*chosen < std::size(kKinds) || IsMdp(NameOf(Current()))) type.version = Current().type.version ? Current().type.version : mdp::kFormatVersion;
-    const std::string text(editor_.Text());
+    const std::string text(editor_->Text());
     const std::size_t line = text.find('\n');
     const bool windows = line == std::string::npos ? editor::DescribeLineEnding(Current().format).find(L"CRLF") != std::wstring::npos : line > 0 && text[line - 1] == '\r';
     const mdp::TypeEdit edit = mdp::WriteDocumentType(text, type, windows ? "\r\n" : "\n");
-    if (edit.begin != edit.end || !edit.text.empty()) editor_.Replace(edit.begin, edit.end, edit.text);
+    if (edit.begin != edit.end || !edit.text.empty()) editor_->Replace(edit.begin, edit.end, edit.text);
     UpdateType();
 }
 
@@ -2415,11 +2459,11 @@ void MainWindow::ToggleView() {
     Tab& tab = Current();
     if (LessonHere()) return; // Both are there already.
     if (!tab.viewing && !CanView(tab)) return;
-    if (!tab.viewing) tab.viewPosition = editor_.ScrollPosition();
+    if (!tab.viewing) tab.viewPosition = editor_->ScrollPosition();
     tab.viewing = !tab.viewing;
     if (tab.viewing && findVisible_) ShowFindBar(false);
     ShowActiveView();
-    if (!tab.viewing) editor_.SetScrollPosition(tab.viewPosition);
+    if (!tab.viewing) editor_->SetScrollPosition(tab.viewPosition);
     FocusActiveView();
     UpdateStatus();
     if (aiVisible_) UpdateAiBar(); // Some of its buttons are only for one of the two.
@@ -2427,10 +2471,11 @@ void MainWindow::ToggleView() {
 
 void MainWindow::ShowActiveView() {
     Tab& tab = Current();
-    ++viewJob_;
-    viewPending_ = false;
+    Pane& pane = panes_[active_];
+    pane.viewJob = ++viewJobs_;
+    pane.viewPending = false;
     // View mode is a safety gate: nothing may change the text behind it.
-    editor_.SetReadOnly(tab.viewing || tab.loading || tab.inexact);
+    editor_->SetReadOnly(tab.viewing || tab.loading || tab.inexact);
     UpdateDeck();
     if (const bool lesson = LessonHere(); lesson != lessonShown_) {
         lessonShown_ = lesson;
@@ -2438,9 +2483,9 @@ void MainWindow::ShowActiveView() {
         Layout();
     }
     if (!tab.viewing) {
-        ShowWindow(editor_.Window(), SW_SHOW);
+        ShowWindow(editor_->Window(), SW_SHOW);
         if (LessonHere()) ShowLessonPage();
-        else web_.Hide();
+        else web_->Hide();
         ShowMixed();
         CheckSpelling();
         return;
@@ -2450,15 +2495,15 @@ void MainWindow::ShowActiveView() {
     UpdateVariant();
     if (html || InComments(tab) || (IsMarkdown(tab) && !HasVariant(tab))) {
         const std::optional<std::string> stated = WithVersion(tab);
-        ShowPage(stated ? std::string_view(*stated) : editor_.Text(), html);
-    } else if (editor_.Text().size() <= kQuickPage) {
+        ShowPage(stated ? std::string_view(*stated) : editor_->Text(), html);
+    } else if (editor_->Text().size() <= kQuickPage) {
         ShowPage(AsMdp(tab)().text, false);
     } else {
-        viewPending_ = true;
-        if (GetFocus() == editor_.Window()) SetFocus(window_);
-        web_.Hide();
+        pane.viewPending = true;
+        if (GetFocus() == editor_->Window()) SetFocus(window_);
+        web_->Hide();
         HideEditor();
-        InBackground([work = AsMdp(tab), window = window_, job = viewJob_] {
+        InBackground([work = AsMdp(tab), window = window_, job = pane.viewJob] {
             std::unique_ptr<std::string> page;
             try {
                 page = std::make_unique<std::string>(work().text);
@@ -2481,13 +2526,13 @@ void MainWindow::Print() {
     const std::wstring folder = tab.path.empty() ? tab.folder : std::filesystem::path(tab.path).parent_path().wstring();
     std::function<convert::Converted()> text;
     if (page && !own) text = AsMdp(tab);
-    else if (page) text = [now = std::string(editor_.Text())] { return convert::Converted{now, {}}; };
+    else if (page) text = [now = std::string(editor_->Text())] { return convert::Converted{now, {}}; };
 
-    const std::string written = editor_.WrittenText();
+    const std::string written = editor_->WrittenText();
     std::vector<convert::PrintRun> runs;
     if (written.size() <= kColored) {
         const editor::Palette paper = PaperTheme().editor;
-        for (const auto& run : editor_.ColorsOn(paper, CurrentTheme().editor, dpi_)) {
+        for (const auto& run : editor_->ColorsOn(paper, CurrentTheme().editor, dpi_)) {
             char color[24];
             snprintf(color, sizeof color, "color:#%02x%02x%02x;", GetRValue(run.color), GetGValue(run.color), GetBValue(run.color));
             runs.push_back({run.size, std::string(run.color == paper.text ? "" : color) + (run.bold ? "font-weight:bold;" : "") + (run.italic ? "font-style:italic;" : "")});
@@ -2507,11 +2552,11 @@ void MainWindow::Print() {
 // Away and painted over: the page is see-through, and once it is there Windows no longer
 // paints below it.
 void MainWindow::HideEditor() {
-    if (!IsWindowVisible(editor_.Window())) return;
+    if (!IsWindowVisible(editor_->Window())) return;
     RECT area;
-    GetWindowRect(editor_.Window(), &area);
+    GetWindowRect(editor_->Window(), &area);
     MapWindowPoints(nullptr, window_, reinterpret_cast<POINT*>(&area), 2);
-    ShowWindow(editor_.Window(), SW_HIDE);
+    ShowWindow(editor_->Window(), SW_HIDE);
     RedrawWindow(window_, &area, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
 }
 
@@ -2521,13 +2566,19 @@ void MainWindow::ShowPage(std::string_view text, bool html) {
     events.failed = [this] {
         webFailed_ = true;
         for (auto& each : tabs_) each->viewing = false;
-        ShowActiveView();
+        for (int i = 0; i < (split_ ? 2 : 1); ++i) {
+            ShowActiveView();
+            if (split_) SwitchPane();
+        }
         if (LessonHere()) Layout();
         UpdateStatus();
         Ask(L"Rendered view is not available: the Microsoft Edge WebView2 Runtime did not start.\n\nFiles open as text instead.",
             MB_OK | MB_ICONINFORMATION);
     };
-    events.scrolled = [this](double position) { Current().viewPosition = position; };
+    events.scrolled = [this, id = tab.id](double position) {
+        if (const std::size_t index = IndexOf(id); index < tabs_.size()) tabs_[index]->viewPosition = position;
+    };
+    events.focused = [this, pane = active_] { ActivatePane(pane); };
     events.openFile = [this](const std::wstring& path) { OpenFiles({path}); };
     events.askLink = [this](const std::wstring& address) {
         if (askedLink_.empty()) PostMessageW(window_, kAskLinkMessage, 0, 0); // One question at a time, and not inside the page's own event.
@@ -2537,13 +2588,13 @@ void MainWindow::ShowPage(std::string_view text, bool html) {
     events.alt = [this](bool down) { HoldAlt(down); };
     const std::wstring folder = tab.path.empty() ? tab.folder : std::filesystem::path(tab.path).parent_path().wstring();
     if (tab.viewing) HideEditor();
-    web_.Show(window_, std::move(events), text, folder, tab.viewPosition, html, settings_.pictures);
+    web_->Show(window_, std::move(events), text, folder, tab.viewPosition, html, settings_.pictures);
 }
 
 void MainWindow::FocusActiveView() {
-    if (viewPending_) SetFocus(window_); // The page takes it when it is there.
-    else if (Current().viewing) web_.Focus();
-    else SetFocus(editor_.Window());
+    if (panes_[active_].viewPending) SetFocus(window_); // The page takes it when it is there.
+    else if (Current().viewing) web_->Focus();
+    else SetFocus(editor_->Window());
 }
 
 bool MainWindow::HandleShortcut(UINT key) {
@@ -2586,13 +2637,13 @@ void MainWindow::RunFind(int command) {
     const editor::SearchOptions options = FindOptions();
     const std::string with = platform::ToUtf8(WindowText(GetDlgItem(window_, kReplaceText)));
     if (command == kReplaceAllButton) {
-        const long long count = editor_.ReplaceAll(text, with, options);
+        const long long count = editor_->ReplaceAll(text, with, options);
         KillTimer(window_, kFoundTimer);
         SetWindowTextW(status, (foundNote_ = count < 0 ? L"That regex is not valid." : std::to_wstring(count) + L" replaced").c_str());
         return;
     }
-    const SearchResult result = command == kReplaceButton ? editor_.ReplaceNext(text, with, options)
-                                                          : editor_.Find(text, options, command != kFindPrevious);
+    const SearchResult result = command == kReplaceButton ? editor_->ReplaceNext(text, with, options)
+                                                          : editor_->Find(text, options, command != kFindPrevious);
     ShowFoundCount(result == SearchResult::Wrapped ? L"Went on from the other end" : nullptr);
 }
 
@@ -2600,7 +2651,7 @@ void MainWindow::GoToLine() {
     struct State {
         long long line;
         long long last;
-    } state{editor_.Caret().line, editor_.LineCount()};
+    } state{editor_->Caret().line, editor_->LineCount()};
     const auto procedure = [](HWND dialog, UINT message, WPARAM w, LPARAM l) -> INT_PTR {
         constexpr int kLine = 10;
         if (message == WM_INITDIALOG) {
@@ -2622,7 +2673,7 @@ void MainWindow::GoToLine() {
         }
         return FALSE;
     };
-    if (Dialog(L"Go to Line", 170, 52).Run(instance_, window_, procedure, &state) == IDOK && state.line > 0) editor_.GoToLine(state.line);
+    if (Dialog(L"Go to Line", 170, 52).Run(instance_, window_, procedure, &state) == IDOK && state.line > 0) editor_->GoToLine(state.line);
 }
 
 // --- Commands -------------------------------------------------------------
@@ -2642,16 +2693,16 @@ void MainWindow::UpdateMenu(HMENU menu) {
         return;
     }
     const Tab& tab = Current();
-    const bool writable = !editor_.ReadOnly() && !tab.viewing;
-    enable(kUndo, writable && editor_.CanUndo());
-    enable(kRedo, writable && editor_.CanRedo());
+    const bool writable = !editor_->ReadOnly() && !tab.viewing;
+    enable(kUndo, writable && editor_->CanUndo());
+    enable(kRedo, writable && editor_->CanRedo());
     for (int id : {kReplace, kFindNext, kFindPrevious, kGoToLine, kWrap, kWhitespace, kBookmark}) enable(id, !tab.viewing);
-    for (const int id : {kNextBookmark, kPreviousBookmark, kClearBookmarks}) enable(id, !tab.viewing && !editor_.Bookmarks().empty());
-    for (const int id : {kFold, kUnfold, kFoldAll, kUnfoldAll}) enable(id, !tab.viewing && editor_.Folds());
+    for (const int id : {kNextBookmark, kPreviousBookmark, kClearBookmarks}) enable(id, !tab.viewing && !editor_->Bookmarks().empty());
+    for (const int id : {kFold, kUnfold, kFoldAll, kUnfoldAll}) enable(id, !tab.viewing && editor_->Folds());
     enable(kToggleView, tab.viewing || CanView(tab));
     check(kToggleView, tab.viewing);
     enable(kPaste, writable);
-    enable(kComment, writable && editor_.CanComment());
+    enable(kComment, writable && editor_->CanComment());
     enable(kLanguage, !tab.loading && !tab.large);
     enable(kRunScripts, tab.viewing);
     enable(kConvert, !tab.loading && !tab.large && CanExpand(tab));
@@ -2663,6 +2714,12 @@ void MainWindow::UpdateMenu(HMENU menu) {
     enable(kExport, !tab.loading && !tab.large);
     check(kGuide, settings_.guide);
     check(kSideBar, settings_.side);
+    check(kBeside, split_);
+    check(kCompare, comparing_.has_value());
+    check(kScrollTogether, together_);
+    enable(kScrollTogether, split_ && !comparing_);
+    enable(kOtherPane, split_);
+    for (const int id : {kNextDifference, kPreviousDifference, kTakeDifference}) enable(id, comparing_ && !comparing_->result.differences.empty());
     check(kSpelling, settings_.spelling);
     enable(kNextMisspelled, Spells(tab));
     check(kSession, settings_.session);
@@ -2756,11 +2813,19 @@ void MainWindow::OnCommand(int id, int code) {
         using editor::LineEdit;
         constexpr LineEdit kEdits[] = {LineEdit::Duplicate, LineEdit::Delete, LineEdit::MoveUp, LineEdit::MoveDown, LineEdit::Join, LineEdit::Sort,
                                        LineEdit::Trim, LineEdit::Upper, LineEdit::Lower, LineEdit::Indent, LineEdit::Outdent};
-        if (!Current().viewing && !editor_.ReadOnly() && MayEdit()) editor_.EditLines(kEdits[id - kLineDuplicate]);
+        if (!Current().viewing && !editor_->ReadOnly() && MayEdit()) editor_->EditLines(kEdits[id - kLineDuplicate]);
         return;
     }
     if (id >= kAiConnect && id <= kAiUndoOne) {
         AiCommand(id);
+        return;
+    }
+    if ((id >= kBeside && id <= kTakeDifference) || id == kOtherPane || id == kScrollTogether) {
+        PaneCommand(id);
+        return;
+    }
+    if (id == kPaneFirst || id == kPaneFirst + 1) {
+        if (code == BN_CLICKED) ClickPaneBar(static_cast<std::size_t>(id - kPaneFirst));
         return;
     }
     if ((id >= kSpelling && id <= kSpellLanguage) || (id >= kSuggestion && id <= kSpellIgnore)) {
@@ -2774,13 +2839,13 @@ void MainWindow::OnCommand(int id, int code) {
     if (Current().viewing) {
         // View mode never changes the document.
         switch (id) {
-        case kCopy: web_.Copy(); return;
-        case kSelectAll: web_.SelectAll(); return;
-        case kFind: web_.Find(); return;
-        case kRunScripts: web_.ToggleScripts(); return;
-        case kZoomIn: web_.Zoom(1); return;
-        case kZoomOut: web_.Zoom(-1); return;
-        case kZoomReset: web_.Zoom(0); return;
+        case kCopy: web_->Copy(); return;
+        case kSelectAll: web_->SelectAll(); return;
+        case kFind: web_->Find(); return;
+        case kRunScripts: web_->ToggleScripts(); return;
+        case kZoomIn: web_->Zoom(1); return;
+        case kZoomOut: web_->Zoom(-1); return;
+        case kZoomReset: web_->Zoom(0); return;
         case kUndo: case kRedo: case kCut: case kPaste: case kReplace: case kFindNext: case kFindPrevious: case kGoToLine:
         case kWrap: case kWhitespace: case kComment: case kFold: case kUnfold: case kFoldAll: case kUnfoldAll:
         case kBookmark: case kNextBookmark: case kPreviousBookmark: case kClearBookmarks: case kEolCrLf: case kEolLf: case kEolCr: return;
@@ -2877,20 +2942,20 @@ void MainWindow::OnCommand(int id, int code) {
         break;
     case kClose: CloseTab(current_); break;
     case kExit: SendMessageW(window_, WM_CLOSE, 0, 0); break;
-    case kUndo: inEdit ? static_cast<void>(SendMessageW(focus, EM_UNDO, 0, 0)) : editor_.Undo();
-        if (!inEdit && editor_.HidesText()) HidePackedFiles();
+    case kUndo: inEdit ? static_cast<void>(SendMessageW(focus, EM_UNDO, 0, 0)) : editor_->Undo();
+        if (!inEdit && editor_->HidesText()) HidePackedFiles();
         break;
     case kRedo:
-        editor_.Redo();
+        editor_->Redo();
         HidePackedFiles();
         break;
-    case kCut: inEdit ? static_cast<void>(SendMessageW(focus, WM_CUT, 0, 0)) : editor_.Cut(); break;
-    case kCopy: inEdit ? static_cast<void>(SendMessageW(focus, WM_COPY, 0, 0)) : editor_.Copy(); break;
-    case kPaste: inEdit ? static_cast<void>(SendMessageW(focus, WM_PASTE, 0, 0)) : editor_.Paste(); break;
-    case kSelectAll: inEdit ? static_cast<void>(SendMessageW(focus, EM_SETSEL, 0, -1)) : editor_.SelectAll(); break;
+    case kCut: inEdit ? static_cast<void>(SendMessageW(focus, WM_CUT, 0, 0)) : editor_->Cut(); break;
+    case kCopy: inEdit ? static_cast<void>(SendMessageW(focus, WM_COPY, 0, 0)) : editor_->Copy(); break;
+    case kPaste: inEdit ? static_cast<void>(SendMessageW(focus, WM_PASTE, 0, 0)) : editor_->Paste(); break;
+    case kSelectAll: inEdit ? static_cast<void>(SendMessageW(focus, EM_SETSEL, 0, -1)) : editor_->SelectAll(); break;
     case kFind:
     case kReplace: {
-        const std::string selected = editor_.SelectedText();
+        const std::string selected = editor_->SelectedText();
         if (!selected.empty() && selected.size() < 200 && selected.find_first_of("\r\n") == std::string::npos) {
             SetDlgItemTextW(window_, kFindText, platform::ToWide(selected).c_str());
         }
@@ -2915,19 +2980,19 @@ void MainWindow::OnCommand(int id, int code) {
         if (code == EN_CHANGE) ShowFound();
         break;
     case kMatchCase: case kWholeWord: case kRegex: ShowFound(); break;
-    case kComment: editor_.ToggleComment(); break;
+    case kComment: editor_->ToggleComment(); break;
     case kFold:
     case kUnfold:
-        if (!editor_.FoldAt(id == kFold)) MessageBeep(MB_OK);
+        if (!editor_->FoldAt(id == kFold)) MessageBeep(MB_OK);
         break;
     case kFoldAll:
-    case kUnfoldAll: editor_.FoldAll(id == kFoldAll); break;
-    case kBookmark: editor_.ToggleBookmark(); break;
+    case kUnfoldAll: editor_->FoldAll(id == kFoldAll); break;
+    case kBookmark: editor_->ToggleBookmark(); break;
     case kNextBookmark:
     case kPreviousBookmark:
-        if (!editor_.GoToBookmark(id == kNextBookmark)) MessageBeep(MB_OK);
+        if (!editor_->GoToBookmark(id == kNextBookmark)) MessageBeep(MB_OK);
         break;
-    case kClearBookmarks: editor_.ClearBookmarks(); break;
+    case kClearBookmarks: editor_->ClearBookmarks(); break;
     case kSettings: OpenSettings(); break;
     case kLanguage: ChooseLanguage(); break;
     case kGoToLine: GoToLine(); break;
@@ -2948,15 +3013,18 @@ void MainWindow::OnCommand(int id, int code) {
         break;
     case kWrap:
         settings_.wrap = !settings_.wrap;
-        editor_.SetWrap(settings_.wrap && !Current().large);
+        for (int i = 0; i < (split_ ? 2 : 1); ++i) {
+            editor_->SetWrap(Wraps(Current()));
+            if (split_) SwitchPane();
+        }
         break;
     case kWhitespace:
         settings_.whitespace = !settings_.whitespace;
-        editor_.SetShowWhitespace(settings_.whitespace);
+        EachEditor([&](editor::EditorView& view) { view.SetShowWhitespace(settings_.whitespace); });
         break;
-    case kZoomIn: editor_.Zoom(1); break;
-    case kZoomOut: editor_.Zoom(-1); break;
-    case kZoomReset: editor_.Zoom(0); break;
+    case kZoomIn: editor_->Zoom(1); break;
+    case kZoomOut: editor_->Zoom(-1); break;
+    case kZoomReset: editor_->Zoom(0); break;
     case kNextTab: ShowTab((current_ + 1) % tabs_.size()); break;
     case kPreviousTab: ShowTab((current_ + tabs_.size() - 1) % tabs_.size()); break;
     case kReopenUtf8: Reopen(Encoding::Utf8); break;
@@ -2988,7 +3056,9 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         }
         return 0;
     }
-    if (header.hwndFrom != editor_.Window() || tabs_.empty()) return 0;
+    if (tabs_.empty()) return 0;
+    if (split_ && header.hwndFrom == Other().editor.Window()) return OnOtherEditor(1 - active_, reinterpret_cast<const SCNotification&>(header));
+    if (header.hwndFrom != editor_->Window()) return 0;
     switch (header.code) {
     case SCN_SAVEPOINTLEFT:
     case SCN_SAVEPOINTREACHED:
@@ -2997,10 +3067,11 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         UpdateTabLabel(current_);
         break;
     case SCN_UPDATEUI:
-        editor_.KeepCaretVisible();
-        editor_.ShowTints();
-        editor_.MatchBrackets();
-        editor_.ShowMisspelledAgain();
+        editor_->KeepCaretVisible();
+        editor_->ShowTints();
+        editor_->MatchBrackets();
+        editor_->ShowMisspelledAgain();
+        ScrollAlong(active_);
         if (findVisible_) ShowFoundCount();
         if (Current().aiMarksStale) {
             const bool any = !Current().aiChanges.All().empty();
@@ -3011,15 +3082,15 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         UpdateDeck();
         break;
     case SCN_CHARADDED:
-        editor_.Typed(reinterpret_cast<const SCNotification&>(header).ch);
+        editor_->Typed(reinterpret_cast<const SCNotification&>(header).ch);
         // Not from in here: the finder has a message loop of its own.
         if (reinterpret_cast<const SCNotification&>(header).ch == '/' && settings_.slash && CurrentContext() == Context::Writing && !Current().large) PostMessageW(window_, kSlashMessage, 0, 0);
         break;
-    case SCN_MARGINCLICK: editor_.ClickMargin(reinterpret_cast<const SCNotification&>(header)); break;
-    case SCN_NEEDSHOWN: editor_.ShowLinesFor(reinterpret_cast<const SCNotification&>(header)); break;
-    case SCN_STYLENEEDED: editor_.StyleTo(static_cast<std::size_t>(reinterpret_cast<const SCNotification&>(header).position)); break;
+    case SCN_MARGINCLICK: editor_->ClickMargin(reinterpret_cast<const SCNotification&>(header)); break;
+    case SCN_NEEDSHOWN: editor_->ShowLinesFor(reinterpret_cast<const SCNotification&>(header)); break;
+    case SCN_STYLENEEDED: editor_->StyleTo(static_cast<std::size_t>(reinterpret_cast<const SCNotification&>(header).position)); break;
     case SCN_MODIFIED:
-        editor_.NoteChange(reinterpret_cast<const SCNotification&>(header));
+        editor_->NoteChange(reinterpret_cast<const SCNotification&>(header));
         NoteForAi(reinterpret_cast<const SCNotification&>(header));
         if (reinterpret_cast<const SCNotification&>(header).modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)) {
             MixedOutdated();
@@ -3028,7 +3099,7 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
             SetTimer(window_, kMixedTimer, kMixedDelayMs, nullptr);
             LessonChanged();
         }
-        if (reinterpret_cast<const SCNotification&>(header).linesAdded != 0) editor_.UpdateLineNumberWidth();
+        if (reinterpret_cast<const SCNotification&>(header).linesAdded != 0) editor_->UpdateLineNumberWidth();
         break;
     default: break;
     }

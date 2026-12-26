@@ -3,7 +3,7 @@
 Everything the app does and how to reach it. If you'd rather be shown, use
 **Help > Show Me Around**. If you'd rather learn by doing, use [Help > Learn](#learn).
 
-[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Spelling](#spelling) · [Folders](#folders-and-finding-in-files) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Two documents](#two-documents-side-by-side) · [Spelling](#spelling) · [Folders](#folders-and-finding-in-files) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
 
 ## Learn
 
@@ -126,6 +126,21 @@ types=number text
 ```
 
 Only `name` and `files` are needed. `like` is a language that looks alike; without it, that is C++.
+
+## Two documents side by side
+
+`Ctrl+\` puts the document you had open before beside this one, and takes it away again. If there is only one, MD++ asks which
+to add. Click a side to work in it, or press `F6`. Drag the space between them to make one wider, and close a side with the × above
+it. Each side can show its text or its page. **Scroll Both Together** ties them together.
+
+**Compare Two Documents** colours what differs and leaves room so that equal lines stay level.
+
+- Blue lines are changed, with the words that differ marked. Green lines are only on that side.
+- `F8` and `Shift+F8` go through the differences. The bar above says how many there are, and whether only the line endings differ.
+- **Take the Other Version Here** replaces the difference at the caret. It can be undone like any other change.
+
+All of it is in **View > Two Documents**, and a right-click on a tab has **Show Beside This Document** and
+**Compare with This Document**.
 
 ## Spelling
 
@@ -328,6 +343,8 @@ goes to the AI app you chose, under that app's own terms.
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next tab, previous tab |
 | `Ctrl+F`, `Ctrl+H`, `F3`, `Shift+F3` | Find, replace, next, previous |
 | `Ctrl+Shift+F`, `F4`, `Shift+F4` | Find in files, next place, previous place |
+| `Ctrl+\`, `F6` | Side by side, go to the other document |
+| `F8`, `Shift+F8` | Next difference, previous difference |
 | `F7` | Next misspelled word |
 | `Ctrl+Shift+E` | Side bar |
 | `Ctrl+G` | Go to line |

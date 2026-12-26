@@ -13,6 +13,9 @@ macOS move to Version 3.
 - **A side bar with a folder's files** (File > Open Folder in Side Bar, `Ctrl+Shift+E`). It notices new and deleted files by itself.
 - **Find in files** (`Ctrl+Shift+F`): every place in a folder, as you type, with `F4` to go through them. Unsaved text counts.
 - **Spell check** with Windows' own dictionaries: a red line below the word, better words on a right-click or `F7`. It leaves code, links, tags and names alone, and nothing leaves your PC.
+- **Two documents side by side** (`Ctrl+\`), as text or as pages, and scrolling together if you like.
+- **Comparing two documents**: changed words marked, equal lines level, `F8` to go through the differences and one command to take the other side's version.
+- **Right-click a tab** to close it, show it beside this document, compare it, or find it in File Explorer.
 - **Folding.** Headings, blocks of code, functions and the like fold with the arrow beside them, with `Ctrl+Shift+[` and `Ctrl+Shift+]`, or all at once.
 - **Bookmarks.** `Ctrl+F2` marks a line, `F2` goes to the next. They come back with your documents at the next start.
 - **Find marks every match** and says where you are, such as "3 of 17".

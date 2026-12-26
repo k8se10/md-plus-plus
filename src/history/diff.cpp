@@ -24,7 +24,7 @@ std::vector<std::string_view> SplitLines(std::string_view text) {
 }
 
 // Myers' O(ND) algorithm, after trimming what is the same at both ends.
-std::vector<Difference> Compare(const std::vector<std::string_view>& before, const std::vector<std::string_view>& after) {
+std::vector<Difference> Compare(const std::vector<std::string_view>& before, const std::vector<std::string_view>& after, bool join) {
     std::size_t head = 0, tail = 0;
     while (head < before.size() && head < after.size() && before[head] == after[head]) ++head;
     while (tail < before.size() - head && tail < after.size() - head && before[before.size() - 1 - tail] == after[after.size() - 1 - tail]) ++tail;
@@ -53,6 +53,7 @@ std::vector<Difference> Compare(const std::vector<std::string_view>& before, con
     }
     if (changes < 0) return {everything};
 
+    const std::size_t apart = join ? 1 : 0;
     std::vector<Difference> found; // Built backwards.
     int x = n, y = m;
     for (int d = changes; d > 0; --d) {
@@ -64,7 +65,7 @@ std::vector<Difference> Compare(const std::vector<std::string_view>& before, con
         const int cx = previous == k + 1 ? px : px + 1, cy = cx - k;
         const Difference one{head + static_cast<std::size_t>(px), head + static_cast<std::size_t>(cx), head + static_cast<std::size_t>(py),
                              head + static_cast<std::size_t>(cy)};
-        if (!found.empty() && found.back().oldBegin - one.oldEnd <= 1 && found.back().newBegin - one.newEnd <= 1) {
+        if (!found.empty() && found.back().oldBegin - one.oldEnd <= apart && found.back().newBegin - one.newEnd <= apart) {
             found.back().oldBegin = one.oldBegin;
             found.back().newBegin = one.newBegin;
         } else {

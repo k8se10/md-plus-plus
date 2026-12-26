@@ -28,7 +28,7 @@ std::wstring Quoted(std::string_view text) { // The first words, for a menu.
 
 std::optional<std::string> MainWindow::WithVersion(const Tab& tab) const {
     if (!Mixes(tab) || tab.type.version) return std::nullopt;
-    std::string text(editor_.Text());
+    std::string text(editor_->Text());
     if (const auto edit = mdp::StateVersion(text, "\n")) text.replace(edit->begin, edit->end - edit->begin, edit->text);
     return text;
 }
@@ -38,7 +38,7 @@ void MainWindow::ShowMixed() {
     const Tab& tab = Current();
     if (tab.viewing || tab.loading || tab.large || !Mixes(tab)) {
         PutQuestions({});
-    } else if (const std::string_view text = editor_.OpenText(); text.size() <= kQuickText) {
+    } else if (const std::string_view text = editor_->OpenText(); text.size() <= kQuickText) {
         mixedParts_ = convert::FindMixed(text);
         PutQuestions(*mixedParts_);
     } else if (mixedBusy_) {
@@ -72,14 +72,14 @@ void MainWindow::PutQuestions(const std::vector<convert::MixedPart>& parts) {
         if (part.guessed) questions.push_back({part.begin, part.end, 1 + static_cast<int>(part.language)});
     }
     if (questions == questions_ && questionsIn_ == Current().id) return;
-    editor_.ShowQuestions(questions);
+    editor_->ShowQuestions(questions);
     questions_ = std::move(questions);
     questionsIn_ = Current().id;
     UpdateStatus();
 }
 
 std::wstring MainWindow::MixedStatus() const {
-    const int value = editor_.QuestionAt(editor_.CaretOffset());
+    const int value = editor_->QuestionAt(editor_->CaretOffset());
     return value < 1 || value > static_cast<int>(convert::kMarkups) ? L"" : L"Read as " + std::wstring(kNames[value - 1]) + L" here. Not right? Right-click it.";
 }
 
@@ -87,12 +87,12 @@ void MainWindow::OpenEditorMenu(POINT at, bool fromKeyboard) {
     constexpr int kEditMenu = 1;
     const HMENU menu = GetSubMenu(menu_, kEditMenu);
     UINT added = 0;
-    if (const auto place = fromKeyboard ? std::optional(editor_.CaretOffset()) : editor_.OffsetAt(at); place && (added = AddSuggestions(menu, *place)) > 0) InsertMenuW(menu, added++, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
+    if (const auto place = fromKeyboard ? std::optional(editor_->CaretOffset()) : editor_->OffsetAt(at); place && (added = AddSuggestions(menu, *place)) > 0) InsertMenuW(menu, added++, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
     asked_.reset();
-    if (const Tab& tab = Current(); Mixes(tab) && !tab.large && !editor_.ReadOnly()) {
-        const std::string_view text = editor_.OpenText();
-        const auto [from, to] = editor_.Selection();
-        const std::optional<std::size_t> place = fromKeyboard ? std::optional(editor_.CaretOffset()) : editor_.OffsetAt(at);
+    if (const Tab& tab = Current(); Mixes(tab) && !tab.large && !editor_->ReadOnly()) {
+        const std::string_view text = editor_->OpenText();
+        const auto [from, to] = editor_->Selection();
+        const std::optional<std::size_t> place = fromKeyboard ? std::optional(editor_->CaretOffset()) : editor_->OffsetAt(at);
         if (!mixedParts_ && text.size() <= kQuickText) mixedParts_ = convert::FindMixed(text);
         for (const auto& part : mixedParts_.value_or(std::vector<convert::MixedPart>())) { // The innermost one there.
             if (place && part.begin <= *place && *place < part.end) asked_ = part;
@@ -128,21 +128,21 @@ void MainWindow::OpenEditorMenu(POINT at, bool fromKeyboard) {
 }
 
 void MainWindow::ReadAs(convert::Markup language) {
-    if (!asked_ || editor_.ReadOnly()) return;
+    if (!asked_ || editor_->ReadOnly()) return;
     const convert::MixedPart part = *std::exchange(asked_, std::nullopt);
-    const std::string_view text = editor_.OpenText();
+    const std::string_view text = editor_->OpenText();
     if (part.end > text.size() || text.substr(part.begin, part.end - part.begin) != askedText_) return; // An AI may have changed it meanwhile.
     const std::string opens = "<!--mdp markup=" + std::string(convert::MarkupName(language)) + "-->";
     if (part.chosen) {
-        editor_.Replace(part.begin, part.begin + askedText_.find("-->") + 3, opens);
+        editor_->Replace(part.begin, part.begin + askedText_.find("-->") + 3, opens);
     } else if (part.lines) {
         std::size_t line = part.begin;
         while (line > 0 && !IsEol(text[line - 1])) --line;
         const std::string head = "\n" + std::string(text.substr(line, part.begin - line));
         convert::ReplaceAll(askedText_, "\r\n", "\n"); // Replace writes the document's own line endings.
-        editor_.Replace(part.begin, part.end, opens + head + askedText_ + head + std::string(kCloses));
+        editor_->Replace(part.begin, part.end, opens + head + askedText_ + head + std::string(kCloses));
     } else {
-        editor_.Replace(part.begin, part.end, opens + askedText_ + std::string(kCloses));
+        editor_->Replace(part.begin, part.end, opens + askedText_ + std::string(kCloses));
     }
     ShowMixed();
 }
