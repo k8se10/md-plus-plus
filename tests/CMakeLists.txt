@@ -89,6 +89,10 @@ add_executable(file_search_test file_search_test.cpp)
 target_link_libraries(file_search_test PRIVATE mdpp_platform)
 add_test(NAME file_search COMMAND file_search_test)
 
+add_executable(clipboard_test clipboard_test.cpp)
+target_link_libraries(clipboard_test PRIVATE mdpp_platform user32)
+add_test(NAME clipboard COMMAND clipboard_test)
+
 add_executable(tables_test tables_test.cpp)
 target_link_libraries(tables_test PRIVATE mdpp_code)
 if(MSVC)

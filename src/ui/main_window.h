@@ -28,6 +28,7 @@
 #include "../mcp/pipe.h"
 #include "../mcp/protocol.h"
 #include "../mdp/data_block.h"
+#include "../platform/clipboard_picture.h"
 #include "../platform/spelling.h"
 #include "../platform/win32.h"
 #include "command_deck.h"
@@ -178,6 +179,9 @@ private:
     // one undo step. change returns false to leave everything as it is.
     bool ChangePackedFiles(const std::function<bool(std::vector<mdp::Attachment>&)>& change, const std::string& insert);
     void AttachFile();
+    bool Pack(const std::wstring& file, std::string bytes); // And puts a link to it at the caret.
+    bool HoldsFiles(const Tab& tab) const;
+    bool PutPictures(std::vector<platform::Picture> pictures);
     void OpenAttachments();
 
     Context CurrentContext() const;
@@ -412,7 +416,7 @@ private:
     bool lessonShown_ = false; // The window is laid out for it.
     unsigned tourTab_ = 0, tourFrom_ = 0; // Its own tab, and the one to go back to.
     std::size_t tourLayer_ = 0;
-    bool tourGuide_ = true;
+    bool tourGuide_ = true, tourSide_ = false; // As they were.
     ModeSwitch switch_;
     TitleBar titleBar_;
     TabStrip tabStrip_;

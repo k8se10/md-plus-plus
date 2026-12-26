@@ -126,6 +126,7 @@ add_library(mdpp_platform STATIC
     src/mcp/json.cpp
     src/mcp/pipe.cpp
     src/mcp/protocol.cpp
+    src/platform/clipboard_picture.cpp
     src/platform/spelling.cpp
     src/platform/win32.cpp
     src/setup/edit_menu.cpp

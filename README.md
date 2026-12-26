@@ -315,6 +315,7 @@ It is off until you turn it on in the **AI** menu, and it asks before it reads o
 | Screen readers, high contrast | <img src="https://img.shields.io/badge/Not_tested-ff8fb8?style=flat-square" alt="Not tested"> |
 | Colours for 59 programming languages, help while typing, spell check, word count, outline, folding, bookmarks, a side bar with a folder's files, finding in all of them, two documents side by side, comparing them | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> Comes with Version 2 |
 | Formulas (TeX) and Mermaid diagrams, in View and on paper | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> Comes with Version 2 |
+| Tables edited by their cells, pasted and dropped pictures | <img src="https://img.shields.io/badge/Tested-7bd88f?style=flat-square" alt="Tested"> Comes with Version 2. Pasting itself only with a clipboard made for the test |
 | Live data in drawings | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> |
 | Linux, Android, macOS | <img src="https://img.shields.io/badge/Not_built-66727a?style=flat-square" alt="Not built"> Planned for Version 3 |
 

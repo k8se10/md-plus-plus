@@ -5,6 +5,7 @@ Usage: app_test.py path/to/mdpp.exe [screenshot-folder [name of one part]] [--sh
 It runs on a hidden desktop (apart.py), so it doesn't disturb whoever is using this PC. --show runs it in view.
 """
 import atexit
+import base64
 import ctypes
 import os
 import json
@@ -2335,14 +2336,9 @@ def beside_the_window(exe, data, root):
     check("closes with work under way", app.close() == 0)
 
 
-def dropped_and_moved(exe, data, root):
-    """Files dropped on the window open, and it draws the same on every screen."""
-    names = ["dropped one.txt", "gr\xfc\xdfe \N{CJK UNIFIED IDEOGRAPH-65E5}.md", "dropped three.mdp"]
-    for each in names:
-        (root / each).write_bytes(VERSION + b"dropped\n" if each.endswith("mdp") else b"dropped\n")
-    app = App(exe, data, [])
-    paths = ("\0".join(str(root / each) for each in names) + "\0\0").encode("utf-16-le")
-    drop = struct.pack("<IiiII", 20, 5, 5, 0, 1) + paths  # DROPFILES, as Explorer makes it.
+def drop_files(app, files, x, y):
+    paths = ("\0".join(map(str, files)) + "\0\0").encode("utf-16-le")
+    drop = struct.pack("<IiiII", 20, x, y, 0, 1) + paths  # DROPFILES, as Explorer makes it.
     kernel32 = ctypes.WinDLL("kernel32")
     for name in ("GlobalAlloc", "GlobalLock"):
         getattr(kernel32, name).restype = ctypes.c_void_p
@@ -2350,6 +2346,61 @@ def dropped_and_moved(exe, data, root):
     ctypes.memmove(ctypes.c_void_p(kernel32.GlobalLock(memory)), drop, len(drop))
     kernel32.GlobalUnlock(memory)
     check("the drop is sent", user32.PostMessageW(app.window, 0x233, memory.value, 0))  # WM_DROPFILES
+
+
+def pictures(exe, data, root, shots):
+    """Pictures dropped on the text go into it. Pasting them ends in the same place; clipboard_test has the rest of that."""
+    data = root / "pictures data"
+    data.mkdir()
+    (data / "settings.ini").write_text("session=0\nupdates=0\ntour=99\nedit.Markdown=keep\nspelling=0\n")
+    folder = root / "my pictures"
+    folder.mkdir()
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    (folder / "a dot.png").write_bytes(png)
+    place = lambda: (lambda box: (user32.GetWindowRect(wintypes.HWND(app.editor), ctypes.byref(box)), user32.MapWindowPoints(None, wintypes.HWND(app.window), ctypes.byref(box), 2), (box.left + 200, box.top + 60))[2])(wintypes.RECT())
+    text = lambda: bytes(app.sci(2007, i) & 255 for i in range(app.sci(SCI_GETLENGTH))).decode()
+
+    whole = root / "holds.mdp"
+    whole.write_bytes(VERSION + b"Look: \r\n")
+    app = App(exe, data, [whole])
+    check("opens for a picture", app.loaded("holds.mdp", len(whole.read_bytes())))
+    drop_files(app, [folder / "a dot.png"], *place())
+    check("on a page, a picture is opened like any file", wait(lambda: "a dot.png" in app.title()))
+    app.command(105)
+    app.command(TOGGLE_VIEW)
+    app.sci(SCI_DOCUMENTEND)
+    drop_files(app, [folder / "a dot.png"], *place())
+    check("in the text, it goes in", wait(lambda: "![a dot](mdp:a%20dot.png)" in text() and "mdp-data" in text()))
+    app.type(" mine ")
+    drop_files(app, [folder / "a dot.png"], *place())
+    check("twice, under another name", wait(lambda: "mdp:a%20dot-2.png" in text()) and "![a dot](mdp:a%20dot.png) mine ![a dot]" in text())
+    app.command(SAVE)
+    app.command(TOGGLE_VIEW)
+    check("and it is shown", app.rendered())
+    done = app.close()
+    check(f"closes with pictures {done}", done == 0)
+
+    plain = folder / "my notes.md"
+    plain.write_bytes(b"Hi\n\n")
+    app = App(exe, data, [plain])
+    check("a plain file opens", app.loaded("my notes.md", 4))
+    app.command(TOGGLE_VIEW)
+    app.sci(SCI_DOCUMENTEND)
+    drop_files(app, [folder / "a dot.png"], *place())
+    beside = folder / "my notes-picture.png"
+    check(f"beside a plain file it is a file: {text()}", wait(beside.exists) and beside.read_bytes() == png and wait(lambda: "![picture](my%20notes-picture.png)" in text()))
+    app.command(SAVE)
+    done = app.close()
+    check(f"closes beside it {done}", done == 0)
+
+
+def dropped_and_moved(exe, data, root):
+    """Files dropped on the window open, and it draws the same on every screen."""
+    names = ["dropped one.txt", "gr\xfc\xdfe \N{CJK UNIFIED IDEOGRAPH-65E5}.md", "dropped three.mdp"]
+    for each in names:
+        (root / each).write_bytes(VERSION + b"dropped\n" if each.endswith("mdp") else b"dropped\n")
+    app = App(exe, data, [])
+    drop_files(app, [root / each for each in names], 5, 5)
     check("dropped files open", wait(lambda: names[2] in app.title()))
     seen = set()
     for _ in names:
@@ -3395,6 +3446,7 @@ def main():
         two_documents(exe, data, root, shots)
         outline_and_words(exe, data, root, shots)
         tables(exe, data, root, shots)
+        pictures(exe, data, root, shots)
         navigation(exe, data, root)
         printing(exe, data, root, shots)
         everything_into_mdp(exe, data, root, shots)

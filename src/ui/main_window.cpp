@@ -700,7 +700,21 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
             DragQueryFileW(drop, i, path.data(), static_cast<UINT>(path.size()) + 1);
             paths.push_back(std::move(path));
         }
+        POINT at{};
+        DragQueryPoint(drop, &at);
         DragFinish(drop);
+        // Pictures dropped on the text go into it. Anything else is opened.
+        RECT text;
+        GetWindowRect(editor_->Window(), &text);
+        MapWindowPoints(nullptr, window_, reinterpret_cast<POINT*>(&text), 2);
+        if (!paths.empty() && PtInRect(&text, at) && !Current().viewing && IsMarkdown(Current()) && std::ranges::all_of(paths, platform::IsPictureFile) && MayEdit()) {
+            std::vector<platform::Picture> pictures;
+            for (const std::wstring& path : paths) {
+                editor::ReadResult file = editor::ReadWholeFile(path);
+                if (file.error.empty()) pictures.push_back({std::move(file.bytes), FileName(path)});
+            }
+            if (PutPictures(std::move(pictures))) return 0;
+        }
         OpenFiles(paths);
         return 0;
     }
@@ -1967,7 +1981,31 @@ void MainWindow::AttachFile() {
         Ask(L"Could not pack " + *path + L"\n\n" + (file.error.empty() ? L"Files over 10 MB are too large to pack." : file.error), MB_OK | MB_ICONERROR);
         return;
     }
-    const std::filesystem::path source(*path);
+    Pack(std::filesystem::path(*path).filename().wstring(), std::move(file.bytes));
+}
+
+namespace {
+
+std::string AsAddress(const std::string& name) {
+    std::string address;
+    for (const char c : name) {
+        const bool plain = isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_';
+        char code[4];
+        snprintf(code, sizeof code, "%%%02X", static_cast<unsigned char>(c));
+        address += plain ? std::string(1, c) : std::string(code);
+    }
+    return address;
+}
+
+std::string AsLabel(std::string words) {
+    std::erase_if(words, [](char c) { return c == '[' || c == ']' || c == '\\'; });
+    return words;
+}
+
+} // namespace
+
+bool MainWindow::Pack(const std::wstring& file, std::string bytes) {
+    const std::filesystem::path source(file);
     const std::string stem = platform::ToUtf8(source.stem().wstring()), type = platform::ToUtf8(source.extension().wstring());
     std::string name = stem + type;
     if (!mdp::IsSafePath(name)) name = "file" + type;
@@ -1975,21 +2013,36 @@ void MainWindow::AttachFile() {
     for (int i = 2; std::ranges::any_of(now.attachments, [&](const auto& each) { return mdp::FoldCase(each.path) == mdp::FoldCase(name); }); ++i) {
         name = stem + "-" + std::to_string(i) + type;
     }
-    std::string address = "mdp:";
-    for (const char c : name) {
-        const bool plain = isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_';
-        char code[4];
-        snprintf(code, sizeof code, "%%%02X", static_cast<unsigned char>(c));
-        address += plain ? std::string(1, c) : std::string(code);
-    }
-    const std::string lower = mdp::FoldCase(type);
-    const bool image = lower == ".png" || lower == ".jpg" || lower == ".jpeg" || lower == ".gif" || lower == ".webp" || lower == ".svg" || lower == ".avif";
-    std::string label = image ? stem : name;
-    std::erase_if(label, [](char c) { return c == '[' || c == ']' || c == '\\'; });
-    ChangePackedFiles([&](auto& files) {
-        files.push_back({name, std::move(file.bytes)});
+    const bool picture = platform::IsPictureFile(file);
+    const std::string label = AsLabel(picture ? stem : name);
+    return ChangePackedFiles([&](auto& files) {
+        files.push_back({name, std::move(bytes)});
         return true;
-    }, (image ? "!" : "") + std::string("[") + label + "](" + address + ")");
+    }, (picture ? "!" : "") + std::string("[") + label + "](mdp:" + AsAddress(name) + ")");
+}
+
+bool MainWindow::HoldsFiles(const Tab& tab) const { return PackedIn(tab) || (IsMarkdown(tab) && !InComments(tab) && (tab.path.empty() || IsMdp(tab.path))); }
+
+// Into the document, or beside a file that cannot hold any. False if this is no place for pictures.
+bool MainWindow::PutPictures(std::vector<platform::Picture> pictures) {
+    const Tab& tab = Current();
+    if (pictures.empty() || tab.viewing || tab.large || tab.loading || editor_->ReadOnly() || !IsMarkdown(tab) || InComments(tab)) return false;
+    for (platform::Picture& each : pictures) {
+        if (each.bytes.size() > kLargeAttachment) {
+            Ask(each.name + L" has more than 10 MB, which is too large for a document.", MB_OK | MB_ICONINFORMATION);
+        } else if (HoldsFiles(tab)) {
+            if (!Pack(each.name, std::move(each.bytes))) return true;
+        } else {
+            const std::filesystem::path document(tab.path);
+            const std::wstring extension = std::filesystem::path(each.name).extension().wstring();
+            std::filesystem::path file;
+            std::error_code error;
+            for (int i = 1; file.empty() || std::filesystem::exists(file, error); ++i) file = document.parent_path() / (document.stem().wstring() + L"-picture" + (i > 1 ? std::to_wstring(i) : L"") + extension);
+            if (const std::wstring problem = editor::WriteFileAtomically(file.wstring(), each.bytes); !problem.empty()) return Ask(L"Could not write " + file.wstring() + L"\n\n" + problem, MB_OK | MB_ICONERROR), true;
+            editor_->InsertText("![picture](" + AsAddress(platform::ToUtf8(file.filename().wstring())) + ")", {});
+        }
+    }
+    return true;
 }
 
 void MainWindow::OpenAttachments() {
@@ -2984,7 +3037,10 @@ void MainWindow::OnCommand(int id, int code) {
         break;
     case kCut: inEdit ? static_cast<void>(SendMessageW(focus, WM_CUT, 0, 0)) : editor_->Cut(); break;
     case kCopy: inEdit ? static_cast<void>(SendMessageW(focus, WM_COPY, 0, 0)) : editor_->Copy(); break;
-    case kPaste: inEdit ? static_cast<void>(SendMessageW(focus, WM_PASTE, 0, 0)) : editor_->Paste(); break;
+    case kPaste:
+        if (inEdit) SendMessageW(focus, WM_PASTE, 0, 0);
+        else if (!PutPictures(platform::ClipboardPictures(window_))) editor_->Paste();
+        break;
     case kSelectAll: inEdit ? static_cast<void>(SendMessageW(focus, EM_SETSEL, 0, -1)) : editor_->SelectAll(); break;
     case kFind:
     case kReplace: {

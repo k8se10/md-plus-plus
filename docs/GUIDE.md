@@ -3,7 +3,7 @@
 Everything the app does and how to reach it. If you'd rather be shown, use
 **Help > Show Me Around**. If you'd rather learn by doing, use [Help > Learn](#learn).
 
-[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Two documents](#two-documents-side-by-side) · [Outline](#outline-and-word-count) · [Spelling](#spelling) · [Folders](#folders-and-finding-in-files) · [Tables](#tables) · [Formulas](#formulas-and-diagrams) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Two documents](#two-documents-side-by-side) · [Outline](#outline-and-word-count) · [Spelling](#spelling) · [Folders](#folders-and-finding-in-files) · [Tables](#tables) · [Pictures](#pictures) · [Formulas](#formulas-and-diagrams) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
 
 ## Learn
 
@@ -183,8 +183,18 @@ Type `/table Name, Price` on an empty line, or write the first two lines yoursel
 
 - **`Tab`** goes to the next cell and lines the columns up. After the last one it adds a row. `Shift+Tab` goes back.
 - **`Enter`** goes to the row below, or adds one. In an empty last row it ends the table.
-- **Format > Table**, also on a right-click in a table, adds and deletes rows and columns, and moves a column's words to the
-  left, the middle or the right.
+- **Format > Table**, also on a right-click in a table: **Add a Row Below**, **Add a Column to the Right**, **Delete This Row**,
+  **Delete This Column**, **Column to the Left**, **Column in the Middle**, **Column to the Right**, and **Line Up the Columns**.
+
+## Pictures
+
+Copy a screenshot or a picture and press `Ctrl+V`, or drop a picture file on the text. The words between `[` and `]` say what it
+shows, for people who cannot see it.
+
+- In an `.mdp`, a Word or an OpenOffice document the picture goes into the document itself, so there is nothing to send along.
+- Beside a `.md` file, a pasted picture becomes a file with the document's name, such as `notes-picture.png`.
+
+A picture can have 10 MB. **File > Packed Files** lists those in the document.
 
 ## Formulas and diagrams
 

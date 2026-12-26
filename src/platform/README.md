@@ -11,4 +11,4 @@ It also decides where the app keeps its data, and nothing else may:
 | Portable, with a `data` folder beside the app | `data` | `data` |
 | Tests | `MDPP_DATA_DIR` | `MDPP_DATA_DIR` |
 
-`spelling` is Windows' spell checker.
+`spelling` is Windows' spell checker, and `clipboard_picture` makes picture files of what is on the clipboard.
