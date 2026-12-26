@@ -212,4 +212,47 @@ std::string OnlyProse(std::string_view text, Highlight highlight) {
     return mask.Take();
 }
 
+Counted CountWords(std::string_view text, Highlight highlight) {
+    Mask mask(text);
+    if (highlight == Highlight::Markdown) mask.Markdown();
+    else if (highlight == Highlight::Html) mask.Markup();
+    else if (HasProse(highlight) && highlight != Highlight::None) mask.Styled(highlight);
+    const std::string read = mask.Take();
+    Counted count;
+    bool inWord = false, space = true, blank = true; // The last letter was a space; nothing yet in this paragraph.
+    int lineEnds = 0;
+    for (std::size_t i = 0; i < read.size();) {
+        const auto lead = static_cast<unsigned char>(read[i]);
+        const std::size_t size = std::min<std::size_t>(lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4, read.size() - i);
+        unsigned code = lead < 0x80 ? lead : lead < 0xE0 ? lead & 0x1Fu : lead < 0xF0 ? lead & 0x0Fu : lead & 0x07u;
+        for (std::size_t j = 1; j < size; ++j) code = code << 6 | (static_cast<unsigned char>(read[i + j]) & 0x3Fu);
+        const char c = read[i], next = i + size < read.size() ? read[i + size] : ' ';
+        i += size;
+        if (size == 1 && IsSpace(c)) {
+            if (c == '\n' || (c == '\r' && next != '\n')) ++lineEnds;
+            if (lineEnds >= 2) blank = true;
+            if (!space) ++count.withSpaces; // Several in a row are read as one.
+            space = true;
+            inWord = false;
+            continue;
+        }
+        space = false;
+        lineEnds = 0;
+        ++count.letters;
+        ++count.withSpaces;
+        // Chinese and Japanese have no spaces between words, so each of their letters counts.
+        const bool alone = (code >= 0x2E80 && code < 0x3000) || (code >= 0x3040 && code < 0x3100) || (code >= 0x3400 && code < 0xA000) || (code >= 0xF900 && code < 0xFB00) || (code >= 0x20000 && code < 0x32000);
+        const bool word = IsLetter(c) || IsDigit(c) || (code >= 0xC0 && !(code >= 0x2000 && code < 0x2C00) && !(code >= 0x3000 && code < 0x3040));
+        const bool joins = inWord && (c == '\'' || c == '-' || c == '.' || c == ',' || c == '_' || code == 0x2019) && (IsLetter(next) || IsDigit(next) || static_cast<unsigned char>(next) >= 0x80);
+        if (alone || (word && !inWord)) {
+            ++count.words;
+            if (blank) ++count.paragraphs;
+            blank = false;
+        }
+        inWord = !alone && (word || joins);
+    }
+    if (space && count.withSpaces > 0 && count.withSpaces > count.letters) --count.withSpaces; // One at the end is no letter.
+    return count;
+}
+
 } // namespace mdpp::editor

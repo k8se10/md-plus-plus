@@ -17,6 +17,7 @@ macOS move to Version 3.
 - **Two documents side by side** (`Ctrl+\`), as text or as pages, and scrolling together if you like.
 - **Comparing two documents**: changed words marked, equal lines level, `F8` to go through the differences and one command to take the other side's version.
 - **Right-click a tab** to close it, show it beside this document, compare it, or find it in File Explorer.
+- **An outline of the headings** in the side bar (`Ctrl+Shift+O`), and **the number of words** in the status bar, also of what you selected. Click it for the rest.
 - **Folding.** Headings, blocks of code, functions and the like fold with the arrow beside them, with `Ctrl+Shift+[` and `Ctrl+Shift+]`, or all at once.
 - **Bookmarks.** `Ctrl+F2` marks a line, `F2` goes to the next. They come back with your documents at the next start.
 - **Find marks every match** and says where you are, such as "3 of 17".

@@ -285,6 +285,16 @@ private:
     void NextMisspelled();
     void ChooseSpelling();
     void SpellingCommand(int id);
+    // The outline and the count of words, in main_window_words.cpp.
+    void UpdateOutline(); // A moment after a change, and for another tab.
+    void MarkHeading();   // For every move of the caret.
+    void GoToHeading(std::size_t index);
+    bool Counts(const Tab& tab) const; // Its words are worth counting.
+    void UpdateWords();
+    std::wstring WordStatus();
+    void ShowCounts();
+    std::vector<std::size_t> headingLines_;
+    std::optional<std::size_t> counted_; // Words in the shown text.
     // The side bar, in main_window_side.cpp.
     SideBar::Events SideEvents();
     int SideWidth(int clientWidth) const; // 0 while it is away.

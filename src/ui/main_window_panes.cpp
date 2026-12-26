@@ -49,6 +49,8 @@ void MainWindow::PaneShown() {
     ShowAiMarks();
     ShowMixed();
     CheckSpelling();
+    UpdateOutline();
+    UpdateWords();
     UpdateTitle();
     UpdateStatus();
     UpdateDeck();

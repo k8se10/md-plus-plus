@@ -24,6 +24,8 @@ SideBar::Events MainWindow::SideEvents() {
         FocusActiveView();
     };
     events.openHit = [this](const std::wstring& path, const editor::FileHit& hit) { OpenAt(path, hit); };
+    events.goTo = [this](std::size_t heading) { GoToHeading(heading); };
+    events.turned = [this] { UpdateOutline(); };
     events.chooseFolder = [this] { OpenFolder({}); };
     events.close = [this] { ShowSide(false); };
     events.leave = [this] { FocusActiveView(); };
@@ -57,6 +59,7 @@ void MainWindow::ShowSide(bool shown) {
         settings_.Save();
         Layout();
         InvalidateRect(window_, nullptr, FALSE);
+        UpdateOutline();
     }
     if (!shown) FocusActiveView();
 }
@@ -77,7 +80,7 @@ void MainWindow::OpenFolder(std::wstring path) {
     side_.SetFolder(path);
     ShowSide(true);
     settings_.Save();
-    if (side_.Shown() == SideBar::Page::Files) side_.Show(SideBar::Page::Files, true);
+    if (side_.Shown() != SideBar::Page::Search) side_.Show(SideBar::Page::Files, true);
 }
 
 void MainWindow::FindInFiles() {
@@ -107,6 +110,11 @@ void MainWindow::SideCommand(int id) {
         if (settings_.side) side_.Show(side_.Shown(), true);
         break;
     case kFindInFiles: FindInFiles(); break;
+    case kOutline:
+        if (settings_.side && side_.Shown() == SideBar::Page::Outline) return ShowSide(false);
+        ShowSide(true);
+        side_.Show(SideBar::Page::Outline, true);
+        break;
     default:
         if (!side_.Step(id == kNextPlace)) MessageBeep(MB_OK);
         break;

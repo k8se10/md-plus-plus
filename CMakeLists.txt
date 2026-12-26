@@ -187,6 +187,7 @@ add_executable(mdpp WIN32
     src/ui/main_window_panes.cpp
     src/ui/main_window_side.cpp
     src/ui/main_window_spelling.cpp
+    src/ui/main_window_words.cpp
     src/ui/side_bar.cpp
     src/ui/main_window_learn.cpp
     src/ui/print_window.cpp

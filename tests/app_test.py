@@ -3272,6 +3272,55 @@ def browser_boxes(app):
     return found
 
 
+def outline_and_words(exe, data, root, shots):
+    """The headings of the document in the side bar, and how many words it has."""
+    OUTLINE, COUNTS, OUTLINE_LIST = 160, 161, 395
+    data = root / "outline data"
+    data.mkdir()
+    (data / "settings.ini").write_text("session=0\nupdates=0\ntour=99\nedit.Markdown=keep\nspelling=0\n")
+    path = root / "outline.md"
+    path.write_bytes(b"# One **big**\n\nSome words here.\n\n## Two\n\n```\n# no\n```\n\nThree\n=====\n\n## Two\n\nEnd\n")
+    app = App(exe, data, [path])
+    check("opens for its outline", app.loaded("outline.md", len(path.read_bytes())))
+    item = lambda: user32.GetDlgItem(child(app, "MDPlusPlusSideBar"), OUTLINE_LIST)
+
+    def rows():
+        texts = []
+        for i in range(app.send(item(), LB_GETCOUNT)):
+            text = ctypes.create_unicode_buffer(256)
+            app.send(item(), 0x189, i, ctypes.addressof(text))
+            texts.append(text.value)
+        return texts
+
+    app.command(OUTLINE)
+    check(f"the headings {rows()}", rows() == ["One big, level 1", "Two, level 2", "Three, level 1", "Two, level 2"])
+    check(f"the words are counted {app_status(app, 0)}", app_status(app, 0) == "Viewing, 9 words. Press Ctrl+E to edit.")
+    app.command(TOGGLE_VIEW)
+    check(f"in the text too {app_status(app, 0)}", wait(lambda: app_status(app, 0) == "9 words", 3))
+    app.send(item(), 0x186, 3)
+    user32.PostMessageW(item(), 0x100, 13, 0)
+    check("a heading leads to its line", wait(lambda: app.sci(SCI_LINEFROMPOSITION, app.sci(SCI_GETCURRENTPOS)) == 13))
+    if shots:
+        time.sleep(0.4)
+        screenshot(app, shots / "outline.png")
+    app.sci(SCI_SETSEL, 15, 25)
+    check(f"the selected words {app_status(app, 0)}", wait(lambda: app_status(app, 0) == "2 of 9 words", 3))
+    app.sci(SCI_GOTOPOS, 0)
+    app.type("# New")
+    app.sci(SCI_GOTOPOS, 0)
+    check("the outline follows", wait(lambda: rows()[0].startswith("New"), 3))
+    user32.PostMessageW(app.window, WM_COMMAND, COUNTS, 0)
+    box = wait(lambda: app.find("#32770"))
+    check(f"all the numbers {app.words_of(box)}", any("words" in each and "letters" in each for each in app.words_of(box)))
+    app.answer(IDCANCEL)
+    app.command(UNDO)
+    app.command(OUTLINE)
+    check("the side bar goes with it", not user32.IsWindowVisible(wintypes.HWND(child(app, "MDPlusPlusSideBar"))))
+    app.command(SAVE)
+    done = app.close()
+    check(f"closes after counting {done}", done == 0)
+
+
 def main():
     exe = str(pathlib.Path(sys.argv[1]).resolve())
     shots = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -3296,6 +3345,7 @@ def main():
         side_bar(exe, data, root, shots)
         spelling(exe, data, root, shots)
         two_documents(exe, data, root, shots)
+        outline_and_words(exe, data, root, shots)
         navigation(exe, data, root)
         printing(exe, data, root, shots)
         everything_into_mdp(exe, data, root, shots)

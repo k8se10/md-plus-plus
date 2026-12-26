@@ -84,6 +84,7 @@ bool SideBar::Create(HWND parent, HINSTANCE instance, Events events) {
     };
     filesTab_ = add(WC_BUTTONW, L"Files", WS_VISIBLE | WS_TABSTOP | BS_CHECKBOX, kSideFilesTab);
     searchTab_ = add(WC_BUTTONW, L"Search", WS_VISIBLE | WS_TABSTOP | BS_CHECKBOX, kSideSearchTab);
+    outlineTab_ = add(WC_BUTTONW, L"Outline", WS_VISIBLE | WS_TABSTOP | BS_CHECKBOX, kSideOutlineTab);
     close_ = add(WC_BUTTONW, L"Close", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, kSideClose);
     folderButton_ = add(WC_BUTTONW, L"Open a folder...", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, kSideFolder);
     text_ = add(WC_EDITW, L"", WS_TABSTOP | ES_AUTOHSCROLL, kSideText);
@@ -94,10 +95,11 @@ bool SideBar::Create(HWND parent, HINSTANCE instance, Events events) {
     constexpr DWORD kList = WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT;
     files_ = add(WC_LISTBOXW, L"Files", WS_VISIBLE | kList, kSideFiles);
     results_ = add(WC_LISTBOXW, L"Places found", kList, kSideResults);
+    headingsList_ = add(WC_LISTBOXW, L"Outline", kList, kSideOutline);
     SendMessageW(text_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Find in all files"));
     SendMessageW(only_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Only in, such as *.md"));
     for (const HWND edit : {text_, only_}) KeepSolid(edit), DressField(edit);
-    for (const HWND list : {files_, results_}) SetWindowSubclass(list, List, 1, reinterpret_cast<DWORD_PTR>(this));
+    for (const HWND list : {files_, results_, headingsList_}) SetWindowSubclass(list, List, 1, reinterpret_cast<DWORD_PTR>(this));
     DrawLabel(status_);
     return true;
 }
@@ -109,7 +111,7 @@ void SideBar::SetFonts(const Fonts* fonts, UINT dpi) {
         SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>((child == status_ ? fonts->caption : fonts->text).get()), TRUE);
         ThemeControl(child);
     }
-    for (const HWND list : {files_, results_}) SendMessageW(list, LB_SETITEMHEIGHT, 0, Scale(kRow));
+    for (const HWND list : {files_, results_, headingsList_}) SendMessageW(list, LB_SETITEMHEIGHT, 0, Scale(kRow));
     Arrange();
 }
 
@@ -117,15 +119,17 @@ void SideBar::Arrange() {
     RECT client;
     GetClientRect(window_, &client);
     const int left = Scale(kPad), right = client.right - Scale(kPad), gap = Scale(6), line = Scale(kLine), wide = std::max(0, right - left);
-    const int tab = std::min(Scale(72), std::max(0, (wide - Scale(60) - 2 * gap) / 2));
+    const int last = Scale(56), tab = std::min(Scale(72), std::max(0, (wide - last - 3 * gap) / 3));
     int y = Scale(kPad);
     MoveWindow(filesTab_, left, y, tab, line, TRUE);
     MoveWindow(searchTab_, left + tab + gap, y, tab, line, TRUE);
-    MoveWindow(close_, right - Scale(60), y, Scale(60), line, TRUE);
-    y += line + gap;
-    MoveWindow(folderButton_, left, y, wide, line, TRUE);
+    MoveWindow(outlineTab_, left + 2 * (tab + gap), y, tab, line, TRUE);
+    MoveWindow(close_, right - last, y, last, line, TRUE);
     y += line + gap;
     const int listRight = client.right - Scale(kEdge), listLeft = Scale(2);
+    MoveWindow(headingsList_, listLeft, y, std::max(0, listRight - listLeft), std::max(0, static_cast<int>(client.bottom) - y), TRUE);
+    MoveWindow(folderButton_, left, y, wide, line, TRUE);
+    y += line + gap;
     MoveWindow(files_, listLeft, y, std::max(0, listRight - listLeft), std::max(0, static_cast<int>(client.bottom) - y), TRUE);
     MoveWindow(text_, left, y, wide, line, TRUE);
     y += line + gap;
@@ -142,14 +146,18 @@ void SideBar::Arrange() {
 
 void SideBar::Show(Page page, bool focus) {
     page_ = page;
-    const bool files = page == Page::Files;
-    Button_SetCheck(filesTab_, files ? BST_CHECKED : BST_UNCHECKED);
-    Button_SetCheck(searchTab_, files ? BST_UNCHECKED : BST_CHECKED);
-    ShowWindow(files_, files ? SW_SHOWNA : SW_HIDE);
-    for (const HWND each : {text_, options_[0], options_[1], options_[2], only_, status_, results_}) ShowWindow(each, files ? SW_HIDE : SW_SHOWNA);
+    const auto tab = [&](HWND button, Page of) { Button_SetCheck(button, page == of ? BST_CHECKED : BST_UNCHECKED); };
+    const auto show = [&](HWND control, bool shown) { ShowWindow(control, shown ? SW_SHOWNA : SW_HIDE); };
+    tab(filesTab_, Page::Files), tab(searchTab_, Page::Search), tab(outlineTab_, Page::Outline);
+    show(files_, page == Page::Files);
+    show(headingsList_, page == Page::Outline);
+    show(folderButton_, page != Page::Outline);
+    for (const HWND each : {text_, options_[0], options_[1], options_[2], only_, status_, results_}) show(each, page == Page::Search);
+    events_.turned();
     RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
     if (!focus) return;
-    if (files) return (void)SetFocus(folder_.empty() ? folderButton_ : files_);
+    if (page == Page::Files) return (void)SetFocus(folder_.empty() ? folderButton_ : files_);
+    if (page == Page::Outline) return (void)SetFocus(headingsList_);
     SetFocus(text_);
     SendMessageW(text_, EM_SETSEL, 0, -1);
 }
@@ -247,6 +255,10 @@ void SideBar::Activate(HWND list, int index) {
         events_.open(std::wstring(rows_[at].path)); // A copy: opening can change the rows.
         return;
     }
+    if (list == headingsList_) {
+        if (at < headings_.size()) events_.goTo(at);
+        return;
+    }
     if (at >= places_.size()) return;
     const Place place = places_[at];
     const editor::FileHits& file = found_[place.file];
@@ -280,6 +292,44 @@ void SideBar::OpenMenu(HWND list, POINT at, bool fromKeyboard) {
     if (chosen == kOpenIt) return Activate(list, index);
     if (chosen == kCopyPath) return platform::CopyText(window_, path);
     if (chosen == kExplorer) platform::ShowInExplorer(path);
+}
+
+// --- Outline --------------------------------------------------------------
+
+void SideBar::SetOutline(std::vector<editor::Heading> headings) {
+    const bool same = std::ranges::equal(headings, headings_, [](const auto& a, const auto& b) { return a.level == b.level && a.title == b.title; });
+    headings_ = std::move(headings);
+    if (same) return;
+    const LRESULT top = SendMessageW(headingsList_, LB_GETTOPINDEX, 0, 0), chosen = SendMessageW(headingsList_, LB_GETCURSEL, 0, 0);
+    SendMessageW(headingsList_, WM_SETREDRAW, FALSE, 0);
+    SendMessageW(headingsList_, LB_RESETCONTENT, 0, 0);
+    for (const editor::Heading& each : headings_) SendMessageW(headingsList_, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>((platform::ToWide(each.title) + L", level " + std::to_wstring(each.level)).c_str()));
+    SendMessageW(headingsList_, LB_SETCURSEL, static_cast<WPARAM>(chosen), 0);
+    SendMessageW(headingsList_, LB_SETTOPINDEX, static_cast<WPARAM>(top), 0);
+    SendMessageW(headingsList_, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(headingsList_, nullptr, TRUE);
+}
+
+void SideBar::MarkHeading(int index) {
+    if (index == heading_) return;
+    heading_ = index;
+    InvalidateRect(headingsList_, nullptr, FALSE);
+}
+
+void SideBar::DrawHeading(const DRAWITEMSTRUCT& item) {
+    const Theme& theme = CurrentTheme();
+    Painter painter(item.hDC, item.rcItem, headingsList_);
+    painter.Fill(item.rcItem, theme.bar);
+    if (item.itemID >= headings_.size()) return;
+    const editor::Heading& heading = headings_[item.itemID];
+    int least = 6; // A document can begin below the first level.
+    for (const editor::Heading& each : headings_) least = std::min(least, each.level);
+    const bool chosen = item.itemState & ODS_SELECTED && GetFocus() == headingsList_, here = static_cast<int>(item.itemID) == heading_, main = heading.level == least;
+    const RECT box{item.rcItem.left + Scale(3), item.rcItem.top + 1, item.rcItem.right - Scale(3), item.rcItem.bottom - 1};
+    const COLORREF back = here ? theme.accentSoft : chosen ? theme.hover : theme.bar;
+    if (chosen || here) painter.Round(box, Scale(5), back, chosen ? theme.accent : back, true);
+    painter.Text(platform::ToWide(heading.title), {box.left + Scale(10 + kStep * (heading.level - least)), box.top, box.right - Scale(4), box.bottom}, main ? fonts_->strong.get() : fonts_->text.get(),
+                 here ? theme.accent : main ? theme.text : Mix(theme.text, theme.bar, 80), DT_LEFT | DT_NOPREFIX);
 }
 
 // --- Search ---------------------------------------------------------------
@@ -383,7 +433,7 @@ bool SideBar::Step(bool forward) {
 
 bool SideBar::Key(const MSG& message) {
     if (message.message != WM_KEYDOWN || !IsChild(window_, message.hwnd) || GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0) return false;
-    const bool list = message.hwnd == files_ || message.hwnd == results_;
+    const bool list = message.hwnd == files_ || message.hwnd == results_ || message.hwnd == headingsList_;
     const int at = list ? static_cast<int>(SendMessageW(message.hwnd, LB_GETCURSEL, 0, 0)) : -1;
     switch (message.wParam) {
     case VK_ESCAPE: events_.leave(); return true;
@@ -525,6 +575,7 @@ LRESULT SideBar::Handle(UINT message, WPARAM w, LPARAM l) {
         if (item.CtlType != ODT_LISTBOX) break;
         if (!fonts_) return TRUE;
         if (item.hwndItem == files_) DrawRow(item);
+        else if (item.hwndItem == headingsList_) DrawHeading(item);
         else DrawPlace(item);
         return TRUE;
     }
@@ -535,6 +586,7 @@ LRESULT SideBar::Handle(UINT message, WPARAM w, LPARAM l) {
         switch (LOWORD(w)) {
         case kSideFilesTab: if (HIWORD(w) == BN_CLICKED) Show(Page::Files, true); break;
         case kSideSearchTab: if (HIWORD(w) == BN_CLICKED) Show(Page::Search, true); break;
+        case kSideOutlineTab: if (HIWORD(w) == BN_CLICKED) Show(Page::Outline, true); break;
         case kSideClose: if (HIWORD(w) == BN_CLICKED) events_.close(); break;
         case kSideFolder: if (HIWORD(w) == BN_CLICKED) events_.chooseFolder(); break;
         case kSideText: case kSideOnly: if (HIWORD(w) == EN_CHANGE) SetTimer(window_, kTypedTimer, kTypedDelayMs, nullptr); break;

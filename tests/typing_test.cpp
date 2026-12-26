@@ -187,6 +187,15 @@ int main() {
     Equal("Textile", folds("h1. a\r\nb\r\nh2(x). c\r\nd", Highlight::Textile), "0+11+2");
     Equal("no headings", folds("[b]a[/b]", Highlight::BBCode), "");
     Equal("empty", folds(""), "0");
+    const auto headings = [](std::string_view text, Highlight highlight = Highlight::Markdown) {
+        std::string all;
+        for (const Heading& each : FindHeadings(text, highlight)) all += std::to_string(each.line) + ":" + std::to_string(each.level) + ":" + each.title + " ";
+        return all;
+    };
+    Equal("outline", headings("# A **b** `c` #\n\n## [d](e)\n```\n# no\n```\nx\n===\n# "), "0:1:A b c 2:2:d 6:1:x 8:1: ");
+    Equal("outline of a wiki", headings("== a b ==\n", Highlight::MediaWiki), "0:2:a b ");
+    Equal("outline of Textile", headings("a\nh2(x). c", Highlight::Textile), "1:2:c ");
+    Equal("outline of HTML", headings("<p>\n<h1 class=x>A <b>b</b></h1>\r\n<H2>c</H2><hr><h3>", Highlight::Html), "1:1:A b 2:2:c ");
 
     // --- The user's own languages ---
     Equal("no name", AddLanguage("files=*.q"), "It has no name= line.");

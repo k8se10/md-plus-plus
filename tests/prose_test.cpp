@@ -59,12 +59,24 @@ int main() {
     Equal("Textile", Words("h1. Hi @cod@ there", Highlight::Textile), ". Hi there");
     Equal("a program", Words("improt x", Highlight::Code), "");
 
+    const auto count = [](std::string_view text, Highlight highlight = Highlight::Markdown) {
+        const Counted counted = CountWords(text, highlight);
+        return std::to_string(counted.words) + "/" + std::to_string(counted.letters) + "/" + std::to_string(counted.withSpaces) + "/" + std::to_string(counted.paragraphs);
+    };
+    Equal("counted", count("Hello, big world!\n\nIt's a well-known  one."), "7/34/40/2");
+    Equal("nothing to count", count("") + count(" \n") + count("---"), "0/0/0/00/0/0/00/3/3/0");
+    Equal("only what is read", count("# A [link](http://x.y) `code` <b>b</b>"), "3/8/11/1");
+    Equal("Chinese", count("\xE4\xBD\xA0\xE5\xA5\xBD ok"), "3/4/5/1");
+    Equal("numbers", count("1,000.5 and 3"), "3/11/13/1");
+
     std::mt19937 random(5);
     for (int i = 0; i < 100000; ++i) {
         std::string text;
         for (int n = random() % 30; n > 0; --n) text += "ab1 \n`~<>/!-[](]:$\\&;.\xC3"[random() % 26];
         for (const Highlight highlight : {Highlight::None, Highlight::Markdown, Highlight::Html, Highlight::BBCode, Highlight::Textile, Highlight::MediaWiki, Highlight::ReStructuredText}) {
             if (OnlyProse(text, highlight).size() != text.size()) Equal("random", text, "the same size");
+            const Counted counted = CountWords(text, highlight);
+            if (counted.words > counted.letters || counted.letters > counted.withSpaces) Equal("random", text, "fewer words than letters");
         }
     }
 

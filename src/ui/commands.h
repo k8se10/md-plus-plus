@@ -10,6 +10,7 @@ enum Command : int {
     kOpenFolder, kSideBar, kFindInFiles, kNextPlace, kPreviousPlace,
     kSpelling, kNextMisspelled, kSpellLanguage,
     kWrap = 150, kWhitespace, kZoomIn, kZoomOut, kZoomReset, kNextTab, kPreviousTab, kToggleView, kGuide,
+    kOutline = 160, kCounts, kTableRow, kTableRowDelete, kTableColumn, kTableColumnDelete, kTableLeft, kTableCenter, kTableRight, kTableTidy,
     kReopenUtf8 = 170, kReopenUtf16Le, kReopenUtf16Be, kReopenAnsi,
     kEncodeUtf8 = 180, kEncodeUtf8Bom, kEncodeUtf16Le, kEncodeUtf16Be, kEncodeAnsi,
     kEolCrLf = 190, kEolLf, kEolCr,
@@ -30,6 +31,7 @@ enum Command : int {
     kLessonLeave = 370, kLessonBack, kLessonHelp, kLessonNext,
     kSideFilesTab = 380, kSideSearchTab, kSideClose, kSideFolder, kSideText, kSideCase, kSideWord, kSideRegex, kSideOnly, kSideStatus, kSideFiles, kSideResults,
     kPaneFirst = 392, // And the other one.
+    kSideOutlineTab = 394, kSideOutline,
     kRecentFirst = 400, kRecentLast = 499,
     kLayerFirst = 500, // Plus the layer's number, less one.
     kLayerKey = 600,   // Plus the letter: an Alt+letter command of the active layer.

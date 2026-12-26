@@ -79,8 +79,8 @@ terms:
   its own license, in `OFL.txt`, which must accompany any copy of it. Letters
   from it are also embedded in the pictures in `assets/readme/`.
 
-- **MathJax** 4.1.3 (Apache License 2.0, Copyright (c) 2009-2026 The MathJax
-  Consortium) — draws formulas. `docs/mathjax.js`, built into the app. The full
+- **MathJax** 4.1.3 (Apache License 2.0, by the MathJax Consortium,
+  https://www.mathjax.org) — draws formulas. `docs/mathjax.js`, built into the app. The full
   license text is in `docs/LICENSES.txt`.
 - **Mermaid** 13.0.0 (MIT License, Copyright (c) 2014 - 2026 Knut Sveidqvist) —
   draws diagrams. `docs/mermaid.js`, built into the app. Its license and the

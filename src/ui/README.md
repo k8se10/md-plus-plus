@@ -22,6 +22,8 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
 - `side_bar`: a folder's files, and a search through all of them (`editor/file_search`, on a thread of its own). It
   opens nothing itself; `main_window_side` does. Its lists are standard ones, drawn by us. `Close` must run before
   `WM_QUIT` is posted: `PeekMessage` takes that one whatever it is asked for.
+- `main_window_words`: the outline in the side bar, and the count of words. `editor/folding` finds the headings and
+  `editor/prose` counts.
 - `main_window_spelling`: when to check, and the menu with better words. `editor/spell_checker` does the work.
 - `main_window_panes`: two documents side by side. Each pane has an editor and a browser of its own. `editor_`, `web_` and
   `Current()` always mean the active one, so the rest of the app need not know. `SwitchPane` swaps them without a trace, for work

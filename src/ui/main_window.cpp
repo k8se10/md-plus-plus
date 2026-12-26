@@ -77,7 +77,7 @@ constexpr ACCEL kKeys[] = {
     {FCONTROL | FVIRTKEY, VK_OEM_2, kComment}, // The / key too.
     {FCONTROL | FVIRTKEY, VK_OEM_COMMA, kSettings},
     {FCONTROL | FSHIFT | FVIRTKEY, 'F', kFindInFiles}, {FVIRTKEY, VK_F4, kNextPlace}, {FSHIFT | FVIRTKEY, VK_F4, kPreviousPlace},
-    {FCONTROL | FSHIFT | FVIRTKEY, 'E', kSideBar}, {FVIRTKEY, VK_F7, kNextMisspelled},
+    {FCONTROL | FSHIFT | FVIRTKEY, 'E', kSideBar}, {FCONTROL | FSHIFT | FVIRTKEY, 'O', kOutline}, {FVIRTKEY, VK_F7, kNextMisspelled},
     {FCONTROL | FVIRTKEY, VK_OEM_5, kBeside}, {FVIRTKEY, VK_F6, kOtherPane}, {FVIRTKEY, VK_F8, kNextDifference}, {FSHIFT | FVIRTKEY, VK_F8, kPreviousDifference}, // VK_OEM_5: the \ key.
     {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_4, kFold}, {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_6, kUnfold}, // [ and ]
     {FCONTROL | FVIRTKEY, VK_F2, kBookmark}, {FVIRTKEY, VK_F2, kNextBookmark}, {FSHIFT | FVIRTKEY, VK_F2, kPreviousBookmark},
@@ -256,7 +256,7 @@ bool MainWindow::Create(int showCommand) {
     const HMENU spelling = popup(nullptr, {{kSpelling, L"&Check Spelling"}, {kNextMisspelled, L"&Next Misspelled Word\tF7"}, {kSpellLanguage, L"&Language of the Dictionary..."}});
     InsertMenuW(editMenu, GetMenuItemCount(editMenu) - 4, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(spelling), L"Spe&lling");
     InsertMenuW(editMenu, GetMenuItemCount(editMenu) - 4, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(bookmarks), L"Book&marks"); // Below Go to Line.
-    popup(L"&View", {{kFindAnything, L"&Do Anything...\tAlt+/"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kSideBar, L"Side &Bar\tCtrl+Shift+E"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
+    popup(L"&View", {{kFindAnything, L"&Do Anything...\tAlt+/"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kSideBar, L"Side &Bar\tCtrl+Shift+E"}, {kOutline, L"O&utline\tCtrl+Shift+O"}, {kCounts, L"Word &Count..."}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
         {kZoomOut, L"Zoom &Out\tCtrl+-"}, {kZoomReset, L"R&eset Zoom\tCtrl+0"}, {0, nullptr}, {kNextTab, L"&Next Tab\tCtrl+Tab"},
         {kPreviousTab, L"&Previous Tab\tCtrl+Shift+Tab"}});
     popup(L"AI", {{kAiConnect, L"&Let AI Apps Connect"}, {kAiHelp, L"&How to Connect an AI App..."}, {0, nullptr}, {kAiAllow, L"&Allow AI in This Document"},
@@ -651,7 +651,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
             ShowFoundCount();
         } else if (w == kMixedTimer) {
             KillTimer(window_, kMixedTimer);
-            if (!tabs_.empty()) editor_->UpdateFolds(), ShowMixed(), CheckSpelling(), UpdateCompare();
+            if (!tabs_.empty()) editor_->UpdateFolds(), ShowMixed(), CheckSpelling(), UpdateCompare(), UpdateOutline(), UpdateWords();
         } else if (w == kHistoryTimer) {
             RecordChanges();
             UpdateType();
@@ -945,7 +945,8 @@ void MainWindow::MoveTab(std::size_t from, std::size_t to) {
 
 // The parts of the status bar that describe the file also change it.
 void MainWindow::OpenStatusMenu(int part) {
-    constexpr int kFormatPart = 2, kEndingPart = 3, kEncodingPart = 4;
+    constexpr int kWordsPart = 0, kFormatPart = 2, kEndingPart = 3, kEncodingPart = 4;
+    if (part == kWordsPart) return counted_ ? ShowCounts() : void();
     const HMENU menu = CreatePopupMenu();
     const bool packed = PackedIn(Current()).has_value();
     const auto add = [&](int id, const wchar_t* text) { AppendMenuW(menu, MF_STRING, static_cast<UINT_PTR>(id), text); };
@@ -1000,9 +1001,9 @@ void MainWindow::UpdateStatus() {
     std::wstring position = L"Line " + std::to_wstring(caret.line) + L", column " + std::to_wstring(caret.column);
     if (caret.selected) position += L" (" + std::to_wstring(caret.selected) + (caret.inBytes ? L" bytes)" : L" selected)");
     const std::wstring texts[kStatusParts] = {
-        !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : panes_[active_].viewPending ? L"Making the page..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_->ReadOnly() ? L"Read-only"
+        !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : panes_[active_].viewPending ? L"Making the page..." : tab.viewing ? (WordStatus().empty() ? L"Viewing" : L"Viewing, " + WordStatus()) + L". Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_->ReadOnly() ? L"Read-only"
             : PackedIn(tab) && !tab.unseen.empty() ? L"Not shown, but kept when you save: " + platform::ToWide(tab.unseen[0]) + (tab.unseen.size() > 1 ? L" and more" : L"")
-            : LanguageOf(tab) ? L"Alt+/, mdp: turn into MDP" : MixedStatus(),
+            : LanguageOf(tab) ? L"Alt+/, mdp: turn into MDP" : MixedStatus().empty() ? WordStatus() : MixedStatus(),
         tab.viewing ? L"" : position,
         !tab.type.type.empty() ? DescribeType(tab.type) : IsMdp(NameOf(tab)) && IsMarkdown(tab) ? DescribeVersion(tab.type) : PackedIn(tab) ? FormatName(*PackedIn(tab)) : HasVariant(tab) ? DescribeVariant(tab.variant, tab.variantChosen) : IsMarkdown(tab) ? L"Markdown" : tab.language.format ? FormatName(*tab.language.format) + L" " + std::to_wstring(tab.language.percent) + L"%" : !CodeName(tab).empty() ? CodeName(tab) : FormatOfTab(tab) ? FormatName(*FormatOfTab(tab)) : L"Plain text",
         PackedIn(tab) ? std::wstring() : editor::DescribeLineEnding(tab.format),
@@ -1652,6 +1653,8 @@ std::vector<Findable> MainWindow::Findables() {
         {kNextDifference, L"Next difference", L"compare jump change", L"F8", Icon::Beside, false},
         {kPreviousDifference, L"Previous difference", L"compare jump back change", L"Shift+F8", Icon::Beside, false},
         {kTakeDifference, L"Take the other version here", L"compare merge copy difference replace accept", L"", Icon::Beside, false},
+        {kOutline, L"Outline", L"headings contents structure sections table of contents side bar", L"Ctrl+Shift+O", Icon::Heading, false},
+        {kCounts, L"Word count", L"count words letters characters paragraphs length reading time statistics", L"", Icon::Text, false},
         {kGoToLine, L"Go to line", L"jump number", L"Ctrl+G", Icon::Lines, true},
         {kComment, L"Comment out or back", L"toggle comment uncomment code disable line", L"Ctrl+/", Icon::Code, true},
         {kBookmark, L"Set or remove a bookmark", L"mark line remember place pin flag", L"Ctrl+F2", Icon::Bookmark, true},
@@ -1766,28 +1769,12 @@ std::vector<Findable> MainWindow::Findables() {
                        L"recent open file", newest > kRecentUsual - 5 ? newest-- : 0, 1});
     }
 
-    const std::string_view text = editor_->Text();
-    if (!IsMarkdown(Current()) || Current().large || text.size() > kSearchableText) return all;
-    const markdown::CodeMap code = markdown::MapCode(text);
-    std::map<std::wstring, int> seen;
-    long long line = 0;
-    std::size_t headings = 0;
-    for (std::size_t begin = 0; begin < text.size() && headings < kMostHeadings; ++line) {
-        const std::size_t end = std::min(text.find_first_of("\r\n", begin), text.size());
-        const std::string_view words = text.substr(begin, end - begin);
-        const std::size_t level = std::min(words.find_first_not_of('#'), words.size());
-        if (level > 0 && level <= 6 && words.substr(level, 1) == " " && !code.IsCode(begin)) {
-            std::wstring title = platform::ToWide(words.substr(level + 1, 200));
-            std::erase_if(title, [](wchar_t c) { return c == L'*' || c == L'`' || c == L'~'; });
-            const int occurrence = seen[title]++;
-            all.push_back({{title, L"Heading", L"", Icon::Heading, theme.Of(Tint::Blocks), [this, title, occurrence, line] {
-                if (Current().viewing) web_->ShowHeading(title, occurrence);
-                else editor_->GoToLine(line + 1);
-                FocusActiveView();
-            }}, L"heading section jump go", 0, 0});
-            ++headings;
-        }
-        begin = end + (text.substr(end).starts_with("\r\n") ? 2 : 1);
+    const std::string_view text = editor_->OpenText();
+    if (Current().large || text.size() > kSearchableText) return all;
+    std::vector<editor::Heading> headings = editor::FindHeadings(text, ColoringOf(Current()).kind);
+    if (headings.size() > kMostHeadings) headings.resize(kMostHeadings);
+    for (std::size_t i = 0; i < headings.size(); ++i) {
+        all.push_back({{platform::ToWide(headings[i].title), L"Heading", L"", Icon::Heading, theme.Of(Tint::Blocks), [this, i] { GoToHeading(i); }}, L"heading section jump go", 0, 0});
     }
     return all;
 }
@@ -2482,6 +2469,8 @@ void MainWindow::ShowActiveView() {
         ShowWindow(lesson_.Window(), lesson ? SW_SHOWNA : SW_HIDE);
         Layout();
     }
+    UpdateOutline();
+    UpdateWords();
     if (!tab.viewing) {
         ShowWindow(editor_->Window(), SW_SHOW);
         if (LessonHere()) ShowLessonPage();
@@ -2727,6 +2716,7 @@ void MainWindow::UpdateMenu(HMENU menu) {
     enable(kExport, !tab.loading && !tab.large);
     check(kGuide, settings_.guide);
     check(kSideBar, settings_.side);
+    check(kOutline, settings_.side && side_.Shown() == SideBar::Page::Outline);
     check(kBeside, split_);
     check(kCompare, comparing_.has_value());
     check(kScrollTogether, together_);
@@ -2845,7 +2835,7 @@ void MainWindow::OnCommand(int id, int code) {
         SpellingCommand(id);
         return;
     }
-    if (id >= kOpenFolder && id <= kPreviousPlace) {
+    if ((id >= kOpenFolder && id <= kPreviousPlace) || id == kOutline) {
         SideCommand(id);
         return;
     }
@@ -3006,6 +2996,7 @@ void MainWindow::OnCommand(int id, int code) {
         if (!editor_->GoToBookmark(id == kNextBookmark)) MessageBeep(MB_OK);
         break;
     case kClearBookmarks: editor_->ClearBookmarks(); break;
+    case kCounts: ShowCounts(); break;
     case kSettings: OpenSettings(); break;
     case kLanguage: ChooseLanguage(); break;
     case kGoToLine: GoToLine(); break;
@@ -3085,6 +3076,7 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         editor_->MatchBrackets();
         editor_->ShowMisspelledAgain();
         ScrollAlong(active_);
+        MarkHeading();
         if (findVisible_) ShowFoundCount();
         if (Current().aiMarksStale) {
             const bool any = !Current().aiChanges.All().empty();

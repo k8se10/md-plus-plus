@@ -3,7 +3,7 @@
 Everything the app does and how to reach it. If you'd rather be shown, use
 **Help > Show Me Around**. If you'd rather learn by doing, use [Help > Learn](#learn).
 
-[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Two documents](#two-documents-side-by-side) · [Spelling](#spelling) · [Folders](#folders-and-finding-in-files) · [Formulas](#formulas-and-diagrams) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Two documents](#two-documents-side-by-side) · [Outline](#outline-and-word-count) · [Spelling](#spelling) · [Folders](#folders-and-finding-in-files) · [Formulas](#formulas-and-diagrams) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
 
 ## Learn
 
@@ -141,6 +141,14 @@ it. Each side can show its text or its page. **Scroll Both Together** ties them 
 
 All of it is in **View > Two Documents**, and a right-click on a tab has **Show Beside This Document** and
 **Compare with This Document**.
+
+## Outline and word count
+
+`Ctrl+Shift+O` shows the headings of the document in the side bar. Click one to go there; the one you are in is marked. It works in
+View too.
+
+The status bar says how many words the document has, and how many of them you selected. Click it, or use **View > Word Count**, for letters,
+paragraphs and the time it takes to read. Code, addresses and marks do not count.
 
 ## Spelling
 
@@ -357,7 +365,7 @@ goes to the AI app you chose, under that app's own terms.
 | `Ctrl+\`, `F6` | Side by side, go to the other document |
 | `F8`, `Shift+F8` | Next difference, previous difference |
 | `F7` | Next misspelled word |
-| `Ctrl+Shift+E` | Side bar |
+| `Ctrl+Shift+E`, `Ctrl+Shift+O` | Side bar, outline |
 | `Ctrl+G` | Go to line |
 | `Ctrl+F2`, `F2`, `Shift+F2` | Set or remove a bookmark, next, previous |
 | `Ctrl+Shift+[`, `Ctrl+Shift+]` | Fold here, unfold here |
