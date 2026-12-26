@@ -47,6 +47,9 @@ Settings::Settings() : file_(platform::RoamingFolder() + kFileName) {
         else if (key == L"status") versionStatus = value;
         else if (key == L"tint") tint = std::clamp(_wtoi(value.c_str()), 0, 100);
         else if (key == L"theme") theme = value == L"1" ? 1 : value == L"2" ? 2 : 0;
+        else if (key == L"folder") folder = value;
+        else if (key == L"side") side = value == L"1";
+        else if (key == L"sidewidth") sideWidth = std::clamp(_wtoi(value.c_str()), 200, 900);
         else if (key == L"font") writing.font = value;
         else if (key == L"fontsize") writing.points = std::clamp(_wtoi(value.c_str()), 6, 40);
         else if (key == L"tabwidth") writing.indent.width = std::clamp(_wtoi(value.c_str()), 1, 16);
@@ -94,6 +97,7 @@ void Settings::Save() const {
                         L" " + std::to_wstring(window_.right) + L" " + std::to_wstring(window_.bottom) + L"\n";
     text += L"pictures=" + std::to_wstring(pictures) + L"\nupdates=" + std::to_wstring(updates) + L"\ntour=" + std::to_wstring(tour) + L"\nskip=" + std::to_wstring(skippedVersion) + L"\nstatus=" + versionStatus + L"\nslash=" + std::to_wstring(slash) + L"\n";
     text += L"font=" + writing.font + L"\nfontsize=" + std::to_wstring(writing.points) + L"\ntabwidth=" + std::to_wstring(writing.indent.width) + L"\nspaces=" + std::to_wstring(writing.indent.spaces) + L"\nguessindent=" + std::to_wstring(writing.guessIndent) + L"\nbrackets=" + std::to_wstring(writing.closeBrackets) + L"\nlists=" + std::to_wstring(writing.lists) + L"\n";
+    text += L"folder=" + folder + L"\nside=" + std::to_wstring(side) + L"\nsidewidth=" + std::to_wstring(sideWidth) + L"\n";
     for (const std::wstring& change : keys) text += L"key=" + change + L"\n";
     for (const auto& [lesson, steps] : lessons) text += kLessonKey + lesson + L"=" + std::to_wstring(steps) + L"\n";
     for (const auto& [format, move] : toMdp) text += kFormatKey + format + L"=" + (move ? kToMdp : kKeep) + L"\n";

@@ -17,6 +17,8 @@
 - `markdown_edits`: what the formatting commands do to text. Needs no window.
 - `languages`: programming languages: their files, words and comment marks, which Lexilla lexer colours them, and
   what each of its styles looks like. A new one belongs in its table. `AddLanguage` reads the user's own.
+- `file_search`: words in all text files of a folder. Plain searches agree with Scintilla's about case and whole
+  words. Needs no window.
 - `folding`: where Markdown, MediaWiki and Textile fold; Lexilla does the programs. What is folded is kept with
   the tab, since Scintilla forgets it whenever a document is shown or even made. Packed files are hidden lines
   outside every fold, and `HideMarked` hides them again after anything that shows lines.

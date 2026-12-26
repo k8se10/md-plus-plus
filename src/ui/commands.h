@@ -7,6 +7,7 @@ enum Command : int {
     kNew = 100, kOpen, kSave, kSaveAs, kSaveAll, kClose, kExit, kReload, kImport, kExport, kConvert, kAttachments, kFileTypes, kQuick, kQuickSlash, kLearn, kPrint,
     kUndo = 120, kRedo, kCut, kCopy, kPaste, kSelectAll, kFind, kReplace, kFindNext, kFindPrevious, kGoToLine, kComment, kSettings, kLanguage,
     kFold, kUnfold, kFoldAll, kUnfoldAll, kBookmark, kNextBookmark, kPreviousBookmark, kClearBookmarks,
+    kOpenFolder, kSideBar, kFindInFiles, kNextPlace, kPreviousPlace,
     kWrap = 150, kWhitespace, kZoomIn, kZoomOut, kZoomReset, kNextTab, kPreviousTab, kToggleView, kGuide,
     kReopenUtf8 = 170, kReopenUtf16Le, kReopenUtf16Be, kReopenAnsi,
     kEncodeUtf8 = 180, kEncodeUtf8Bom, kEncodeUtf16Le, kEncodeUtf16Be, kEncodeAnsi,
@@ -24,6 +25,7 @@ enum Command : int {
     kFileTypesMenu = 339, kFileTypesOther, kFileTypesFirst, // Plus the setup::FileKind.
     kSettingsFont = 350, kSettingsSize, kSettingsTab, kSettingsSpaces, kSettingsGuess, kSettingsBrackets, kSettingsLists,
     kLessonLeave = 370, kLessonBack, kLessonHelp, kLessonNext,
+    kSideFilesTab = 380, kSideSearchTab, kSideClose, kSideFolder, kSideText, kSideCase, kSideWord, kSideRegex, kSideOnly, kSideStatus, kSideFiles, kSideResults,
     kRecentFirst = 400, kRecentLast = 499,
     kLayerFirst = 500, // Plus the layer's number, less one.
     kLayerKey = 600,   // Plus the letter: an Alt+letter command of the active layer.

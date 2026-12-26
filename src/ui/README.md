@@ -19,6 +19,9 @@ The Win32 app: windows, menus, dialogs and View mode. No parsing here.
 - `main_window`: tabs, commands, loading and saving, import and export.
 - `main_window_code` chooses the colours of a file, shows what a search finds, and opens `settings_window`
   ("Writing Settings").
+- `side_bar`: a folder's files, and a search through all of them (`editor/file_search`, on a thread of its own). It
+  opens nothing itself; `main_window_side` does. Its lists are standard ones, drawn by us. `Close` must run before
+  `WM_QUIT` is posted: `PeekMessage` takes that one whatever it is asked for.
 - `command_layers`: the table of layers and commands, and which key runs each.
 - `command_deck`: the hotbar that shows the active layer. `picker` is the pop-up
   for commands that need a choice.

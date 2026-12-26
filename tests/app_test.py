@@ -2773,7 +2773,7 @@ def code(exe, data, root, shots):
 
     app = fresh("words.txt", "né ö\n")
     app.sci(SCI_SETSEL, 0, 3)
-    check("letters are counted, not bytes", wait(lambda: app_status(app, 1).endswith("(2 characters selected)"), 3))
+    check("letters are counted, not bytes", wait(lambda: app_status(app, 1).endswith("(2 selected)"), 3))
     check("closes after the words", app.close() == 0)
 
     app = fresh("b.js", "function a() {}\n")
@@ -2936,6 +2936,129 @@ def folding(exe, data, root, shots):
     check("closes after a program", app.close() == 0)
 
 
+def side_bar(exe, data, root, shots):
+    """The files of a folder beside the text, and a search through all of them."""
+    SIDE_BAR, FIND_IN_FILES, NEXT_PLACE, PREVIOUS_PLACE = 143, 144, 145, 146
+    FILES_TAB, SEARCH_TAB, FOLDER, TEXT, CASE, ONLY, STATUS, FILES, RESULTS = 380, 381, 383, 384, 385, 388, 389, 390, 391
+    LB_GETCURSEL, LB_GETTEXT, LB_GETITEMRECT = 0x188, 0x189, 0x198
+    data = root / "side data"
+    data.mkdir()
+    (data / "settings.ini").write_text("session=0\nupdates=0\ntour=99\nedit.Markdown=keep\n")
+    folder = root / "a & b"
+    (folder / "sub" / "deep").mkdir(parents=True)
+    (folder / ".git").mkdir()
+    (folder / "one.txt").write_bytes(b"first\nthe needle is here\nNeedle\n")
+    (folder / "two.md").write_bytes("# Two\n\nä needle\n".encode())
+    (folder / "sub" / "three.py").write_bytes(b"x = 'needle'\n")
+    (folder / "sub" / "deep" / "four.txt").write_bytes(b"nothing\n")
+
+    app = App(exe, data, [folder / "one.txt"])
+    check("a file opens", app.loaded("one.txt", 32))
+    bar = lambda: child(app, "MDPlusPlusSideBar") or 0
+    item = lambda id: user32.GetDlgItem(bar(), id)
+    shown = lambda window: bool(user32.IsWindowVisible(wintypes.HWND(window or 0)))
+
+    def rows(list):
+        texts = []
+        for i in range(app.send(item(list), LB_GETCOUNT)):
+            text = ctypes.create_unicode_buffer(1024)  # Windows itself carries this message's text across.
+            app.send(item(list), LB_GETTEXT, i, ctypes.addressof(text))
+            texts.append(text.value)
+        return texts
+
+    def words(id):
+        text = ctypes.create_unicode_buffer(1024)
+        app.send(item(id), 0xD, 1024, ctypes.addressof(text))
+        return text.value
+
+    def tap(list, row):
+        app.send(item(list), 0x186, row)
+        user32.PostMessageW(item(list), 0x100, 13, 0)
+        app.send(app.window, 0)
+
+    check("no side bar at first", not shown(bar()))
+    editor = wintypes.RECT()
+    user32.GetClientRect(wintypes.HWND(app.editor), ctypes.byref(editor))
+    before = editor.right
+    app.command(SIDE_BAR)
+    check("it shows", shown(bar()) and shown(item(FILES)))
+    user32.GetClientRect(wintypes.HWND(app.editor), ctypes.byref(editor))
+    check("and the text makes room", editor.right < before)
+    app.command(SIDE_BAR)
+    check("and goes", not shown(bar()))
+    app.close()
+
+    app = App(exe, data, [folder])  # A folder opens in the side bar.
+    check("a folder opens there", wait(lambda: shown(bar()) and len(rows(FILES)) == 3))
+    check(f"folders first, no .git {rows(FILES)}", rows(FILES) == ["sub, folder", "one.txt", "two.md"])
+    tap(FILES, 0)
+    check(f"a folder unfolds {rows(FILES)}", wait(lambda: rows(FILES) == ["sub, open folder", "deep, folder", "three.py", "one.txt", "two.md"]))
+    (folder / "sub" / "new.txt").write_bytes(b"new needle\n")
+    check("a new file appears by itself", wait(lambda: "new.txt" in rows(FILES)))
+    (folder / "sub" / "new.txt").unlink()
+    check("and goes again", wait(lambda: "new.txt" not in rows(FILES)))
+    tap(FILES, 2)
+    check("a file opens from there", app.loaded("three.py", 13))
+    if shots:
+        time.sleep(0.4)
+        screenshot(app, shots / "side-files.png")
+    tap(FILES, 0)
+    check("the folder folds", wait(lambda: rows(FILES) == ["sub, folder", "one.txt", "two.md"]))
+
+    app.sci(SCI_SETSEL, 5, 11)
+    app.command(FIND_IN_FILES)
+    status = lambda: app.text_of_window(item(STATUS))
+
+    def says(name, expected):
+        wait(lambda: status() == expected, 5)
+        check(f"{name}: {status()}", status() == expected)
+
+    says("the selected word is looked for", "4 places in 3 files")
+    check("in the search page", shown(item(RESULTS)) and not shown(item(FILES)) and words(TEXT) == "needle")
+    check(f"what it found {rows(RESULTS)}", rows(RESULTS) == ["three.py, 1 place", "1: x = 'needle'", "one.txt, 2 places", "2: the needle is here", "3: Needle", "two.md, 1 place", "3: ä needle"])
+    app.command(NEXT_PLACE)
+    check("the first place", wait(lambda: "three.py" in app.title()) and app.sci(2009) == 5)
+    app.command(NEXT_PLACE)
+    check("the next is in another file", app.loaded("one.txt", 32) and wait(lambda: (app.sci(2143), app.sci(2145)) == (10, 16)))
+    if shots:
+        time.sleep(0.4)
+        screenshot(app, shots / "side-search.png")
+    app.command(PREVIOUS_PLACE)
+    check("and back", wait(lambda: "three.py" in app.title()))
+    tap(RESULTS, 6)
+    check("a Markdown file opens as text there", app.loaded("two.md", 17) and wait(lambda: (app.sci(2143), app.sci(2145)) == (10, 16)) and shown(app.editor))
+    app.type("no")
+    user32.PostMessageW(item(TEXT), 0x100, 0x74, 0)  # F5: again.
+    says("unsaved text counts as it is now", "3 places in 2 files")
+    for _ in range(3):
+        app.command(UNDO)
+    app.send(item(CASE), 0xF5)
+    says("only this case", "3 places in 3 files")
+    app.send(item(CASE), 0xF5)
+    buffer = ctypes.create_unicode_buffer("*.py;*.md")
+    app.send(item(ONLY), WM_SETTEXT, 0, ctypes.addressof(buffer))
+    says("only these files", "2 places in 2 files")
+    buffer = ctypes.create_unicode_buffer("absent")
+    app.send(item(TEXT), WM_SETTEXT, 0, ctypes.addressof(buffer))
+    says("nothing", "Nothing found in 2 files")
+    app.send(item(FILES_TAB), 0xF5)
+    check("back to the files", shown(item(FILES)) and not shown(item(TEXT)))
+    app.command(SAVE_ALL)
+    done = app.close()
+    check(f"closes with the side bar {done}", done == 0)
+    kept = (data / "settings.ini").read_text(encoding="utf-8")
+    check("the folder is kept", f"folder={folder}" in kept and "side=1" in kept)
+    app = App(exe, data, [])
+    check("and there next time", wait(lambda: shown(bar()) and len(rows(FILES)) == 3))
+    done = app.close()
+    check(f"closes again {done}", done == 0)
+    folder.rename(root / "moved")
+    app = App(exe, data, [])
+    check("a folder that is gone does no harm", wait(lambda: shown(bar())) and rows(FILES) == [])
+    done = app.close()
+    check(f"closes without it {done}", done == 0)
+
+
 def main():
     exe = str(pathlib.Path(sys.argv[1]).resolve())
     shots = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -2957,6 +3080,7 @@ def main():
         quick_commands(exe, data, root, shots)
         code(exe, data, root, shots)
         folding(exe, data, root, shots)
+        side_bar(exe, data, root, shots)
         navigation(exe, data, root)
         printing(exe, data, root, shots)
         everything_into_mdp(exe, data, root, shots)

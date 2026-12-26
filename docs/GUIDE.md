@@ -3,7 +3,7 @@
 Everything the app does and how to reach it. If you'd rather be shown, use
 **Help > Show Me Around**. If you'd rather learn by doing, use [Help > Learn](#learn).
 
-[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
+[Learn](#learn) · [Find anything](#find-anything) · [Quick commands](#quick-commands) · [View and Edit](#view-and-edit) · [Writing code](#writing-code) · [Folders](#folders-and-finding-in-files) · [The command deck](#the-command-deck) · [MDP extras](#mdp-extras) · [Other formats](#other-formats) · [History](#history) · [Encodings](#encodings-and-line-endings) · [Look](#look) · [Print](#print) · [AI](#work-with-an-ai) · [Install](#install-update-remove) · [Shortcuts](#shortcuts) · [Problems](#if-something-is-wrong)
 
 ## Learn
 
@@ -126,6 +126,21 @@ types=number text
 ```
 
 Only `name` and `files` are needed. `like` is a language that looks alike; without it, that is C++.
+
+## Folders and finding in files
+
+**File > Open Folder in Side Bar** shows a folder's files on the left. Click a file to open it and a folder
+to unfold it. New and deleted files show up by themselves. Dropping a folder on the window works too, and MD++ remembers it.
+`Ctrl+Shift+E` hides the side bar and brings it back; drag its edge to make it wider.
+
+`Ctrl+Shift+F` finds words in every file of that folder. Results come as you type.
+
+- Click a place to go there, or use `F4` and `Shift+F4` for the next and the previous one.
+- **Case**, **Word** and **Regex** work as in the find bar. The box below them takes kinds of file, such as `*.md; *.txt`.
+- Text you have not saved yet counts as it is now. Pictures and programs, files over 20 MB, hidden folders and
+  folders such as `.git` and `node_modules` are left out.
+
+Right-click a file to show it in File Explorer or copy its path.
 
 ## The command deck
 
@@ -300,6 +315,8 @@ goes to the AI app you chose, under that app's own terms.
 | `Ctrl+W` | Close the tab |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next tab, previous tab |
 | `Ctrl+F`, `Ctrl+H`, `F3`, `Shift+F3` | Find, replace, next, previous |
+| `Ctrl+Shift+F`, `F4`, `Shift+F4` | Find in files, next place, previous place |
+| `Ctrl+Shift+E` | Side bar |
 | `Ctrl+G` | Go to line |
 | `Ctrl+F2`, `F2`, `Shift+F2` | Set or remove a bookmark, next, previous |
 | `Ctrl+Shift+[`, `Ctrl+Shift+]` | Fold here, unfold here |

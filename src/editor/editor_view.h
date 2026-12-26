@@ -233,6 +233,7 @@ public:
     CaretInfo Caret() const;
     long long LineCount() const;
     void GoToLine(long long line);
+    void SelectPlace(std::size_t line, std::size_t column, std::size_t size); // The line from 0, the rest in bytes.
     double ScrollPosition() const; // 0 to 1, to line up with View mode.
     void SetScrollPosition(double position);
     void SetWrap(bool wrap);

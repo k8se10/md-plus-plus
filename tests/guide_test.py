@@ -31,7 +31,7 @@ for part in popups:
     for command, text in re.findall(r'\{(k\w+), L"((?:[^"\\]|\\.)*)"\}', part.split("});")[0]):
         items[command] = (name(text), text.split("\\t")[1] if "\\t" in text else "")
         names.append(name(text))
-for parent, text in re.findall(r'InsertMenuW\((\w+|GetSubMenu\([^)]*\)), \d+, MF_BYPOSITION \| MF_POPUP, [^"]*L"([^"]*)"\)', window):
+for parent, text in re.findall(r'InsertMenuW\((\w+|GetSubMenu\([^)]*\)), [^,]+, MF_BYPOSITION \| MF_POPUP, [^"]*L"([^"]*)"\)', window):
     menus["File" if "file" in parent else "Edit" if "edit" in parent else "View" if "Sub" in parent else "Format"].append(name(text))
 check(len(items) > 60 and {"File", "Edit", "View", "AI", "Format", "Help"} <= menus.keys(), "the menus were not found in the code; this test needs an update")
 

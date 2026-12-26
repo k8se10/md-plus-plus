@@ -36,6 +36,7 @@
 #include "mode_switch.h"
 #include "picker.h"
 #include "session.h"
+#include "side_bar.h"
 #include "settings.h"
 #include "../update/update.h"
 #include "tab_strip.h"
@@ -101,7 +102,8 @@ private:
         bool opened = false; // Has been loaded before; keep its mode on reload.
         bool inexact = false; // Saving would change bytes the user never touched.
         bool viewing = false; // Rendered View mode instead of the editor.
-        bool editFirst = false; // Asked for while it still loads.
+        bool editFirst = false; // Asked for while it still loads,
+        std::optional<editor::FileHit> goTo; // and where to go in it.
         double viewPosition = 0;
         history::Recorder history;
         AiAccess aiAccess = AiAccess::None;
@@ -228,6 +230,14 @@ private:
     void ShowFound();
     void ShowFoundCount(const wchar_t* note = nullptr);
     void FoundOutdated();
+    // The side bar, in main_window_side.cpp.
+    SideBar::Events SideEvents();
+    int SideWidth(int clientWidth) const; // 0 while it is away.
+    void ShowSide(bool shown);
+    void OpenFolder(std::wstring path); // Empty: asks which.
+    void FindInFiles();
+    void OpenAt(const std::wstring& path, const editor::FileHit& hit);
+    void SideCommand(int id);
     void HideEditor();
     std::optional<convert::Format> FormatOfTab(const Tab& tab) const; // By its name, or else by what is in it.
     void ShowAbout();
@@ -332,6 +342,7 @@ private:
     RECT WritingPlace() const; // Where the eye is: the caret, or the middle of the page.
     Tour tour_;
     LessonPanel lesson_;
+    SideBar side_;
     std::optional<Lesson> learning_;
     bool lessonShown_ = false; // The window is laid out for it.
     unsigned tourTab_ = 0, tourFrom_ = 0; // Its own tab, and the one to go back to.

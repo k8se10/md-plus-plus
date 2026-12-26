@@ -111,6 +111,7 @@ endif()
 # Windows-only building blocks, testable without the app window.
 add_library(mdpp_platform STATIC
     src/editor/change_set.cpp
+    src/editor/file_search.cpp
     src/editor/file_watcher.cpp
     src/editor/markdown_edits.cpp
     src/editor/markup_colors.cpp
@@ -178,6 +179,8 @@ add_executable(mdpp WIN32
     src/ui/main_window.cpp
     src/ui/main_window_ai.cpp
     src/ui/main_window_code.cpp
+    src/ui/main_window_side.cpp
+    src/ui/side_bar.cpp
     src/ui/main_window_learn.cpp
     src/ui/print_window.cpp
     src/ui/main_window_mixed.cpp

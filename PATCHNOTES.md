@@ -10,12 +10,17 @@ macOS move to Version 3.
 - **Help while typing.** `Enter` keeps the indentation, goes on with a list and ends it on an empty item. In code it goes further in after `{` or Python's `:`, and brackets and quotes close themselves. The partner of a bracket lights up.
 - **`Ctrl+/` comments out** the selected lines, or brings them back, with the marks of the file's language.
 - **Settings for Writing** (`Ctrl+,`): the font, its size, the width of a tab, spaces or tabs, and a switch for each helper, shown as you change them. A file's own indentation wins unless you say otherwise.
+- **A side bar with a folder's files** (File > Open Folder in Side Bar, `Ctrl+Shift+E`). It notices new and deleted files by itself.
+- **Find in files** (`Ctrl+Shift+F`): every place in a folder, as you type, with `F4` to go through them. Unsaved text counts.
 - **Folding.** Headings, blocks of code, functions and the like fold with the arrow beside them, with `Ctrl+Shift+[` and `Ctrl+Shift+]`, or all at once.
 - **Bookmarks.** `Ctrl+F2` marks a line, `F2` goes to the next. They come back with your documents at the next start.
 - **Find marks every match** and says where you are, such as "3 of 17".
 
 **Changed**
 - The status bar counts selected characters, not bytes.
+
+**Fixed**
+- Selected words were invisible in the line with the caret.
 
 **Docs**
 - **The tests no longer get in the way.** `tests/apart.py` runs them on a hidden desktop, where their windows cannot be seen or take the keyboard. The app test always goes there by itself.

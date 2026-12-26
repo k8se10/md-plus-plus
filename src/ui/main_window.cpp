@@ -76,6 +76,8 @@ constexpr ACCEL kKeys[] = {
     {FCONTROL | FSHIFT | FVIRTKEY, 'H', kHistory},
     {FCONTROL | FVIRTKEY, VK_OEM_2, kComment}, // The / key too.
     {FCONTROL | FVIRTKEY, VK_OEM_COMMA, kSettings},
+    {FCONTROL | FSHIFT | FVIRTKEY, 'F', kFindInFiles}, {FVIRTKEY, VK_F4, kNextPlace}, {FSHIFT | FVIRTKEY, VK_F4, kPreviousPlace},
+    {FCONTROL | FSHIFT | FVIRTKEY, 'E', kSideBar},
     {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_4, kFold}, {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_6, kUnfold}, // [ and ]
     {FCONTROL | FVIRTKEY, VK_F2, kBookmark}, {FVIRTKEY, VK_F2, kNextBookmark}, {FSHIFT | FVIRTKEY, VK_F2, kPreviousBookmark},
 };
@@ -232,7 +234,7 @@ bool MainWindow::Create(int showCommand) {
         if (title) AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(sub), title);
         return sub;
     };
-    const HMENU fileMenu = popup(L"&File", {{kNew, L"&New\tCtrl+N"}, {kOpen, L"&Open...\tCtrl+O"}, {0, nullptr}, {kSave, L"&Save\tCtrl+S"},
+    const HMENU fileMenu = popup(L"&File", {{kNew, L"&New\tCtrl+N"}, {kOpen, L"&Open...\tCtrl+O"}, {kOpenFolder, L"Open Folder in Side &Bar..."}, {0, nullptr}, {kSave, L"&Save\tCtrl+S"},
         {kSaveAs, L"Save &As...\tCtrl+Alt+S"}, {kSaveAll, L"Save A&ll\tCtrl+Shift+S"}, {kReload, L"&Reload from Disk\tF5"}, {0, nullptr},
         {kImport, L"&Import into MDP..."}, {kConvert, L"Conver&t This File to MDP"}, {kExport, L"&Export a Copy..."}, {kAttachments, L"Packe&d Files..."}, {0, nullptr},
         {kPrint, L"&Print...\tCtrl+P"}, {0, nullptr},
@@ -247,10 +249,11 @@ bool MainWindow::Create(int showCommand) {
     const HMENU editMenu = popup(L"&Edit", {{kUndo, L"&Undo\tCtrl+Z"}, {kRedo, L"&Redo\tCtrl+Y"}, {0, nullptr}, {kCut, L"Cu&t\tCtrl+X"}, {kCopy, L"&Copy\tCtrl+C"},
         {kPaste, L"&Paste\tCtrl+V"}, {kSelectAll, L"Select &All\tCtrl+A"}, {0, nullptr}, {kQuick, L"&Insert by Asking..."}, {kQuickSlash, L"As&k After / on an Empty Line"}, {0, nullptr}, {kFind, L"&Find...\tCtrl+F"},
         {kReplace, L"R&eplace...\tCtrl+H"}, {kFindNext, L"Find &Next\tF3"}, {kFindPrevious, L"Find Pre&vious\tShift+F3"},
+        {kFindInFiles, L"Find in F&iles...\tCtrl+Shift+F"}, {kNextPlace, L"Next Place Foun&d\tF4"}, {kPreviousPlace, L"Previous Place Found\tShift+F4"},
         {kGoToLine, L"&Go to Line...\tCtrl+G"}, {0, nullptr}, {kComment, L"Comment &Out or Back\tCtrl+/"}, {0, nullptr}, {kSettings, L"&Settings for Writing...\tCtrl+,"}});
     const HMENU bookmarks = popup(nullptr, {{kBookmark, L"&Set or Remove a Bookmark\tCtrl+F2"}, {kNextBookmark, L"&Next Bookmark\tF2"}, {kPreviousBookmark, L"&Previous Bookmark\tShift+F2"}, {kClearBookmarks, L"&Remove All Bookmarks"}});
     InsertMenuW(editMenu, GetMenuItemCount(editMenu) - 4, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(bookmarks), L"Book&marks"); // Below Go to Line.
-    popup(L"&View", {{kFindAnything, L"&Do Anything...\tAlt+/"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
+    popup(L"&View", {{kFindAnything, L"&Do Anything...\tAlt+/"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kSideBar, L"Side &Bar\tCtrl+Shift+E"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
         {kZoomOut, L"Zoom &Out\tCtrl+-"}, {kZoomReset, L"R&eset Zoom\tCtrl+0"}, {0, nullptr}, {kNextTab, L"&Next Tab\tCtrl+Tab"},
         {kPreviousTab, L"&Previous Tab\tCtrl+Shift+Tab"}});
     popup(L"AI", {{kAiConnect, L"&Let AI Apps Connect"}, {kAiHelp, L"&How to Connect an AI App..."}, {0, nullptr}, {kAiAllow, L"&Allow AI in This Document"},
@@ -319,7 +322,7 @@ bool MainWindow::CreateControls() {
     events.leave = [this] { FocusActiveView(); };
     finderButton_ = CreateWindowExW(0, WC_BUTTONW, L"Do anything", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | BS_OWNERDRAW, 0, 0, 0, 0, window_,
                                     reinterpret_cast<HMENU>(static_cast<INT_PTR>(kFindAnything)), instance_, nullptr);
-    if (!tabControl_ || !status_ || !deck_.Create(window_, instance_, std::move(events)) || !bubble_.Create(window_, instance_, [this] { deck_.SetAltHeld(false); }) || !switch_.Create(window_, instance_, [this] { OnCommand(kToggleView, 0); }) || !lesson_.Create(window_, instance_) ||
+    if (!tabControl_ || !status_ || !deck_.Create(window_, instance_, std::move(events)) || !bubble_.Create(window_, instance_, [this] { deck_.SetAltHeld(false); }) || !switch_.Create(window_, instance_, [this] { OnCommand(kToggleView, 0); }) || !lesson_.Create(window_, instance_) || !side_.Create(window_, instance_, SideEvents()) ||
         !editor_.Create(window_, instance_)) {
         return false;
     }
@@ -368,6 +371,8 @@ bool MainWindow::CreateControls() {
     UpdateLook();
     editor_.SetWrap(settings_.wrap);
     editor_.SetShowWhitespace(settings_.whitespace);
+    side_.SetFolder(settings_.folder);
+    side_.Show(SideBar::Page::Files, false);
     NewTab();
     SetTimer(window_, kHistoryTimer, kHistoryDelayMs, nullptr);
     if (settings_.ai) pipe_.Start(window_, kAiMessage);
@@ -445,6 +450,8 @@ void MainWindow::UpdateLook() {
     deck_.SetFonts(fonts.get(), dpi_);
     switch_.SetFonts(fonts.get(), dpi_);
     lesson_.SetFonts(fonts.get(), dpi_);
+    side_.SetFonts(fonts.get(), dpi_);
+    StyleMenus(side_.Window(), fonts.get());
     SetStatusBarFonts(status_, fonts.get());
     StyleMenus(window_, fonts.get());
     StyleMenus(deck_.Window(), fonts.get());
@@ -471,7 +478,7 @@ void MainWindow::Layout() {
     GetWindowRect(status_, &bar);
     const int statusHeight = bar.bottom - bar.top;
     int parts[kStatusParts] = {0, client.right - scale(460), client.right - scale(300), client.right - scale(150), -1};
-    parts[0] = std::max(0, static_cast<int>(client.right) - scale(650));
+    parts[0] = std::max(0, static_cast<int>(client.right) - scale(710));
     SendMessageW(status_, SB_SETPARTS, kStatusParts, reinterpret_cast<LPARAM>(parts));
 
     RECT inside{0, 0, client.right, client.bottom};
@@ -483,7 +490,8 @@ void MainWindow::Layout() {
     const bool lesson = LessonHere();
     const int lessonHeight = lesson ? std::min(lesson_.Height(client.right), static_cast<int>(client.bottom) / 2) : 0;
     const int editorTop = tabEnd + deckHeight + aiHeight + lessonHeight;
-    const int editorWidth = lesson && !webFailed_ ? client.right / 2 - scale(1) : client.right; // The page is beside it.
+    const int sideWidth = SideWidth(client.right);
+    const int editorWidth = lesson && !webFailed_ ? client.right / 2 - scale(1) : client.right - sideWidth; // The page is beside it.
     const int editorHeight = std::max(0, static_cast<int>(client.bottom) - editorTop - statusHeight - findHeight);
     const int finderWidth = client.right > scale(860) ? scale(210) : scale(44); // Only its icon in a narrow window.
     titleBar_.Layout();
@@ -493,8 +501,10 @@ void MainWindow::Layout() {
     MoveWindow(switch_.Window(), client.right - switchWidth, titleHeight, switchWidth, tabHeight, TRUE);
     MoveWindow(deck_.Window(), 0, tabEnd, client.right, deckHeight, TRUE);
     if (lesson) MoveWindow(lesson_.Window(), 0, editorTop - lessonHeight, client.right, lessonHeight, TRUE);
-    MoveWindow(editor_.Window(), 0, editorTop, editorWidth, editorHeight, TRUE);
-    const RECT page{lesson ? editorWidth + scale(2) : 0, editorTop, client.right, editorTop + editorHeight};
+    if (sideWidth) MoveWindow(side_.Window(), 0, editorTop, sideWidth, editorHeight, TRUE);
+    if (const bool shown = GetWindowLongW(side_.Window(), GWL_STYLE) & WS_VISIBLE; shown != (sideWidth > 0)) ShowWindow(side_.Window(), sideWidth ? SW_SHOWNA : SW_HIDE);
+    MoveWindow(editor_.Window(), sideWidth, editorTop, editorWidth, editorHeight, TRUE);
+    const RECT page{lesson ? editorWidth + scale(2) : sideWidth, editorTop, client.right, editorTop + editorHeight};
     if (lesson) RedrawWindow(window_, &page, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_NOCHILDREN); // Before the see-through page covers it.
     web_.SetBounds(page);
 
@@ -740,6 +750,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
         pipe_.Stop();
         watcher_.Stop();
         web_.Close();
+        side_.Close();
         loaders_.clear();
         MSG pending;
         while (PeekMessageW(&pending, window_, kLoadedMessage, kLoadedMessage, PM_REMOVE)) delete reinterpret_cast<Loaded*>(pending.lParam);
@@ -785,6 +796,8 @@ int MainWindow::Run() {
         if (message.wParam == VK_MENU && (down || message.message == WM_KEYUP || message.message == WM_SYSKEYUP)) HoldAlt(down);
         // AltGr types letters on many keyboards, and Windows reports it as Ctrl+Alt.
         const bool typing = GetKeyState(VK_RMENU) < 0 && GetKeyState(VK_CONTROL) < 0;
+        const bool inSide = IsChild(side_.Window(), message.hwnd);
+        if (inSide && side_.Key(message)) continue;
         const bool inFindBar = std::ranges::find(findControls_, GetFocus()) != findControls_.end() || std::ranges::find(aiControls_, GetFocus()) != aiControls_.end();
         // Scintilla and the other controls would drop these: Windows looks for a menu bar, and ours is drawn.
         if (message.message == WM_SYSCHAR && GetAncestor(message.hwnd, GA_ROOT) == window_ && (message.wParam == L' ' || titleBar_.HasMenu(static_cast<wchar_t>(message.wParam)))) {
@@ -797,7 +810,7 @@ int MainWindow::Run() {
         if (down && message.wParam != VK_MENU && message.wParam != VK_SHIFT) bubble_.Dismiss();
         if (message.hwnd == editor_.Window() && !tabs_.empty() && StartsChange(message) && !MayEdit()) continue;
         if (message.hwnd == editor_.Window() && message.message == WM_KEYDOWN && message.wParam == VK_BACK && GetKeyState(VK_CONTROL) >= 0 && editor_.DeletePair()) continue;
-        if (inFindBar && IsDialogMessageW(window_, &message)) continue;
+        if ((inFindBar && IsDialogMessageW(window_, &message)) || (inSide && IsDialogMessageW(side_.Window(), &message))) continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
@@ -936,6 +949,7 @@ void MainWindow::UpdateTabLabel(std::size_t index) {
 void MainWindow::UpdateTitle() {
     const Tab& tab = Current();
     SetWindowTextW(window_, ((tab.Dirty() ? L"* " : L"") + (tab.path.empty() ? tab.name : tab.path) + L" - MD++").c_str());
+    side_.Mark(tab.path);
     titleBar_.SetDocument((tab.Dirty() ? L"\x25CF  " : L"") + tab.name, tab.path.empty() ? L"" : std::filesystem::path(tab.path).parent_path().wstring());
 }
 
@@ -943,7 +957,7 @@ void MainWindow::UpdateStatus() {
     const Tab& tab = Current();
     const editor::CaretInfo caret = editor_.Caret();
     std::wstring position = L"Line " + std::to_wstring(caret.line) + L", column " + std::to_wstring(caret.column);
-    if (caret.selected) position += L" (" + std::to_wstring(caret.selected) + (caret.inBytes ? L" bytes selected)" : caret.selected == 1 ? L" character selected)" : L" characters selected)");
+    if (caret.selected) position += L" (" + std::to_wstring(caret.selected) + (caret.inBytes ? L" bytes)" : L" selected)");
     const std::wstring texts[kStatusParts] = {
         !updateText_.empty() ? updateText_ : tab.loading ? L"Loading..." : viewPending_ ? L"Making the page..." : tab.viewing ? L"Viewing. Press Ctrl+E to edit." : tab.inexact ? L"Read-only: some bytes are not valid in this encoding" : editor_.ReadOnly() ? L"Read-only"
             : PackedIn(tab) && !tab.unseen.empty() ? L"Not shown, but kept when you save: " + platform::ToWide(tab.unseen[0]) + (tab.unseen.size() > 1 ? L" and more" : L"")
@@ -994,7 +1008,7 @@ void MainWindow::OpenFiles(const std::vector<std::wstring>& paths, bool edit) {
         std::error_code error;
         const std::wstring path = std::filesystem::absolute(given, error).wstring();
         if (std::filesystem::is_directory(path, error)) {
-            Ask(path + L" is a folder.", MB_OK | MB_ICONINFORMATION);
+            OpenFolder(path);
             continue;
         }
         const auto open = std::ranges::find_if(tabs_, [&](const auto& tab) { return SamePath(tab->path, path); });
@@ -1172,6 +1186,7 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
     ShowActiveView();
     StartHistory(tab, restore ? &*restore : nullptr);
     if (restore) editor_.SetBookmarks(restore->bookmarks), editor_.MoveCaret(std::min(restore->caret, editor_.Text().size()));
+    if (const auto place = std::exchange(tab.goTo, std::nullopt); place && !tab.viewing) editor_.SelectPlace(place->line, place->column, place->size);
     if (index != before) ShowTab(before);
     UpdateTabLabel(index);
     UpdateStatus();
@@ -1578,6 +1593,11 @@ std::vector<Findable> MainWindow::Findables() {
         {kPreviousTab, L"Previous tab", L"switch document back", L"Ctrl+Shift+Tab", Icon::Document, false},
         {kExit, L"Exit MD++", L"quit close window leave", L"Alt+F4", Icon::Close, false},
         {kReplace, L"Find and replace", L"search change text", L"Ctrl+H", Icon::Find, true},
+        {kOpenFolder, L"Open a folder", L"directory project files tree workspace explorer side bar", L"", Icon::File, false},
+        {kSideBar, L"Side bar", L"folder files tree panel show hide on off", L"Ctrl+Shift+E", Icon::File, false},
+        {kFindInFiles, L"Find in files", L"search folder all everywhere project grep", L"Ctrl+Shift+F", Icon::Find, false},
+        {kNextPlace, L"Next place found", L"search result files forward", L"F4", Icon::Find, false},
+        {kPreviousPlace, L"Previous place found", L"search result files back", L"Shift+F4", Icon::Find, false},
         {kGoToLine, L"Go to line", L"jump number", L"Ctrl+G", Icon::Lines, true},
         {kComment, L"Comment out or back", L"toggle comment uncomment code disable line", L"Ctrl+/", Icon::Code, true},
         {kBookmark, L"Set or remove a bookmark", L"mark line remember place pin flag", L"Ctrl+F2", Icon::Bookmark, true},
@@ -2061,6 +2081,7 @@ void MainWindow::Reload(Tab& tab) {
     now.caret = size > 0 && caret == size ? static_cast<std::size_t>(-1) : caret; // At the end of a growing log: stay there.
     now.viewing = tab.viewing;
     now.viewPosition = tab.viewPosition;
+    now.bookmarks = editor_.Bookmarks();
     tab.restore = now;
     StartLoading(tab, std::nullopt);
 }
@@ -2630,6 +2651,7 @@ void MainWindow::UpdateMenu(HMENU menu) {
     enable(kVariant, !tab.loading && HasVariant(tab));
     enable(kExport, !tab.loading && !tab.large);
     check(kGuide, settings_.guide);
+    check(kSideBar, settings_.side);
     check(kSession, settings_.session);
     check(kQuickSlash, settings_.slash);
     enable(kQuick, writable && !PlaceForQuick().plain);
@@ -2677,7 +2699,9 @@ void MainWindow::UpdateMenu(HMENU menu) {
 void MainWindow::OnCommand(int id, int code) {
     // Cut, copy, paste and undo belong to whichever text box has the focus.
     const HWND focus = GetFocus();
-    const bool inEdit = focus == GetDlgItem(window_, kFindText) || focus == GetDlgItem(window_, kReplaceText);
+    wchar_t type[8] = {};
+    GetClassNameW(focus, type, ARRAYSIZE(type));
+    const bool inEdit = _wcsicmp(type, WC_EDITW) == 0;
     if (id >= kRecentFirst && id <= kRecentLast) {
         const std::size_t index = static_cast<std::size_t>(id - kRecentFirst);
         if (index < settings_.RecentFiles().size()) OpenFiles({std::wstring(settings_.RecentFiles()[index])});
@@ -2724,6 +2748,10 @@ void MainWindow::OnCommand(int id, int code) {
     }
     if (id >= kAiConnect && id <= kAiUndoOne) {
         AiCommand(id);
+        return;
+    }
+    if (id >= kOpenFolder && id <= kPreviousPlace) {
+        SideCommand(id);
         return;
     }
     if (Current().viewing) {

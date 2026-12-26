@@ -27,9 +27,10 @@ main one if there is one.
 | `mdp_to_markdown`, `mdp2md_cli` | MDP to Markdown: the whole GitHub spec, mangled files, unsafe paths |
 | `document_type` | Type lines, and files in other languages |
 | `text_file` | Encodings, and saving without losing anything |
+| `file_search` | Finding in files: encodings, regex, what is left out, damaged letters |
 | `history` | The log, with one bad bit in 400 places, newer logs, renamed documents, and comparing versions |
 | `markdown_edits`, `markup_colors` | Formatting commands, and colours while editing |
-| `typing` | What `Enter` adds, indentation, comments, and that every programming language gets its colours |
+| `typing` | What `Enter` adds, indentation, comments, folding, and that every programming language gets its colours |
 | `change_set`, `mcp` | An AI and a user editing together, and how much an AI has to read |
 | `command_search`, `glass`, `editor_component` | Do Anything, drawing on glass, Scintilla with every bundled language |
 | `guide` | The guide and README against the app's menus, keys and command deck |

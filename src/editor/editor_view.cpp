@@ -748,6 +748,13 @@ void EditorView::GoToLine(long long line) {
     Send(SCI_VERTICALCENTRECARET);
 }
 
+void EditorView::SelectPlace(std::size_t line, std::size_t column, std::size_t size) {
+    GoToLine(static_cast<long long>(line) + 1);
+    const LRESULT at = Send(SCI_LINEFROMPOSITION, Send(SCI_GETCURRENTPOS)), end = Send(SCI_GETLINEENDPOSITION, at);
+    const LRESULT begin = std::min(Send(SCI_POSITIONFROMLINE, at) + static_cast<LRESULT>(column), end);
+    Send(SCI_SETSEL, begin, std::min(begin + static_cast<LRESULT>(size), end));
+}
+
 double EditorView::ScrollPosition() const {
     const LRESULT last = Send(SCI_VISIBLEFROMDOCLINE, LineCount()) - Send(SCI_LINESONSCREEN);
     return last <= 0 ? 0 : std::min(1.0, static_cast<double>(Send(SCI_GETFIRSTVISIBLELINE)) / static_cast<double>(last));
@@ -955,7 +962,7 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
     element(SC_ELEMENT_CARET, palette.caret);
     element(SC_ELEMENT_CARET_ADDITIONAL, palette.caret);
     element(SC_ELEMENT_CARET_LINE_BACK, palette.currentLine);
-    Send(SCI_SETCARETLINELAYER, SC_LAYER_UNDER_TEXT);
+    Send(SCI_SETCARETLINELAYER, SC_LAYER_BASE); // Any higher, it would cover what is selected in it.
     for (const int id : {SC_ELEMENT_SELECTION_BACK, SC_ELEMENT_SELECTION_ADDITIONAL_BACK, SC_ELEMENT_SELECTION_INACTIVE_BACK}) element(id, palette.selection);
     element(SC_ELEMENT_WHITE_SPACE, palette.guide);
     Send(SCI_SETCARETWIDTH, 2);
