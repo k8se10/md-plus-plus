@@ -1,5 +1,12 @@
 # PATCHNOTES
 
+## Version 2 — in progress
+
+The complete editor: what people expect of a top editor and Version 1 still lacked. The ports to Linux, Android and
+macOS move to Version 3.
+
+**Added**
+
 ## Version 1 — 2026-12-24
 
 The first release of MD++ and of its format, **Markdown Plus v1**, which is now final.

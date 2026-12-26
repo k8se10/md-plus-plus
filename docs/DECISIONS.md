@@ -227,7 +227,13 @@ and a copy kept. A log from a newer MD++ is never written to. A small file named
 Windows' own number for the document finds its log after a rename or move on the same
 drive; after another program has both replaced and renamed it, a new history starts.
 
-**Version 2 is porting (user, 2026-12-23):** practically nothing else. Nothing of it is built yet.
+**Version 2 is the complete editor (user, 2026-12-26):** what people expect of a top editor and MD++ still
+lacked, before any port: colours for programming languages, indenting, brackets and comments, settings for
+the font and tabs, a better find, find in files and folders, spell check, folding, bookmarks, two files side by side,
+comparing files, drawn maths and Mermaid, pasted pictures, an outline, a word count and tables. No plugins or macros.
+MD++ gets no paid Windows certificate; signing it ourselves would warn just the same, so we don't.
+
+**Version 3 is porting (user, 2026-12-23, moved from Version 2 on 2026-12-26):** practically nothing else. Nothing of it is built yet.
 
 - **Linux, Android and macOS.** They share the format, converters and history with the Windows
   app, which stays native Win32. Version 1 is Windows only.
