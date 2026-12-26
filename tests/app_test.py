@@ -58,7 +58,7 @@ def check(name, value):
         print("FAIL", name)
 
 
-def wait(condition, seconds=10):
+def wait(condition, seconds=25):  # Long, as this gives way to whatever else the PC is doing.
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         try:
@@ -114,7 +114,7 @@ class App:
         atexit.register(self.process.kill)  # Harmless once it has exited.
         self.window = wait(lambda: self.find("MDPlusPlusMainWindow"))
         if not self.window:
-            raise SystemExit("FAIL no main window")
+            raise SystemExit(f"FAIL no main window for {[pathlib.Path(each).name for each in files]}, " + ("still running" if self.process.poll() is None else f"ended with {self.process.returncode & 0xffffffff:#x}"))
         self.editor = wait(lambda: user32.FindWindowExW(self.window, None, "Scintilla", None))
 
     def find(self, class_name):
@@ -1204,7 +1204,7 @@ def session(exe, data, root, shots):
     check("always loading", app.loaded("live.ini", 7))
     app.sci(SCI_GOTOPOS, 7)
     live.write_bytes(b"a=4444\nb=5\n")
-    check("the next one loads by itself", wait(lambda: app.sci(SCI_GETLENGTH) == 11, 6) and not app.find("MDPlusPlusPicker"))
+    check("the next one loads by itself", wait(lambda: app.sci(SCI_GETLENGTH) == 11) and not app.find("MDPlusPlusPicker"))
     check("staying at the end", wait(lambda: app.sci(SCI_GETCURRENTPOS) == 11))
     app.command(238)  # Do not reopen.
     app.ask(106, IDNO)
