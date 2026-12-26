@@ -63,7 +63,7 @@ footer { max-width: 980px; margin: 0 auto; padding: 16px 32px 40px; color: var(-
 /* Formulas and diagrams. */
 .document [data-math=display] { display: block; margin: 0 0 16px; overflow-x: auto; overflow-y: hidden; text-align: center; }
 .document p > [data-math=display] { margin: 8px 0; }
-.document [data-math] svg { overflow: visible; }
+.document [data-math] > svg { overflow: visible; } /* Not those inside it, which cut long arrows to length. */
 .document .mdp-diagram { display: block; margin: 0 0 16px; text-align: center; }
 .document .mdp-diagram img { height: auto; }
 .document .mdp-mistake { color: light-dark(#d1242f, #f85149); font-size: 13px; }

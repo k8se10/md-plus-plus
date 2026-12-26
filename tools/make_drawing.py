@@ -1,24 +1,31 @@
-"""Makes docs/mathjax.js and docs/mermaid.js from the two npm packages, unpacked.
+"""Makes docs/mathjax.js and docs/mermaid.js from the npm packages, unpacked.
 
-Usage: make_drawing.py folder/of/mathjax folder/of/mermaid
+Usage: make_drawing.py folder/of/mathjax folder/of/mathjax-newcm-font folder/of/mermaid
 
 The versions and checksums are in vendor/README.md. MathJax's own bundle asks its website for
-rarer commands when they are used. Ours has them inside, as nothing here may load anything.
+rarer commands and alphabets when they are used. Ours has them inside, as nothing here may load anything.
 """
 import json
 import pathlib
 import sys
 
-EXTENSIONS = ("amscd bbox boldsymbol braket cancel cases centernot color enclose extpfeil gensymb mathtools mhchem textcomp unicode units upgreek verb").split()
+# One that needs another comes after it: a mistake here loses every one behind it.
+EXTENSIONS = ("amscd bbox boldsymbol braket enclose cancel empheq cases centernot color extpfeil gensymb mathtools mhchem textcomp unicode units upgreek verb").split()
+# The parts of the font that formulas use. The rest, such as Cyrillic and Greek with accents, is
+# five times as large; letters from it are written with the PC's own fonts.
+FONT = "arrows calligraphic double-struck fraktur latin math monospace sans-serif script shapes".split()
 root = pathlib.Path(__file__).resolve().parent.parent
-mathjax, mermaid = (pathlib.Path(each) for each in sys.argv[1:3])
+mathjax, font, mermaid = (pathlib.Path(each) for each in sys.argv[1:4])
 
 
 def version(package):
     return json.loads((package / "package.json").read_text(encoding="utf-8"))["version"]
 
 
-parts = [mathjax / "tex-svg.js", *(mathjax / "input" / "tex" / "extensions" / f"{name}.js" for name in EXTENSIONS)]
+parts = [mathjax / "tex-svg.js", *(mathjax / "input" / "tex" / "extensions" / f"{name}.js" for name in EXTENSIONS),
+         *(font / "svg" / "dynamic" / f"{name}.js" for name in FONT)]
+if version(font) != version(mathjax):
+    sys.exit("The font must have the same version as MathJax")
 made = {
     "mathjax.js": (f"/*! MathJax {version(mathjax)}, https://www.mathjax.org, Apache License 2.0, see LICENSES.txt. Made by tools/make_drawing.py. */\n", parts),
     "mermaid.js": (f"/*! Mermaid {version(mermaid)}, https://mermaid.js.org, MIT License, see LICENSES.txt. Made by tools/make_drawing.py. */\n", [mermaid / "dist" / "mermaid.min.js"]),

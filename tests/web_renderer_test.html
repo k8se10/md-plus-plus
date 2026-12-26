@@ -49,10 +49,25 @@ try {
   // Formulas and diagrams are drawn, and nothing in them gets out of the frame that draws them.
   const fence = "```";
   const art = await render("a $x_1^2$ b\n\n$$\\frac{a}{b}$$\n\n" + fence + "math\n\\mathbb{R}\n" + fence + "\n\n" + fence + "mermaid\nflowchart LR\na[One] --> b[Two]\n" + fence + "\n\n$\\frac{$ and $5");
-  await new Promise((done) => setTimeout(done, 4000)); // The first ones wait for their library.
+  // The first ones wait for their library, which takes longer on a busy PC.
+  for (let i = 0; i < 90 && !(art.host.querySelector("picture.mdp-diagram") && art.host.querySelector(".mdp-mistake")); i++) await new Promise((done) => setTimeout(done, 100));
   const formula = art.host.querySelector("p > [data-math=inline] > svg");
   check("a formula is drawn", formula && formula.getAttribute("aria-label") === "x_1^2" && formula.querySelector("path") && formula.getBoundingClientRect().height > 8 && formula.getBoundingClientRect().height < 40, art.host.innerHTML.slice(0, 600));
-  check("and one on its own", art.host.querySelectorAll("[data-math=display] > svg").length === 2 && art.host.querySelector("text")?.textContent === String.fromCodePoint(0x211D), art.host.textContent);
+  check("and one on its own", art.host.querySelectorAll("[data-math=display] > svg").length === 2 && !art.host.querySelector("text"), art.host.innerHTML.slice(0, 600));
+  const letters = await render("$\\mathbb{R}\\mathcal{L}\\mathscr{L}\\mathfrak{g}\\mathsf{A}\\mathtt{x}\\ell\\Re\\leadsto\\perp\\checkmark\\text{" + String.fromCodePoint(0xE9) + "}$ $" + String.fromCodePoint(0x416) + "$");
+  await new Promise((done) => setTimeout(done, 1500));
+  // One of each package: a library that stops halfway leaves out those behind it, and an unknown command is only written in red.
+  const commands = ["\\ce{H2O <=> H+ + OH-}", "\\pu{5 m//s}", "\\cancel{x}", "\\enclose{circle}{x}", "\\bbox[5px]{x}", "\\boldsymbol{x}", "\\braket{a|b}", "a \\centernot= b", "\\color{blue}{x}", "\\xtofrom{a}",
+    "5\\degree", "\\coloneqq", "\\text{\\texteuro}", "\\unicode{120}", "\\unitfrac{a}{b}", "\\upalpha", "\\verb|x|", "\\begin{CD} A @>>> B \\end{CD}", "\\begin{numcases}{x} 1 & 2 \\end{numcases}", "\\begin{empheq}[left=x]{align} 1 \\end{empheq}", "\\Bigg\\lgroup x \\Bigg\\rmoustache"];
+  const every = await render([...commands, "\\nosuch"].map((each) => "$$" + each + "$$").join("\n\n"));
+  await new Promise((done) => setTimeout(done, 2500));
+  const missing = [...every.host.querySelectorAll("[data-math]")].map((each) => !each.querySelector("svg") || /"red"/.test(each.innerHTML));
+  check("commands of every package are known", missing.length === commands.length + 1 && missing.pop() && !missing.includes(true), commands.filter((_, i) => missing[i]).join(" ") + every.host.querySelector(".mdp-mistake")?.textContent + every.host.lastElementChild.innerHTML.slice(0, 500));
+  const chemistry = await render("$\\ce{A -> B <- C <-> D <--> E <=> F ->[x][y] G <=>[long words] H}$ $\\ce{A <=>> B}$");
+  await new Promise((done) => setTimeout(done, 1000));
+  check("arrows of chemistry are drawn, or said not to be", chemistry.host.querySelectorAll("[data-math] > svg").length === 1 && !chemistry.host.querySelector("svg text") && chemistry.host.querySelector(".mdp-mistake")?.textContent.includes("not known"), chemistry.host.innerHTML.slice(0, 800));
+  const [alphabets, other] = letters.host.querySelectorAll("svg");
+  check("letters of every alphabet are drawn", alphabets?.querySelectorAll("path").length >= 12 && !alphabets.querySelector("text") && other?.querySelector("text")?.textContent === String.fromCodePoint(0x416), letters.host.innerHTML.slice(0, 800));
   const diagram = art.host.querySelector("picture.mdp-diagram > img");
   check("a diagram is a picture", diagram?.src.startsWith("data:image/svg+xml") && diagram.naturalWidth > 50 && diagram.alt.includes("a[One]") && art.host.querySelector("picture > source").srcset !== diagram.src, diagram?.outerHTML.slice(0, 200));
   check("a mistake is said, and money left alone", art.host.querySelector(".mdp-mistake")?.textContent.startsWith("Not drawn:") && art.host.textContent.includes("$\\frac{$") && art.host.textContent.includes("$5"));

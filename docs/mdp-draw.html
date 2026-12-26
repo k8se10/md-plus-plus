@@ -5,28 +5,40 @@ sight. The two libraries that do it, and the documents they read, are kept away 
 this frame has an origin of its own, may load nothing, and only gives back pictures as text,
 which the renderer does not trust either. -->
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wKoqDyfs4HPF+NlUW/9c8VE54M49dDXKAOfDBSpSMNA=' blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wpdmXGgINNGuGMH8N/LeP5s03H/wBy2YR/BJmsfSw0Y=' blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <body>
 <script>
 const libraries = new Map(); // By kind, once there: a promise.
 const load = (code) => new Promise((done, fail) => {
   const script = document.createElement("script");
   script.src = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  // A library that stops halfway still counts as loaded, so its mistakes are listened for too.
   script.onload = done;
-  script.onerror = () => fail(new Error("The library did not load"));
+  script.onerror = onerror = () => fail(new Error("The library did not load"));
   document.head.append(script);
 });
 
-const PACKAGES = ["base", "ams", "amscd", "bbox", "boldsymbol", "braket", "cancel", "cases", "centernot", "color", "configmacros", "enclose", "extpfeil",
+const PACKAGES = ["base", "ams", "amscd", "bbox", "boldsymbol", "braket", "cancel", "cases", "centernot", "color", "configmacros", "empheq", "enclose", "extpfeil",
   "gensymb", "mathtools", "mhchem", "newcommand", "noundefined", "textcomp", "textmacros", "unicode", "units", "upgreek", "verb"];
+// Chemistry has arrows of its own in a font that is not here. These are the same ones in ours.
+const ARROWS = { 0xE428: 0x2190, 0xE42C: 0x2190, 0xE429: 0x2192, 0xE42D: 0x2192, 0xE42A: 0x2194, 0xE42E: 0x2194, 0xE42B: 0x21C4, 0xE408: 0x21CC };
 let formulas, book; // MathJax's document, and the one of ours it is for. Commands defined in one do not reach another.
 
 function newBook() {
   const parts = MathJax._;
   const output = new parts.output.svg_ts.SVG({ fontCache: "none", linebreaks: { inline: false } });
-  // Rarer alphabets would come from the network. Without them, their letters are written with the PC's own fonts.
-  for (const variant of Object.values(output.font.variant)) {
-    for (const code in variant.chars) if (!Array.isArray(variant.chars[code])) delete variant.chars[code];
+  // Rarer alphabets would come from the network when a letter needs them. So forget where they are, then add those that
+  // mathjax.js has inside. Letters of the others are written with the PC's own fonts.
+  const { font } = output;
+  for (const { chars } of Object.values(font.variant)) {
+    for (const code in chars) if (!Array.isArray(chars[code])) delete chars[code];
+  }
+  for (const code in font.delimiters) if (!("dir" in font.delimiters[code])) delete font.delimiters[code];
+  for (const part of Object.values(font.CLASS.dynamicFiles)) part.setup(font);
+  font.createVariant("-mhchem", "normal");
+  for (const [theirs, ours] of Object.entries(ARROWS)) {
+    font.defineDelimiters({ [theirs]: font.delimiters[ours] });
+    font.defineChars("normal", { [theirs]: font.variant.normal.chars[ours] });
   }
   const input = new parts.input.tex_ts.TeX({ packages: PACKAGES });
   formulas = new parts.handlers.html.HTMLHandler.HTMLHandler(parts.adaptors.browserAdaptor.browserAdaptor()).create(document, { InputJax: input, OutputJax: output });
@@ -50,6 +62,8 @@ const DRAW = {
     const made = formulas.convert(text, { display, em: 16, ex: 8, containerWidth: 1280 }).querySelector("svg");
     const mistake = made.querySelector("[data-mjx-error]");
     if (mistake) throw new Error(mistake.getAttribute("data-mjx-error"));
+    // Private characters have no meaning in the PC's fonts: they would be empty boxes.
+    if (/[\u{E400}-\u{E4FF}]/u.test(made.textContent)) throw new Error("This arrow or bond is not known yet");
     return made.outerHTML;
   },
   diagram: async (text, { dark, id }) => {

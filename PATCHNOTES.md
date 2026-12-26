@@ -6,7 +6,7 @@ The complete editor: what people expect of a top editor and Version 1 still lack
 macOS move to Version 3.
 
 **Added**
-- **Formulas and diagrams are drawn**, in View and on paper: `$x^2$`, `$$x^2$$` and `mermaid` blocks, as on GitHub. MathJax and Mermaid run without a network, in a sealed frame of their own. Letters such as ℝ come from the PC's fonts for now. The web renderer has them too.
+- **Formulas and diagrams are drawn**, in View and on paper: `$x^2$`, `$$x^2$$` and `mermaid` blocks, as on GitHub. MathJax and Mermaid run without a network, in a sealed frame of their own. Chemistry (`\ce{H2O}`), units and the alphabets of ℝ and 𝓛 are included. A few rare chemical arrows and bonds (`<=>>`, dashed bonds) are not drawn yet and say so. The web renderer has them too.
 - **Tables without lining up a single `|`.** `Tab` goes from cell to cell and `Enter` from row to row, adding rows as needed. Format > Table does the rest.
 - **Paste a screenshot** with `Ctrl+V`, or drop pictures on the text. An `.mdp` keeps them inside; beside a `.md` they become files.
 - **A walkthrough of what is new**, once after the update, and in Help > Learn whenever you like.

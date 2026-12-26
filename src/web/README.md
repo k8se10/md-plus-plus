@@ -67,4 +67,5 @@ a formula is built anew from a list of shapes, and a diagram becomes a picture a
 ends the frame. The script's hash in `mdp-draw.html` must match, and `tests/web_renderer_test.html` must keep attacking it.
 
 `mathjax.js` and `mermaid.js` are made from the npm packages by `tools/make_drawing.py` (`vendor/README.md`). MathJax would load rarer
-alphabets, such as that of `\mathbb{R}`, from its website; those letters are written with the PC's own fonts instead.
+commands and alphabets from its website. Ours has the common ones inside, those of `\mathbb{R}` and `\mathcal{L}` and accented Latin included;
+letters of the others, such as Cyrillic, are written with the PC's own fonts. An extension that needs another must come after it in the script's list.
