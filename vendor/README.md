@@ -58,9 +58,10 @@ is first used, and edits without it if it is missing.
 
 - mathjax 4.1.3: <https://registry.npmjs.org/mathjax/-/mathjax-4.1.3.tgz>
 - @mathjax/mathjax-newcm-font 4.1.3: <https://registry.npmjs.org/@mathjax/mathjax-newcm-font/-/mathjax-newcm-font-4.1.3.tgz>
+- @mathjax/mathjax-mhchem-font-extension 4.1.3: <https://registry.npmjs.org/@mathjax/mathjax-mhchem-font-extension/-/mathjax-mhchem-font-extension-4.1.3.tgz>
 - mermaid 13.0.0: <https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz>
 
-The first is `tex-svg.js` with the extensions and the parts of its font that the script names, so that nothing has to load later. To update, unpack new
+The first is `tex-svg.js` with the extensions and the parts of its font that the script names, and the arrows of chemistry, so that nothing has to load later. To update, unpack new
 packages, run the script on them, and change this section, `LICENSE` and `docs/LICENSES.txt`.
 
 ## isotherm-sans/

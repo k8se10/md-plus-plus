@@ -1,6 +1,6 @@
 """Makes docs/mathjax.js and docs/mermaid.js from the npm packages, unpacked.
 
-Usage: make_drawing.py folder/of/mathjax folder/of/mathjax-newcm-font folder/of/mermaid
+Usage: make_drawing.py folder/of/mathjax folder/of/mathjax-newcm-font folder/of/mathjax-mhchem-font-extension folder/of/mermaid
 
 The versions and checksums are in vendor/README.md. MathJax's own bundle asks its website for
 rarer commands and alphabets when they are used. Ours has them inside, as nothing here may load anything.
@@ -15,7 +15,7 @@ EXTENSIONS = ("amscd bbox boldsymbol braket enclose cancel empheq cases centerno
 # five times as large; letters from it are written with the PC's own fonts.
 FONT = "arrows calligraphic double-struck fraktur latin math monospace sans-serif script shapes".split()
 root = pathlib.Path(__file__).resolve().parent.parent
-mathjax, font, mermaid = (pathlib.Path(each) for each in sys.argv[1:4])
+mathjax, font, arrows, mermaid = (pathlib.Path(each) for each in sys.argv[1:5])
 
 
 def version(package):
@@ -23,9 +23,9 @@ def version(package):
 
 
 parts = [mathjax / "tex-svg.js", *(mathjax / "input" / "tex" / "extensions" / f"{name}.js" for name in EXTENSIONS),
-         *(font / "svg" / "dynamic" / f"{name}.js" for name in FONT)]
-if version(font) != version(mathjax):
-    sys.exit("The font must have the same version as MathJax")
+         *(font / "svg" / "dynamic" / f"{name}.js" for name in FONT), arrows / "svg.js"]
+if {version(font), version(arrows)} != {version(mathjax)}:
+    sys.exit("The fonts must have the same version as MathJax")
 made = {
     "mathjax.js": (f"/*! MathJax {version(mathjax)}, https://www.mathjax.org, Apache License 2.0, see LICENSES.txt. Made by tools/make_drawing.py. */\n", parts),
     "mermaid.js": (f"/*! Mermaid {version(mermaid)}, https://mermaid.js.org, MIT License, see LICENSES.txt. Made by tools/make_drawing.py. */\n", [mermaid / "dist" / "mermaid.min.js"]),

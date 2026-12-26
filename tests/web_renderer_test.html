@@ -63,9 +63,10 @@ try {
   await new Promise((done) => setTimeout(done, 2500));
   const missing = [...every.host.querySelectorAll("[data-math]")].map((each) => !each.querySelector("svg") || /"red"/.test(each.innerHTML));
   check("commands of every package are known", missing.length === commands.length + 1 && missing.pop() && !missing.includes(true), commands.filter((_, i) => missing[i]).join(" ") + every.host.querySelector(".mdp-mistake")?.textContent + every.host.lastElementChild.innerHTML.slice(0, 500));
-  const chemistry = await render("$\\ce{A -> B <- C <-> D <--> E <=> F ->[x][y] G <=>[long words] H}$ $\\ce{A <=>> B}$");
+  const chemistry = await render("$\\ce{A -> B <- C <-> D <--> E <=> F <=>> G <<=> H ->[x][y] I <=>[long words] J}$ $\\ce{A\\bond{~}B\\bond{~-}C\\bond{~=}D\\bond{-~-}E}$ $\\ce{A <=> B}$ $\\ce{A <=>> B}$");
   await new Promise((done) => setTimeout(done, 1000));
-  check("arrows of chemistry are drawn, or said not to be", chemistry.host.querySelectorAll("[data-math] > svg").length === 1 && !chemistry.host.querySelector("svg text") && chemistry.host.querySelector(".mdp-mistake")?.textContent.includes("not known"), chemistry.host.innerHTML.slice(0, 800));
+  const reactions = [...chemistry.host.querySelectorAll("[data-math] > svg")];
+  check("arrows and bonds of chemistry are drawn", reactions.length === 4 && !chemistry.host.querySelector("svg text") && reactions[2].innerHTML !== reactions[3].innerHTML, chemistry.host.innerHTML.slice(0, 800));
   const [alphabets, other] = letters.host.querySelectorAll("svg");
   check("letters of every alphabet are drawn", alphabets?.querySelectorAll("path").length >= 12 && !alphabets.querySelector("text") && other?.querySelector("text")?.textContent === String.fromCodePoint(0x416), letters.host.innerHTML.slice(0, 800));
   const diagram = art.host.querySelector("picture.mdp-diagram > img");
