@@ -17,6 +17,9 @@
 - `markdown_edits`: what the formatting commands do to text. Needs no window.
 - `languages`: programming languages: their files, words and comment marks, which Lexilla lexer colours them, and
   what each of its styles looks like. A new one belongs in its table. `AddLanguage` reads the user's own.
+- `folding`: where Markdown, MediaWiki and Textile fold; Lexilla does the programs. What is folded is kept with
+  the tab, since Scintilla forgets it whenever a document is shown or even made. Packed files are hidden lines
+  outside every fold, and `HideMarked` hides them again after anything that shows lines.
 - `typing`: what `Enter` adds, how a text is indented, and comments. Needs no window.
 - `markup_colors`: colours for the markup formats, and the colours people give
   their words. Needs no window. Only text near the screen is coloured.

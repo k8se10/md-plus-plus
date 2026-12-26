@@ -101,8 +101,9 @@ if(MSVC)
 endif()
 
 # Programming languages and what the editor adds while someone types. No window, app licence.
-add_library(mdpp_code STATIC src/editor/languages.cpp src/editor/typing.cpp)
+add_library(mdpp_code STATIC src/editor/folding.cpp src/editor/languages.cpp src/editor/typing.cpp)
 target_link_libraries(mdpp_code PUBLIC lexilla)
+target_compile_definitions(mdpp_code PRIVATE NOMINMAX)
 if(MSVC)
     target_compile_options(mdpp_code PRIVATE /W4 /utf-8 /permissive-)
 endif()

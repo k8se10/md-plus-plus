@@ -32,7 +32,7 @@ for part in popups:
         items[command] = (name(text), text.split("\\t")[1] if "\\t" in text else "")
         names.append(name(text))
 for parent, text in re.findall(r'InsertMenuW\((\w+|GetSubMenu\([^)]*\)), \d+, MF_BYPOSITION \| MF_POPUP, [^"]*L"([^"]*)"\)', window):
-    menus["File" if "file" in parent else "View" if "Sub" in parent else "Format"].append(name(text))
+    menus["File" if "file" in parent else "Edit" if "edit" in parent else "View" if "Sub" in parent else "Format"].append(name(text))
 check(len(items) > 60 and {"File", "Edit", "View", "AI", "Format", "Help"} <= menus.keys(), "the menus were not found in the code; this test needs an update")
 
 # Do Anything has everything that the menus have, and an AI is told of the commands it can run.
@@ -47,7 +47,7 @@ told_ai = re.search(r'"command":\{"type":"string","enum":\[([^\]]+)\]', read("sr
 check(runs == set(re.findall(r'"(\w+)"', told_ai)), "the AI is told of other commands than it can run")
 
 # The keys that work.
-KEYS = {"VK_TAB": "Tab", "VK_OEM_PLUS": "+", "VK_OEM_MINUS": "-", "VK_OEM_2": "/", "VK_OEM_COMMA": ",", "VK_F3": "F3", "VK_F5": "F5"}
+KEYS = {"VK_TAB": "Tab", "VK_OEM_PLUS": "+", "VK_OEM_MINUS": "-", "VK_OEM_2": "/", "VK_OEM_COMMA": ",", "VK_OEM_4": "[", "VK_OEM_6": "]", "VK_F2": "F2", "VK_F4": "F4", "VK_F7": "F7", "VK_F8": "F8", "VK_OEM_5": "\\", "VK_F3": "F3", "VK_F5": "F5"}
 works = {}
 for table in ("kKeys", "kEditKeys"):
     body = window.split(f"ACCEL {table}[]")[1].split("};")[0]

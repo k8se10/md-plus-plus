@@ -2848,6 +2848,94 @@ def code(exe, data, root, shots):
     check("closes after JSON", app.close() == 0)
 
 
+def folding(exe, data, root, shots):
+    """Folding headings and code, and bookmarks, which come back with the session. Packed files stay hidden."""
+    BOOKMARK, FOLD, UNFOLD, FOLD_ALL, UNFOLD_ALL, NEXT_MARK, PREVIOUS_MARK, CLEAR_MARKS = 138, 134, 135, 136, 137, 139, 140, 141
+    data = root / "folding data"
+    data.mkdir()
+    (data / "settings.ini").write_text("session=1\nupdates=0\ntour=99\nedit.Markdown=keep\n")
+    visible = lambda: "".join(str(app.sci(2228, line)) for line in range(app.sci(2154)))
+    line = lambda: app.sci(SCI_LINEFROMPOSITION, app.sci(SCI_GETCURRENTPOS))
+    go = lambda to: app.sci(2024, to)
+    marks = lambda: [each for each in range(app.sci(2154)) if app.sci(2046, each) & 4]
+
+    def in_text(name):
+        check(f"{name} opens", wait(lambda: name in app.title() and app.sci(SCI_GETLENGTH) > 0))
+        if app.send(app.window, VIEW_STATE) or not user32.IsWindowVisible(wintypes.HWND(app.editor)):
+            app.command(TOGGLE_VIEW)
+
+    path = root / "fold.mdp"
+    path.write_bytes("<!--mdp-type mdp=1-->\n# One\na\n## Two\nb\n```py\n# c\n```\n# Three\nd\n".encode())
+    app = App(exe, data, [path])
+    in_text("fold.mdp")
+    check("all of it is there", visible() == "1" * 11)
+    go(4)
+    app.command(FOLD)
+    check(f"the section folds {visible()}", visible() == "11110000111" and line() == 3)
+    app.command(UNFOLD)
+    check("and unfolds", visible() == "1" * 11)
+    app.command(FOLD_ALL)
+    check(f"everything folds {visible()}", visible() == "11000000100")
+    if shots:
+        screenshot(app, shots / "folded.png")
+    app.command(FIND)
+    app.set_text(FIND_TEXT, "# c")
+    app.command(126 + 2)
+    check(f"a search opens what it finds {visible()}", line() == 6 and visible()[6] == "1")
+    app.command(CLOSE_FIND)
+    app.command(UNFOLD_ALL)
+    go(4)
+    app.command(BOOKMARK)
+    go(8)
+    app.command(BOOKMARK)
+    check("two bookmarks", marks() == [4, 8])
+    app.command(NEXT_MARK)
+    check("the next one goes round", line() == 4)
+    app.command(PREVIOUS_MARK)
+    check("and back", line() == 8)
+    go(0)
+    app.sci(SCI_DOCUMENTEND)
+    go(2)
+    app.type("x")
+    go(3)
+    app.command(FOLD)
+    check(f"folded before {visible()}", visible() == "11110000111")
+    app.command(NEW)
+    app.command(NEXT_TAB)
+    check(f"another tab changes neither {marks()} {visible()}", marks() == [4, 8] and visible() == "11110000111")
+    app.command(SAVE)
+    check("closes with bookmarks", app.close() == 0)
+    app = App(exe, data, [])
+    in_text("fold.mdp")
+    check(f"they are there next time {marks()}", wait(lambda: marks() == [4, 8], 3))
+    app.command(CLEAR_MARKS)
+    check("and gone when removed", marks() == [])
+    check("closes without them", app.close() == 0)
+
+    (data / "session.ini").unlink(missing_ok=True)
+    packed = root / "packed fold.mdp"
+    packed.write_bytes(b"# A\ntext\n## B\nmore\n<!--mdp-data v1\nfile name=\"n.txt\" type=\"text/plain\" size=2 sha256=\"8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4\"\naGk=\n-->\n")
+    app = App(exe, data, [packed])
+    in_text("packed fold.mdp")
+    hidden = visible()
+    app.command(FOLD_ALL)
+    app.command(UNFOLD_ALL)
+    check(f"packed files stay out of sight {hidden} {visible()}", visible() == hidden and "0" in hidden)
+    check("closes after packed", app.close() == 0)
+
+    (data / "session.ini").unlink(missing_ok=True)
+    source = root / "fold.py"
+    source.write_bytes(b"class A:\n    def b(self):\n        return 1\n\n    def c(self):\n        return 2\nx = 1\n")
+    app = App(exe, data, [source])
+    check("a program opens", app.loaded("fold.py", len(source.read_bytes())))
+    go(2)
+    app.command(FOLD)
+    check(f"a function folds {visible()}", visible()[:3] == "110" and visible()[4:7] == "111")
+    app.command(FOLD_ALL)
+    check(f"and the class {visible()}", visible()[0] == "1" and "1" not in visible()[1:6] and visible()[6] == "1")
+    check("closes after a program", app.close() == 0)
+
+
 def main():
     exe = str(pathlib.Path(sys.argv[1]).resolve())
     shots = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -2868,6 +2956,7 @@ def main():
         command_deck(exe, data, root)
         quick_commands(exe, data, root, shots)
         code(exe, data, root, shots)
+        folding(exe, data, root, shots)
         navigation(exe, data, root)
         printing(exe, data, root, shots)
         everything_into_mdp(exe, data, root, shots)

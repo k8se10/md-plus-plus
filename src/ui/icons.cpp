@@ -78,6 +78,8 @@ constexpr std::string_view kShapes[] = {
     "sM5 12H19", // Minimize
     "sR5.5 5.5 13 13 2.5", // Maximize
     "sR4.5 8.5 11 11 2.5|sM9 5H16.5C18.2 5 19.5 6.3 19.5 8V15.5", // Restore
+    "fM6 3.5H18V20.5L12 15.5L6 20.5Z|sM6 3.5H18V20.5L12 15.5L6 20.5Z", // Bookmark
+    "sM10.5 5H20.5M10.5 19H20.5|wM10.5 12H16|dM2.8 9.5H8.8L5.8 14.5Z", // Fold
 };
 static_assert(sizeof kShapes / sizeof kShapes[0] == static_cast<std::size_t>(Icon::Count));
 

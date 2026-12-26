@@ -6,6 +6,7 @@ namespace mdpp::ui {
 enum Command : int {
     kNew = 100, kOpen, kSave, kSaveAs, kSaveAll, kClose, kExit, kReload, kImport, kExport, kConvert, kAttachments, kFileTypes, kQuick, kQuickSlash, kLearn, kPrint,
     kUndo = 120, kRedo, kCut, kCopy, kPaste, kSelectAll, kFind, kReplace, kFindNext, kFindPrevious, kGoToLine, kComment, kSettings, kLanguage,
+    kFold, kUnfold, kFoldAll, kUnfoldAll, kBookmark, kNextBookmark, kPreviousBookmark, kClearBookmarks,
     kWrap = 150, kWhitespace, kZoomIn, kZoomOut, kZoomReset, kNextTab, kPreviousTab, kToggleView, kGuide,
     kReopenUtf8 = 170, kReopenUtf16Le, kReopenUtf16Be, kReopenAnsi,
     kEncodeUtf8 = 180, kEncodeUtf8Bom, kEncodeUtf16Le, kEncodeUtf16Be, kEncodeAnsi,

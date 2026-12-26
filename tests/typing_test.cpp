@@ -11,6 +11,7 @@
 #include <set>
 #include <string>
 
+#include "../src/editor/folding.h"
 #include "../src/editor/languages.h"
 #include "../src/editor/typing.h"
 
@@ -167,6 +168,26 @@ int main() {
     Equal("comments do not count", Describe(GuessIndent("/*\n * a\n * b\n */\nx {\n    y\n    z\n}\n", {})), "spaces 4");
     Equal("only one depth", Describe(GuessIndent("a:\n  b\nc:\n  d\n", {})), "spaces 2");
 
+    // --- Folding ---
+    const auto folds = [](std::string_view text, Highlight highlight = Highlight::Markdown) {
+        std::string levels;
+        for (const FoldLine& line : FoldLines(text, highlight)) levels += std::to_string(line.level) + (line.folds ? "+" : "");
+        return levels;
+    };
+    Equal("headings", folds("a\n# b\nc\n## d\ne\n# f\ng"), "00+11+20+1");
+    Equal("nothing below", folds("# a\n# b\n"), "00+1");
+    Equal("underlined", folds("a\n===\nb\n\nc\n---\nd"), "0+1111+22");
+    Equal("no heading in code", folds("# a\n```py\n# b\n```\nc"), "0+1+221");
+    Equal("a longer fence", folds("~~~~\n~~~\n~~~~\na"), "0+110");
+    Equal("no fence", folds("```a`b\n# c\nd"), "00+1");
+    Equal("a hashtag", folds("#a\nb"), "00");
+    Equal("a line below a list", folds("- a\n---\nb"), "000");
+    Equal("settings on top", folds("---\na: b\n---\n# c\nd"), "0+110+1");
+    Equal("wiki", folds("== a ==\nb\n=== c ===\nd", Highlight::MediaWiki), "1+22+3");
+    Equal("Textile", folds("h1. a\r\nb\r\nh2(x). c\r\nd", Highlight::Textile), "0+11+2");
+    Equal("no headings", folds("[b]a[/b]", Highlight::BBCode), "");
+    Equal("empty", folds(""), "0");
+
     // --- The user's own languages ---
     Equal("no name", AddLanguage("files=*.q"), "It has no name= line.");
     Equal("no files", AddLanguage("name=Q"), "It has no files= line.");
@@ -182,6 +203,7 @@ int main() {
         text.insert(random() % (text.size() + 1), "|");
         for (const Writing writing : {Writing::Plain, Writing::Markdown, Writing::Repeated, Writing::BBCode, Writing::Code}) Enter(text, writing, true);
         ToggleComment(text, "#", "", ""), ToggleComment(text, "", "/*", "*/"), GuessIndent(text, {});
+        for (const Highlight highlight : {Highlight::Markdown, Highlight::MediaWiki, Highlight::Textile}) FoldLines(text, highlight);
     }
     std::puts(failures ? "FAILED" : "All passed");
     return failures != 0;

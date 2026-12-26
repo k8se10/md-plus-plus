@@ -10,6 +10,8 @@ macOS move to Version 3.
 - **Help while typing.** `Enter` keeps the indentation, goes on with a list and ends it on an empty item. In code it goes further in after `{` or Python's `:`, and brackets and quotes close themselves. The partner of a bracket lights up.
 - **`Ctrl+/` comments out** the selected lines, or brings them back, with the marks of the file's language.
 - **Settings for Writing** (`Ctrl+,`): the font, its size, the width of a tab, spaces or tabs, and a switch for each helper, shown as you change them. A file's own indentation wins unless you say otherwise.
+- **Folding.** Headings, blocks of code, functions and the like fold with the arrow beside them, with `Ctrl+Shift+[` and `Ctrl+Shift+]`, or all at once.
+- **Bookmarks.** `Ctrl+F2` marks a line, `F2` goes to the next. They come back with your documents at the next start.
 - **Find marks every match** and says where you are, such as "3 of 17".
 
 **Changed**

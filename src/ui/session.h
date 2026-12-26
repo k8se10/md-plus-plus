@@ -18,6 +18,7 @@ struct SessionTab {
     double viewPosition = 0;
     bool viewing = false;
     bool current = false;
+    std::vector<long long> bookmarks; // Lines, from 0.
 };
 
 std::wstring WriteSession(const std::vector<SessionTab>& tabs);

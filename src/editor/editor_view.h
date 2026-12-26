@@ -17,6 +17,7 @@
 #include "../platform/win32.h"
 #include "glass_look.h"
 #include "languages.h"
+#include "folding.h"
 #include "markdown_edits.h"
 #include "markup_colors.h"
 #include "text_file.h"
@@ -84,6 +85,7 @@ struct WritingOptions {
 class TextBuffer {
 public:
     std::size_t Caret() const { return static_cast<std::size_t>(caret_); } // When it was last on screen.
+    const std::vector<long long>& Bookmarks() const { return bookmarks_; } // The same.
     TextBuffer() = default;
     TextBuffer(TextBuffer&& other) noexcept;
     TextBuffer& operator=(TextBuffer&& other) noexcept;
@@ -97,6 +99,8 @@ private:
     LRESULT caret_ = 0;
     LRESULT anchor_ = 0;
     LRESULT firstLine_ = 0;
+    std::vector<LRESULT> folded_;
+    std::vector<long long> bookmarks_;
     Highlight highlight_ = Highlight::None;
     const Language* language_ = nullptr; // For Highlight::Code.
     Indent indent_;
@@ -115,7 +119,7 @@ public:
     bool Create(HWND parent, HINSTANCE instance);
     HWND Window() const { return window_; }
 
-    TextBuffer CreateBuffer(std::size_t expectedBytes) const;
+    TextBuffer CreateBuffer(std::size_t expectedBytes);
     // Shows a buffer, remembering the position in the one shown before.
     void Show(TextBuffer& buffer);
     void Forget(const TextBuffer& buffer); // Call before destroying a shown buffer.
@@ -129,6 +133,19 @@ public:
     void MatchBrackets();         // For every SCN_UPDATEUI.
     bool CanComment() const;
     void ToggleComment();         // The selected lines.
+    // Folding: parts with a heading, a bracket or the like above them can be hidden.
+    bool Folds() const { return shown_ && CanFold(shown_->highlight_); }
+    void UpdateFolds();           // A moment after a change. Programs are done by their lexer.
+    bool FoldAt(bool fold);       // The innermost part around the caret; false if there is none.
+    void FoldAll(bool fold);
+    void ShowLinesFor(const SCNotification& needed); // For every SCN_NEEDSHOWN.
+    // Bookmarks: lines, from 0. They move with the text.
+    void ToggleBookmark(std::optional<long long> line = {}); // The caret's own if none is given.
+    void ClickMargin(const SCNotification& click);           // For every SCN_MARGINCLICK.
+    bool GoToBookmark(bool forward); // Goes round; false if there is none.
+    void ClearBookmarks();
+    std::vector<long long> Bookmarks() const;
+    void SetBookmarks(const std::vector<long long>& lines);
     // Marks every place a search finds, in what is on screen. An empty text ends it.
     struct FoundCount {
         long long count = 0, current = 0; // current: which one is selected, from 1; 0 for none.
@@ -267,6 +284,10 @@ private:
     void ApplyIndent();
     void ApplyLooks(); // The styles of the shown text's language.
     void MarkFound();
+    void Leave(); // Notes where the reader is in the shown text.
+    void Enter(); // Goes back there.
+    std::vector<LRESULT> Folded() const;
+    void ShowFoldMargin();
     Writing WritingAt(LRESULT position) const;
     WritingOptions writing_;
     Palette palette_{};

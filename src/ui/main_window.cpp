@@ -76,6 +76,8 @@ constexpr ACCEL kKeys[] = {
     {FCONTROL | FSHIFT | FVIRTKEY, 'H', kHistory},
     {FCONTROL | FVIRTKEY, VK_OEM_2, kComment}, // The / key too.
     {FCONTROL | FVIRTKEY, VK_OEM_COMMA, kSettings},
+    {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_4, kFold}, {FCONTROL | FSHIFT | FVIRTKEY, VK_OEM_6, kUnfold}, // [ and ]
+    {FCONTROL | FVIRTKEY, VK_F2, kBookmark}, {FVIRTKEY, VK_F2, kNextBookmark}, {FSHIFT | FVIRTKEY, VK_F2, kPreviousBookmark},
 };
 
 // Everywhere the same. A rendered page has its own, which also work in its forms.
@@ -242,10 +244,12 @@ bool MainWindow::Create(int showCommand) {
     for (const convert::Format each : kLanguages) AppendMenuW(newIn, MF_STRING, static_cast<UINT_PTR>(kNewFormat) + static_cast<UINT_PTR>(each), FormatName(each).c_str());
     InsertMenuW(fileMenu, 1, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(newIn), L"Ne&w in Another Format");
     InsertMenuW(fileMenu, 3, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(recentMenu_), L"Open &Recent");
-    popup(L"&Edit", {{kUndo, L"&Undo\tCtrl+Z"}, {kRedo, L"&Redo\tCtrl+Y"}, {0, nullptr}, {kCut, L"Cu&t\tCtrl+X"}, {kCopy, L"&Copy\tCtrl+C"},
+    const HMENU editMenu = popup(L"&Edit", {{kUndo, L"&Undo\tCtrl+Z"}, {kRedo, L"&Redo\tCtrl+Y"}, {0, nullptr}, {kCut, L"Cu&t\tCtrl+X"}, {kCopy, L"&Copy\tCtrl+C"},
         {kPaste, L"&Paste\tCtrl+V"}, {kSelectAll, L"Select &All\tCtrl+A"}, {0, nullptr}, {kQuick, L"&Insert by Asking..."}, {kQuickSlash, L"As&k After / on an Empty Line"}, {0, nullptr}, {kFind, L"&Find...\tCtrl+F"},
         {kReplace, L"R&eplace...\tCtrl+H"}, {kFindNext, L"Find &Next\tF3"}, {kFindPrevious, L"Find Pre&vious\tShift+F3"},
         {kGoToLine, L"&Go to Line...\tCtrl+G"}, {0, nullptr}, {kComment, L"Comment &Out or Back\tCtrl+/"}, {0, nullptr}, {kSettings, L"&Settings for Writing...\tCtrl+,"}});
+    const HMENU bookmarks = popup(nullptr, {{kBookmark, L"&Set or Remove a Bookmark\tCtrl+F2"}, {kNextBookmark, L"&Next Bookmark\tF2"}, {kPreviousBookmark, L"&Previous Bookmark\tShift+F2"}, {kClearBookmarks, L"&Remove All Bookmarks"}});
+    InsertMenuW(editMenu, GetMenuItemCount(editMenu) - 4, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(bookmarks), L"Book&marks"); // Below Go to Line.
     popup(L"&View", {{kFindAnything, L"&Do Anything...\tAlt+/"}, {kToggleView, L"&Rendered View\tCtrl+E"}, {0, nullptr}, {kWrap, L"&Word Wrap\tAlt+Z"}, {kWhitespace, L"Show White&space"}, {kGuide, L"&Command Deck"}, {kResetKeys, L"Reset Command &Keys"}, {kAskFormats, L"Ask About &Formats Again"}, {kSession, L"Reopen Documents at Star&t"}, {kRunScripts, L"Run or Stop This Document's Scr&ipts"}, {kWebPictures, L"Always &Load Pictures from the Web"}, {0, nullptr}, {kZoomIn, L"Zoom &In\tCtrl++"},
         {kZoomOut, L"Zoom &Out\tCtrl+-"}, {kZoomReset, L"R&eset Zoom\tCtrl+0"}, {0, nullptr}, {kNextTab, L"&Next Tab\tCtrl+Tab"},
         {kPreviousTab, L"&Previous Tab\tCtrl+Shift+Tab"}});
@@ -253,7 +257,9 @@ bool MainWindow::Create(int showCommand) {
         {kAiPause, L"&Pause AI"}, {kAiStop, L"&Stop AI in This Document"}, {0, nullptr}, {kAiNext, L"Show &Next AI Change"}, {kAiKeepOne, L"&Keep This AI Change"},
         {kAiUndoOne, L"&Undo This AI Change"}, {kAiKeepAll, L"Keep All AI &Changes"}, {kAiUndoAll, L"Undo All AI Chan&ges"}});
     const HMENU themes = popup(nullptr, {{kThemeSystem, L"Same as &Windows"}, {kThemeLight, L"&Light"}, {kThemeDark, L"&Dark"}, {0, nullptr}, {kGlass, L"&Glass Tint..."}});
+    const HMENU folding = popup(nullptr, {{kFold, L"&Fold Here\tCtrl+Shift+["}, {kUnfold, L"&Unfold Here\tCtrl+Shift+]"}, {kFoldAll, L"Fold &All"}, {kUnfoldAll, L"Unfold A&ll"}});
     constexpr int kViewMenu = 2;
+    InsertMenuW(GetSubMenu(menu, kViewMenu), 5, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(folding), L"F&old");
     InsertMenuW(GetSubMenu(menu, kViewMenu), 2, MF_BYPOSITION | MF_POPUP, reinterpret_cast<UINT_PTR>(themes), L"&Theme");
     const HMENU format = popup(L"F&ormat", {{kDocumentType, L"&Document Type..."}, {kVariant, L"Which Mar&kdown Is This..."}, {kLanguage, L"Lan&guage for Colours..."}, {0, nullptr}, {kEolCrLf, L"Line Endings: &Windows (CRLF)"}, {kEolLf, L"Line Endings: &Unix (LF)"},
         {kEolCr, L"Line Endings: &Mac (CR)"}});
@@ -617,7 +623,7 @@ LRESULT MainWindow::Handle(UINT message, WPARAM w, LPARAM l) {
             ShowFoundCount();
         } else if (w == kMixedTimer) {
             KillTimer(window_, kMixedTimer);
-            if (!tabs_.empty()) ShowMixed();
+            if (!tabs_.empty()) editor_.UpdateFolds(), ShowMixed();
         } else if (w == kHistoryTimer) {
             RecordChanges();
             UpdateType();
@@ -1033,7 +1039,7 @@ void MainWindow::RestoreSession() {
         else if (editor::StampOf(tab.path).exists) OpenTab(tab.path, tab); // One that is gone but has unsaved text comes back in RecoverUnsaved.
         else continue;
         if (tab.current) shown = Current().id;
-        if (tab.path.empty() && !Current().loading) editor_.MoveCaret(std::min(tab.caret, editor_.Text().size()));
+        if (tab.path.empty() && !Current().loading) editor_.SetBookmarks(tab.bookmarks), editor_.MoveCaret(std::min(tab.caret, editor_.Text().size()));
     }
     if (const std::size_t index = IndexOf(shown); index < tabs_.size()) ShowTab(index);
 }
@@ -1052,7 +1058,7 @@ void MainWindow::SaveSession(bool withPositions) {
         const Tab& tab = *tabs_[i];
         SessionTab entry;
         if (tab.restore) entry = *tab.restore; // Not loaded yet.
-        else entry = {tab.path, tab.path.empty() ? tab.history.File() : L"", tab.name, tab.stamp, i == current_ ? editor_.CaretOffset() : tab.buffer.Caret(), tab.viewPosition, tab.viewing || tab.loading, false};
+        else entry = {tab.path, tab.path.empty() ? tab.history.File() : L"", tab.name, tab.stamp, i == current_ ? editor_.CaretOffset() : tab.buffer.Caret(), tab.viewPosition, tab.viewing || tab.loading, false, i == current_ ? editor_.Bookmarks() : tab.buffer.Bookmarks()};
         entry.path = tab.path;
         entry.name = tab.name;
         entry.current = i == current_;
@@ -1165,7 +1171,7 @@ void MainWindow::FinishLoading(std::unique_ptr<Loaded> loaded) {
     tab.editFirst = false;
     ShowActiveView();
     StartHistory(tab, restore ? &*restore : nullptr);
-    if (restore) editor_.MoveCaret(std::min(restore->caret, editor_.Text().size()));
+    if (restore) editor_.SetBookmarks(restore->bookmarks), editor_.MoveCaret(std::min(restore->caret, editor_.Text().size()));
     if (index != before) ShowTab(before);
     UpdateTabLabel(index);
     UpdateStatus();
@@ -1574,6 +1580,14 @@ std::vector<Findable> MainWindow::Findables() {
         {kReplace, L"Find and replace", L"search change text", L"Ctrl+H", Icon::Find, true},
         {kGoToLine, L"Go to line", L"jump number", L"Ctrl+G", Icon::Lines, true},
         {kComment, L"Comment out or back", L"toggle comment uncomment code disable line", L"Ctrl+/", Icon::Code, true},
+        {kBookmark, L"Set or remove a bookmark", L"mark line remember place pin flag", L"Ctrl+F2", Icon::Bookmark, true},
+        {kNextBookmark, L"Next bookmark", L"jump go mark place", L"F2", Icon::Bookmark, true},
+        {kPreviousBookmark, L"Previous bookmark", L"jump go back mark place", L"Shift+F2", Icon::Bookmark, true},
+        {kClearBookmarks, L"Remove all bookmarks", L"clear delete marks", L"", Icon::Bookmark, true},
+        {kFold, L"Fold here", L"collapse hide section heading block close", L"Ctrl+Shift+[", Icon::Fold, true},
+        {kUnfold, L"Unfold here", L"expand show section heading block open", L"Ctrl+Shift+]", Icon::Fold, true},
+        {kFoldAll, L"Fold all", L"collapse everything outline overview", L"", Icon::Fold, true},
+        {kUnfoldAll, L"Unfold all", L"expand everything show", L"", Icon::Fold, true},
         {kSettings, L"Settings for writing", L"preferences options font size tab width spaces indent indentation brackets lists", L"Ctrl+,", Icon::Settings, false},
         {kLanguage, L"Language for colours", L"syntax highlighting programming code python json colour color choose", L"", Icon::Code, false},
         {kUndo, L"Undo", L"back mistake revert", L"Ctrl+Z", Icon::History, true},
@@ -2599,7 +2613,9 @@ void MainWindow::UpdateMenu(HMENU menu) {
     const bool writable = !editor_.ReadOnly() && !tab.viewing;
     enable(kUndo, writable && editor_.CanUndo());
     enable(kRedo, writable && editor_.CanRedo());
-    for (int id : {kReplace, kFindNext, kFindPrevious, kGoToLine, kWrap, kWhitespace}) enable(id, !tab.viewing);
+    for (int id : {kReplace, kFindNext, kFindPrevious, kGoToLine, kWrap, kWhitespace, kBookmark}) enable(id, !tab.viewing);
+    for (const int id : {kNextBookmark, kPreviousBookmark, kClearBookmarks}) enable(id, !tab.viewing && !editor_.Bookmarks().empty());
+    for (const int id : {kFold, kUnfold, kFoldAll, kUnfoldAll}) enable(id, !tab.viewing && editor_.Folds());
     enable(kToggleView, tab.viewing || CanView(tab));
     check(kToggleView, tab.viewing);
     enable(kPaste, writable);
@@ -2721,7 +2737,8 @@ void MainWindow::OnCommand(int id, int code) {
         case kZoomOut: web_.Zoom(-1); return;
         case kZoomReset: web_.Zoom(0); return;
         case kUndo: case kRedo: case kCut: case kPaste: case kReplace: case kFindNext: case kFindPrevious: case kGoToLine:
-        case kWrap: case kWhitespace: case kComment: case kEolCrLf: case kEolLf: case kEolCr: return;
+        case kWrap: case kWhitespace: case kComment: case kFold: case kUnfold: case kFoldAll: case kUnfoldAll:
+        case kBookmark: case kNextBookmark: case kPreviousBookmark: case kClearBookmarks: case kEolCrLf: case kEolLf: case kEolCr: return;
         default: break;
         }
     }
@@ -2854,6 +2871,18 @@ void MainWindow::OnCommand(int id, int code) {
         break;
     case kMatchCase: case kWholeWord: case kRegex: ShowFound(); break;
     case kComment: editor_.ToggleComment(); break;
+    case kFold:
+    case kUnfold:
+        if (!editor_.FoldAt(id == kFold)) MessageBeep(MB_OK);
+        break;
+    case kFoldAll:
+    case kUnfoldAll: editor_.FoldAll(id == kFoldAll); break;
+    case kBookmark: editor_.ToggleBookmark(); break;
+    case kNextBookmark:
+    case kPreviousBookmark:
+        if (!editor_.GoToBookmark(id == kNextBookmark)) MessageBeep(MB_OK);
+        break;
+    case kClearBookmarks: editor_.ClearBookmarks(); break;
     case kSettings: OpenSettings(); break;
     case kLanguage: ChooseLanguage(); break;
     case kGoToLine: GoToLine(); break;
@@ -2940,6 +2969,8 @@ LRESULT MainWindow::OnNotify(const NMHDR& header) {
         // Not from in here: the finder has a message loop of its own.
         if (reinterpret_cast<const SCNotification&>(header).ch == '/' && settings_.slash && CurrentContext() == Context::Writing && !Current().large) PostMessageW(window_, kSlashMessage, 0, 0);
         break;
+    case SCN_MARGINCLICK: editor_.ClickMargin(reinterpret_cast<const SCNotification&>(header)); break;
+    case SCN_NEEDSHOWN: editor_.ShowLinesFor(reinterpret_cast<const SCNotification&>(header)); break;
     case SCN_STYLENEEDED: editor_.StyleTo(static_cast<std::size_t>(reinterpret_cast<const SCNotification&>(header).position)); break;
     case SCN_MODIFIED:
         editor_.NoteChange(reinterpret_cast<const SCNotification&>(header));

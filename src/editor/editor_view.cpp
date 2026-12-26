@@ -15,7 +15,10 @@
 namespace mdpp::editor {
 namespace {
 
-constexpr int kLineNumberMargin = 0;
+constexpr int kLineNumberMargin = 0, kBookmarkMargin = 1, kFoldMargin = 2;
+constexpr int kSmallMargin = 15; // Wide, at 96 DPI.
+constexpr int kBookmark = 2;     // A marker, like the next one.
+constexpr std::size_t kMostFolded = 4 * 1024 * 1024; // Of text, to look for headings in.
 constexpr int kTextGap = 14;
 constexpr int kHiddenMarker = 1; // On the first hidden line, so it moves with the text.
 constexpr LRESULT kBadPattern = -2;
@@ -59,6 +62,8 @@ TextBuffer& TextBuffer::operator=(TextBuffer&& other) noexcept {
     std::swap(caret_, other.caret_);
     std::swap(anchor_, other.anchor_);
     std::swap(firstLine_, other.firstLine_);
+    std::swap(folded_, other.folded_);
+    std::swap(bookmarks_, other.bookmarks_);
     std::swap(highlight_, other.highlight_);
     std::swap(language_, other.language_);
     std::swap(indent_, other.indent_);
@@ -88,7 +93,19 @@ bool EditorView::Create(HWND parent, HINSTANCE instance) {
     Send(SCI_SETTECHNOLOGY, SC_TECHNOLOGY_DIRECTWRITE);
     Send(SCI_SETBUFFEREDDRAW, 0);
     Send(SCI_SETMARGINTYPEN, kLineNumberMargin, SC_MARGIN_NUMBER);
-    Send(SCI_SETMARGINWIDTHN, 1, 0);
+    Send(SCI_SETMARGINTYPEN, kBookmarkMargin, SC_MARGIN_SYMBOL);
+    Send(SCI_SETMARGINMASKN, kBookmarkMargin, 1 << kBookmark);
+    Send(SCI_SETMARGINSENSITIVEN, kBookmarkMargin, TRUE);
+    Send(SCI_SETMARGINTYPEN, kFoldMargin, SC_MARGIN_SYMBOL);
+    Send(SCI_SETMARGINMASKN, kFoldMargin, SC_MASK_FOLDERS);
+    Send(SCI_SETMARGINSENSITIVEN, kFoldMargin, TRUE);
+    Send(SCI_SETAUTOMATICFOLD, SC_AUTOMATICFOLD_CLICK | SC_AUTOMATICFOLD_CHANGE); // Not SHOW: it would bring out packed files.
+    Send(SCI_SETDEFAULTFOLDDISPLAYTEXT, 0, reinterpret_cast<LPARAM>(" \xE2\x8B\xAF ")); // Three dots.
+    Send(SCI_FOLDDISPLAYTEXTSETSTYLE, SC_FOLDDISPLAYTEXT_BOXED);
+    Send(SCI_MARKERDEFINE, kBookmark, SC_MARK_BOOKMARK);
+    for (int id = SC_MARKNUM_FOLDEREND; id <= SC_MARKNUM_FOLDEROPEN; ++id) Send(SCI_MARKERDEFINE, id, SC_MARK_EMPTY);
+    for (const int id : {SC_MARKNUM_FOLDER, SC_MARKNUM_FOLDEREND}) Send(SCI_MARKERDEFINE, id, SC_MARK_ARROW);
+    for (const int id : {SC_MARKNUM_FOLDEROPEN, SC_MARKNUM_FOLDEROPENMID}) Send(SCI_MARKERDEFINE, id, SC_MARK_ARROWDOWN);
     Send(SCI_SETMARGINLEFT, 0, kTextGap);
     Send(SCI_SETSCROLLWIDTHTRACKING, 1);
     Send(SCI_SETSCROLLWIDTH, 1);
@@ -107,27 +124,41 @@ bool EditorView::Create(HWND parent, HINSTANCE instance) {
 
 LRESULT EditorView::Send(unsigned message, WPARAM w, LPARAM l) const { return direct_(directPointer_, message, w, l); }
 
-TextBuffer EditorView::CreateBuffer(std::size_t expectedBytes) const {
+TextBuffer EditorView::CreateBuffer(std::size_t expectedBytes) {
+    Leave(); // Making a document makes Scintilla forget what is folded in the shown one.
     TextBuffer buffer;
     buffer.view_ = this;
     buffer.document_ = Send(SCI_CREATEDOCUMENT, expectedBytes, SC_DOCUMENTOPTION_DEFAULT);
+    if (shown_) Enter();
     return buffer;
 }
 
 void EditorView::Show(TextBuffer& buffer) {
     if (shown_ == &buffer) return;
-    if (shown_) {
-        shown_->caret_ = Send(SCI_GETCURRENTPOS);
-        shown_->anchor_ = Send(SCI_GETANCHOR);
-        shown_->firstLine_ = Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE));
-    }
+    Leave();
     shown_ = &buffer;
+    Enter();
+}
+
+void EditorView::Leave() {
+    if (!shown_) return;
+    shown_->caret_ = Send(SCI_GETCURRENTPOS);
+    shown_->anchor_ = Send(SCI_GETANCHOR);
+    shown_->firstLine_ = Send(SCI_DOCLINEFROMVISIBLE, Send(SCI_GETFIRSTVISIBLELINE));
+    shown_->folded_ = Folded();
+    shown_->bookmarks_ = Bookmarks();
+}
+
+void EditorView::Enter() {
+    const TextBuffer& buffer = *shown_;
     Send(SCI_SETDOCPOINTER, 0, buffer.document_);
     Send(SCI_SETCODEPAGE, SC_CP_UTF8);
     ApplyIndent();
     ApplyLooks();
     foundAt_.reset();
     Send(SCI_SETSCROLLWIDTH, 1);
+    ShowFoldMargin();
+    for (const LRESULT line : buffer.folded_) Send(SCI_FOLDLINE, line, SC_FOLDACTION_CONTRACT);
     Send(SCI_SETSEL, buffer.anchor_, buffer.caret_);
     Send(SCI_SETFIRSTVISIBLELINE, Send(SCI_VISIBLEFROMDOCLINE, buffer.firstLine_));
     HideMarked(); // Which lines are hidden is not kept with the document.
@@ -142,6 +173,7 @@ void EditorView::Forget(const TextBuffer& buffer) {
 }
 
 void EditorView::Load(std::string_view utf8, LineEnding ending, const Coloring& coloring, bool readOnly) {
+    const std::vector<long long> bookmarks = Bookmarks();
     Send(SCI_SETREADONLY, 0);
     Send(SCI_SETUNDOCOLLECTION, 0);
     Send(SCI_CLEARALL);
@@ -158,6 +190,8 @@ void EditorView::Load(std::string_view utf8, LineEnding ending, const Coloring& 
     Send(SCI_SETEOLMODE, EolMode(ending));
     Send(SCI_SETSAVEPOINT);
     Send(SCI_GOTOPOS, 0);
+    SetBookmarks(bookmarks);
+    UpdateFolds();
     Send(SCI_SETREADONLY, readOnly);
     changed_ = false;
     UpdateLineNumberWidth();
@@ -171,10 +205,12 @@ void EditorView::SetHighlight(const Coloring& coloring) {
         shown_->tintEnd_ = 0;
         ApplyIndent();
         ApplyLooks();
+        ShowFoldMargin();
     }
     if (highlight == Highlight::Code) {
         const Language& language = *coloring.language;
         Send(SCI_SETILEXER, 0, reinterpret_cast<LPARAM>(CreateLexer(language.lexer.c_str())));
+        for (const auto& [key, value] : {std::pair("fold", "1"), {"fold.compact", "0"}, {"fold.comment", "1"}}) Send(SCI_SETPROPERTY, reinterpret_cast<WPARAM>(key), reinterpret_cast<LPARAM>(value));
         for (const auto& [key, value] : language.settings) Send(SCI_SETPROPERTY, reinterpret_cast<WPARAM>(key.c_str()), reinterpret_cast<LPARAM>(value.c_str()));
         for (std::size_t i = 0; i < language.words.size(); ++i) Send(SCI_SETKEYWORDS, i, reinterpret_cast<LPARAM>(language.words[i].c_str()));
         return;
@@ -505,9 +541,9 @@ void EditorView::HideMarked() {
 }
 
 void EditorView::HideFrom(std::optional<std::size_t> offset) {
-    if (HidesText()) {
+    if (const LRESULT hidden = HiddenLine(); hidden >= 0) {
         Send(SCI_MARKERDELETEALL, kHiddenMarker);
-        Send(SCI_SHOWLINES, 0, LineCount() - 1);
+        Send(SCI_SHOWLINES, hidden, LineCount() - 1);
     }
     // The first line always stays visible: the caret needs a place to be.
     if (!offset || *offset == 0) return;
@@ -907,6 +943,15 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
     Send(SCI_INDICSETSTYLE, kQuestion, INDIC_SQUIGGLE);
     Send(SCI_INDICSETFORE, kQuestion, static_cast<LPARAM>(palette.question));
     Send(SCI_INDICSETSTROKEWIDTH, kQuestion, MulDiv(kLineWidth, static_cast<int>(dpi), 96));
+    Send(SCI_SETFOLDMARGINCOLOUR, TRUE, palette.page);
+    Send(SCI_SETFOLDMARGINHICOLOUR, TRUE, palette.page);
+    for (const int id : {SC_MARKNUM_FOLDER, SC_MARKNUM_FOLDEREND, SC_MARKNUM_FOLDEROPEN, SC_MARKNUM_FOLDEROPENMID}) {
+        Send(SCI_MARKERSETFORE, id, palette.muted);
+        Send(SCI_MARKERSETBACK, id, palette.muted);
+    }
+    Send(SCI_MARKERSETFORE, kBookmark, palette.link);
+    Send(SCI_MARKERSETBACK, kBookmark, palette.link);
+    style(STYLE_FOLDDISPLAYTEXT, palette.muted);
     element(SC_ELEMENT_CARET, palette.caret);
     element(SC_ELEMENT_CARET_ADDITIONAL, palette.caret);
     element(SC_ELEMENT_CARET_LINE_BACK, palette.currentLine);
@@ -919,6 +964,8 @@ void EditorView::ApplyTheme(const Palette& palette, UINT dpi) {
     Send(SCI_SETMARGINRIGHT, 0, gap(kTextGap));
     Send(SCI_SETEXTRAASCENT, gap(3));
     Send(SCI_SETEXTRADESCENT, gap(3));
+    Send(SCI_SETMARGINWIDTHN, kBookmarkMargin, gap(kSmallMargin));
+    ShowFoldMargin();
     UpdateLineNumberWidth();
 }
 
@@ -1101,6 +1148,91 @@ void EditorView::ToggleComment() {
     if (!CanComment()) return;
     const CommentMarks marks = MarksOf(shown_->highlight_, shown_->language_);
     RestyleWith([&](std::string_view lines) { return std::optional(editor::ToggleComment(lines, marks.line, marks.open, marks.close)); }, nullptr);
+}
+
+// --- Folding and bookmarks ------------------------------------------------
+
+void EditorView::ShowFoldMargin() {
+    Send(SCI_SETMARGINWIDTHN, kFoldMargin, shown_ && CanFold(shown_->highlight_) ? MulDiv(kSmallMargin, static_cast<int>(dpi_), 96) : 0);
+}
+
+std::vector<LRESULT> EditorView::Folded() const {
+    std::vector<LRESULT> lines;
+    for (LRESULT line = Send(SCI_CONTRACTEDFOLDNEXT, 0); line >= 0; line = Send(SCI_CONTRACTEDFOLDNEXT, line + 1)) lines.push_back(line);
+    return lines;
+}
+
+void EditorView::UpdateFolds() {
+    if (!shown_ || shown_->highlight_ == Highlight::Code || Text().size() > kMostFolded) return;
+    std::vector<FoldLine> folds = FoldLines(OpenText(), shown_->highlight_);
+    folds.resize(static_cast<std::size_t>(LineCount())); // Packed files lie outside, so that no fold touches them.
+    for (std::size_t i = 0; i < folds.size(); ++i) {
+        const LRESULT level = SC_FOLDLEVELBASE + folds[i].level + (folds[i].folds ? SC_FOLDLEVELHEADERFLAG : 0);
+        if (Send(SCI_GETFOLDLEVEL, i) != level) Send(SCI_SETFOLDLEVEL, i, level);
+    }
+    HideMarked();
+}
+
+bool EditorView::FoldAt(bool fold) {
+    LRESULT line = Send(SCI_LINEFROMPOSITION, Send(SCI_GETCURRENTPOS));
+    if (shown_ && shown_->highlight_ == Highlight::Code) Send(SCI_COLOURISE, Send(SCI_GETENDSTYLED), Send(SCI_GETLENGTH)); // Only then its folds are known.
+    const auto fits = [&](LRESULT at) { return (Send(SCI_GETFOLDLEVEL, at) & SC_FOLDLEVELHEADERFLAG) && (Send(SCI_GETFOLDEXPANDED, at) != 0) == fold; };
+    while (line >= 0 && !fits(line)) line = Send(SCI_GETFOLDPARENT, line);
+    if (line < 0) return false;
+    Send(SCI_FOLDLINE, line, fold ? SC_FOLDACTION_CONTRACT : SC_FOLDACTION_EXPAND);
+    if (fold) Send(SCI_GOTOPOS, Send(SCI_GETLINEENDPOSITION, line));
+    HideMarked();
+    return true;
+}
+
+void EditorView::FoldAll(bool fold) {
+    Send(SCI_FOLDALL, fold ? SC_FOLDACTION_CONTRACT_EVERY_LEVEL : SC_FOLDACTION_EXPAND);
+    HideMarked();
+    LRESULT line = Send(SCI_LINEFROMPOSITION, Send(SCI_GETCURRENTPOS));
+    if (!fold || Send(SCI_GETLINEVISIBLE, line)) return (void)Send(SCI_SCROLLCARET);
+    while (line > 0 && !Send(SCI_GETLINEVISIBLE, line)) --line;
+    Send(SCI_GOTOPOS, Send(SCI_POSITIONFROMLINE, line));
+}
+
+void EditorView::ShowLinesFor(const SCNotification& needed) {
+    const LRESULT hidden = HiddenLine(), last = Send(SCI_LINEFROMPOSITION, needed.position + needed.length);
+    for (LRESULT line = Send(SCI_LINEFROMPOSITION, needed.position); line <= last && (hidden < 0 || line < hidden); ++line) {
+        if (!Send(SCI_GETLINEVISIBLE, line)) Send(SCI_ENSUREVISIBLE, line);
+    }
+}
+
+void EditorView::ToggleBookmark(std::optional<long long> line) {
+    const LRESULT at = line ? static_cast<LRESULT>(*line) : Send(SCI_LINEFROMPOSITION, Send(SCI_GETCURRENTPOS));
+    if (Send(SCI_MARKERGET, at) & 1 << kBookmark) Send(SCI_MARKERDELETE, at, kBookmark);
+    else Send(SCI_MARKERADD, at, kBookmark);
+}
+
+void EditorView::ClickMargin(const SCNotification& click) {
+    if (click.margin == kBookmarkMargin) ToggleBookmark(Send(SCI_LINEFROMPOSITION, click.position));
+}
+
+bool EditorView::GoToBookmark(bool forward) {
+    const LRESULT line = Send(SCI_LINEFROMPOSITION, Send(SCI_GETCURRENTPOS));
+    LRESULT to = forward ? Send(SCI_MARKERNEXT, line + 1, 1 << kBookmark) : line > 0 ? Send(SCI_MARKERPREVIOUS, line - 1, 1 << kBookmark) : -1;
+    if (to < 0) to = forward ? Send(SCI_MARKERNEXT, 0, 1 << kBookmark) : Send(SCI_MARKERPREVIOUS, LineCount() - 1, 1 << kBookmark);
+    if (to < 0) return false;
+    GoToLine(to + 1);
+    return true;
+}
+
+void EditorView::ClearBookmarks() { Send(SCI_MARKERDELETEALL, kBookmark); }
+
+std::vector<long long> EditorView::Bookmarks() const {
+    std::vector<long long> lines;
+    for (LRESULT line = Send(SCI_MARKERNEXT, 0, 1 << kBookmark); line >= 0; line = Send(SCI_MARKERNEXT, line + 1, 1 << kBookmark)) lines.push_back(line);
+    return lines;
+}
+
+void EditorView::SetBookmarks(const std::vector<long long>& lines) {
+    ClearBookmarks();
+    for (const long long line : lines) {
+        if (line >= 0 && line < LineCount()) Send(SCI_MARKERADD, static_cast<WPARAM>(line), kBookmark);
+    }
 }
 
 // --- Everything a search finds --------------------------------------------

@@ -1,5 +1,6 @@
 #include "session.h"
 
+#include <algorithm>
 #include <array>
 #include <cwchar>
 
@@ -7,7 +8,8 @@ namespace mdpp::ui {
 namespace {
 
 constexpr wchar_t kBetween = L'|'; // Never part of a Windows file name.
-constexpr wchar_t kStart[] = L"tab=";
+constexpr wchar_t kStart[] = L"tab=", kMarks[] = L"marks="; // The bookmarks of the tab above, with spaces between them.
+constexpr std::size_t kMostMarks = 10000;
 constexpr std::size_t kFields = 9;
 
 } // namespace
@@ -22,17 +24,31 @@ std::wstring WriteSession(const std::vector<SessionTab>& tabs) {
             text += field + kBetween;
         }
         text += tab.path + L"\n";
+        if (tab.bookmarks.empty()) continue;
+        text += kMarks;
+        for (std::size_t i = 0; i < std::min(tab.bookmarks.size(), kMostMarks); ++i) text += std::to_wstring(tab.bookmarks[i]) + L" ";
+        text += L"\n";
     }
     return text;
 }
 
 std::vector<SessionTab> ReadSession(const std::wstring& text) {
     std::vector<SessionTab> tabs;
+    bool known = false; // The line above was a tab.
     for (std::size_t begin = 0; begin < text.size();) {
         const std::size_t end = std::min(text.find(L'\n', begin), text.size());
         std::wstring line = text.substr(begin, end - begin);
         begin = end + 1;
         if (line.ends_with(L'\r')) line.pop_back();
+        if (line.starts_with(kMarks) && known) {
+            const wchar_t* at = line.c_str() + std::size(kMarks) - 1;
+            for (wchar_t* stop = nullptr; tabs.back().bookmarks.size() < kMostMarks; at = stop) {
+                const long long mark = wcstoll(at, &stop, 10);
+                if (stop == at) break;
+                tabs.back().bookmarks.push_back(mark);
+            }
+        }
+        known = false;
         if (!line.starts_with(kStart)) continue;
         line.erase(0, std::size(kStart) - 1);
         std::array<std::wstring, kFields> field;
@@ -54,6 +70,7 @@ std::vector<SessionTab> ReadSession(const std::wstring& text) {
         tab.name = field[7];
         tab.path = field[8];
         tabs.push_back(std::move(tab));
+        known = true;
     }
     return tabs;
 }

@@ -103,6 +103,11 @@ says which one. **Format > Language for Colours** chooses another, or none.
 - **`Ctrl+/`** turns the selected lines into comments, and back again. It is also **Edit > Comment Out or Back**.
 - **Find** (`Ctrl+F`) marks every place it finds and says where you are, such as "3 of 17".
 
+- **Fold** what you are not working on: click the arrow beside a heading, a block of code or a function, or press
+  `Ctrl+Shift+[` and `Ctrl+Shift+]`. **View > Fold** has **Fold All** and **Unfold All**. A search opens what it finds.
+- **Bookmark** a line with `Ctrl+F2` or a click just right of its number, and go through them with `F2` and `Shift+F2`.
+  **Edit > Bookmarks** has **Remove All Bookmarks**. They come back with your documents at the next start.
+
 **Edit > Settings for Writing** (`Ctrl+,`) has the font, its size, how wide a tab is, whether the Tab
 key types spaces, and a tick to turn off each of these helpers. You see every change at once. A file that already
 has an indentation of its own keeps it.
@@ -296,6 +301,8 @@ goes to the AI app you chose, under that app's own terms.
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next tab, previous tab |
 | `Ctrl+F`, `Ctrl+H`, `F3`, `Shift+F3` | Find, replace, next, previous |
 | `Ctrl+G` | Go to line |
+| `Ctrl+F2`, `F2`, `Shift+F2` | Set or remove a bookmark, next, previous |
+| `Ctrl+Shift+[`, `Ctrl+Shift+]` | Fold here, unfold here |
 | `Ctrl+/` | Comment out the selected lines, or back |
 | `Ctrl+,` | Settings for writing |
 | `Ctrl+B`, `Ctrl+I`, `Ctrl+U`, `Ctrl+K` | Bold, italic, underline, link |
