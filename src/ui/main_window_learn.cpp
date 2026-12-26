@@ -30,6 +30,7 @@ constexpr Walk kWalks[] = {
     {L"Coming from Notepad++", L"Lines, search, settings files, backups", L"tour walkthrough editor code programmer developer"},
     {L"Forums, wikis and websites", L"One text, written in any of their languages", L"tour walkthrough bbcode html wiki blog posts"},
     {L"Only in MD++", L"What makes MD++ different", L"tour walkthrough special unique features new"},
+    {L"New in Version 2", L"Diagrams, tables, spelling, colours for programs", L"tour walkthrough news what is new changes update version"},
 };
 
 Icon IconOf(learn::Subject subject) {
@@ -107,6 +108,7 @@ void MainWindow::Learn(std::size_t what) {
     case 2: StartTour(NotepadSteps()); break;
     case 3: StartTour(WebSteps()); break;
     case 4: StartTour(OnlyHereSteps()); break;
+    case 5: StartTour(NewsSteps(1)); break;
     default: break;
     }
 }

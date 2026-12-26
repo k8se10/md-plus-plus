@@ -2759,6 +2759,17 @@ def walkthrough(exe, root, shots=None):
             screenshot(app, shots / f"tour-only-{i + 1}.png")
         press(13)
     check("it ends too", wait(lambda: not showing()))
+    user32.PostMessageW(app.window, 0x8000 + 11, 1005, 0)  # New in Version 2.
+    check("the news come when asked for", wait(showing))
+    heard = []
+    for i in range(7):
+        time.sleep(4 if i in (1, 2, 4) else 2.5)
+        if shots:
+            screenshot(app, shots / f"tour-news-{i + 1}.png")
+        heard.append(text())
+        press(13)
+    check(f"they show things {heard}", max(heard) > 100)
+    check("they end, and the side bar goes again", wait(lambda: not showing()) and not user32.IsWindowVisible(wintypes.HWND(child(app, "MDPlusPlusSideBar"))))
     app.command(207)
     wait(showing)
     check("the app closes in the middle of it", app.close() == 0)

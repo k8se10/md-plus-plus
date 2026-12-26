@@ -33,7 +33,7 @@ example.
 
 **Walkthroughs** show the real app and are for watching. There is one for first steps, one
 each if you come from Word, from Notepad++, or from forums, wikis and websites, and one
-about what only MD++ does. The first card at the first start asks where you come from.
+about what only MD++ does and one about what is new in Version 2. The first card at the first start asks where you come from.
 
 You can also type `/learn html` on an empty line, or "learn html" in Do Anything.
 

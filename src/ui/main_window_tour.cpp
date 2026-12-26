@@ -113,6 +113,7 @@ void MainWindow::StartTour(std::vector<Step> steps) {
     ShowFindBar(false);
     tourFrom_ = Current().id;
     tourGuide_ = std::exchange(settings_.guide, true);
+    tourSide_ = settings_.side;
     auto tab = std::make_unique<Tab>(); // Without history: nothing of it is kept.
     tab->name = L"Welcome";
     AddTab(std::move(tab));
@@ -128,6 +129,7 @@ void MainWindow::EndTour() {
     bubble_.Dismiss();
     settings_.guide = tourGuide_;
     layers_[ContextIndex(Context::Writing)] = tourLayer_;
+    if (settings_.side != tourSide_) ShowSide(tourSide_);
     if (GlassTint() != settings_.tint) UpdateGlass();
     if (const std::size_t index = IndexOf(tourTab_); index < tabs_.size()) {
         ShowTab(index);
@@ -143,10 +145,49 @@ void MainWindow::EndTour() {
 
 // Each version adds what it brought, for people who come from an older one: a step
 // for each new thing, with "if (seen < 2)" around those of Version 2, and so on.
-std::vector<Tour::Step> MainWindow::NewsSteps(int /*seen*/) {
+std::vector<Tour::Step> MainWindow::NewsSteps(int seen) {
+    const TourKit kit{*this};
     std::vector<Step> steps;
-    steps.push_back({L"MD++ is now Version " + std::to_wstring(MDPP_VERSION), L"See what is new. It takes half a minute."});
-    return steps; // Version 1 is the first, so there is nothing newer to show yet.
+    if (seen >= 2) return steps;
+    steps.push_back({L"What Version 2 brings", L"Everything you expect of a good editor, and pages that draw. It takes a minute."});
+
+    Step drawn{L"Words become pictures", L"Describe a diagram or write a formula, and the page draws it. On paper too. Type /diagram on an empty line to begin."};
+    drawn.target = kit.Page();
+    drawn.beats = {kit.Put(200, "# Tea\n\n```mermaid\nflowchart LR\na[Boil water] --> b[Add tea]\nb --> c{Strong?}\nc -->|yes| d[Drink]\nc -->|no| b\n```\n\nHeat is $Q = m c \\Delta T$.\n"), kit.Page(1700)};
+    steps.push_back(std::move(drawn));
+
+    Step table{L"Tables without the fiddling", L"Tab goes to the next cell, Enter to the next row. The lines line themselves up."};
+    table.keys = {L"Tab"};
+    table.target = kit.Page();
+    table.beats = {kit.Put(200, "|Name|Price|\n|-|-|\n|Tea|2|\n"), kit.Do(900, [this] { editor_->MoveCaret(1), editor_->ChangeTable(editor::TableEdit::NextCell); })};
+    for (int i = 0; i < 3; ++i) table.beats.push_back(kit.Do(500, [this] { editor_->ChangeTable(editor::TableEdit::NextCell); }));
+    kit.Type(table.beats, 300, "Honey");
+    table.beats.push_back(kit.Do(350, [this] { editor_->ChangeTable(editor::TableEdit::NextCell); }));
+    kit.Type(table.beats, 200, "4");
+    table.beats.push_back(kit.Do(400, [this] { editor_->ChangeTable(editor::TableEdit::AlignRight); }));
+    steps.push_back(std::move(table));
+
+    Step words{L"Slips get a red line", L"Right-click one for a better word, or press F7 to go from slip to slip. The status bar counts your words."};
+    words.keys = {L"F7"};
+    words.target = kit.Page();
+    words.beats = {kit.Put(200, "# My trip\n\nThe wether was good and the food was wonderfull.\n\n## Day one\n\nWe walked.\n\n## Day two\n\nIt rained.\n"), kit.Do(300, [this] { CheckSpelling(); })};
+    steps.push_back(std::move(words));
+
+    Step side{L"See where you are", L"The side bar shows the headings, a folder's files, or every place a word is found in them."};
+    side.keys = {L"Ctrl", L"Shift", L"O"};
+    side.target = [this] { return BoxOf(settings_.side ? side_.Window() : editor_->Window()); };
+    side.beats = {kit.Do(700, [this] { ShowSide(true), side_.Show(SideBar::Page::Outline, false), SetFocus(editor_->Window()); }), kit.Do(1100, [this] { editor_->GoToLine(5); }), kit.Do(900, [this] { editor_->GoToLine(9); })};
+    steps.push_back(std::move(side));
+
+    Step code{L"Programs have colours", L"59 languages, with folding, brackets that close themselves, and one key to comment lines out."};
+    code.keys = {L"Ctrl", L"/"};
+    code.target = kit.Page();
+    code.beats = {kit.Do(100, [this] { ShowSide(false); }), kit.Put(100, "def tea(cups):\n    for cup in range(cups):\n        print(\"Tea\", cup)  # hot\n    return cups\n\ntea(3)\n", editor::Highlight::None),
+                  kit.Do(50, [this] { editor_->SetHighlight(editor::LanguageNamed("python")); }), kit.Select(1300, "tea(3)"), kit.Do(500, [this] { editor_->ToggleComment(); }), kit.Do(900, [this] { editor_->ToggleComment(); })};
+    steps.push_back(std::move(code));
+
+    steps.push_back(kit.End(L"Also new: paste a screenshot with Ctrl+V, put two documents side by side, and compare them. View > Two Documents has both, and Do Anything finds everything."));
+    return steps;
 }
 
 std::vector<Tour::Step> MainWindow::TourSteps() {
